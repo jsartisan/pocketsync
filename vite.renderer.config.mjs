@@ -8,9 +8,9 @@ import { sentryPlugins } from './vite.sentry.mjs';
 export default defineConfig({
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@': fileURLToPath(new URL('./app', import.meta.url)),
       '@romie/device-profiles': fileURLToPath(
-        new URL('./src/packages/device-profiles/src', import.meta.url)
+        new URL('./app/packages/device-profiles/src', import.meta.url)
       ),
     },
   },

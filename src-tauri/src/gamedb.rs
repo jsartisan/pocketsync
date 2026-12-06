@@ -22,7 +22,7 @@ struct GameDb {
 fn database() -> &'static GameDb {
     static DB: OnceLock<GameDb> = OnceLock::new();
     DB.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/data/ra/all-games.json"))
+        serde_json::from_str(include_str!("../../app/data/ra/all-games.json"))
             .expect("all-games.json is valid")
     })
 }
