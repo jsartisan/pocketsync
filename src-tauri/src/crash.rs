@@ -1,4 +1,4 @@
-//! Sentry crash reporting, gated by the `crashReporting` setting the same way as the Electron build.
+//! Sentry crash reporting, gated by the `crashReporting` setting.
 
 use std::path::Path;
 
@@ -46,7 +46,7 @@ pub fn init(enabled: bool) -> Option<sentry::ClientInitGuard> {
     )))
 }
 
-/// Defines `window.crashReporting` before the renderer's own scripts run, as Electron's preload does.
+/// Defines `window.crashReporting` before the renderer's own scripts run.
 pub fn init_script(enabled: bool) -> String {
     format!(
         "Object.defineProperty(window, 'crashReporting', {{ value: Object.freeze({{ enabled: {} }}), writable: false }});",

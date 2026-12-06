@@ -12,10 +12,10 @@ import { SENTRY_DSN, SENTRY_SAMPLE_RATE } from './sentry.config';
 
 import './app/globals.css';
 
-if ('__TAURI_INTERNALS__' in window) installTauriBridge();
+installTauriBridge();
 
-// The preload says whether the main process started Sentry (off in development
-// and when the user opted out in Settings).
+// Rust says whether it started Sentry (off in development and when the user opted out in
+// Settings).
 if (window.crashReporting?.enabled) {
   Sentry.init({
     dsn: SENTRY_DSN,

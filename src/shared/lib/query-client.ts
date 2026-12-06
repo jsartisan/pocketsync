@@ -1,4 +1,3 @@
-import log from 'electron-log/renderer';
 import { toast } from 'ui/components/Toast';
 import { MutationCache, QueryClient } from '@tanstack/react-query';
 
@@ -30,7 +29,7 @@ export const queryClient = new QueryClient({
   },
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-      log.error(error);
+      console.error(error);
       if (mutation.meta?.errorToast === false) return;
       toast.error(mutation.meta?.errorMessage ?? error.message);
     },

@@ -1,8 +1,8 @@
-let mediaOrigin = 'pocketsync-media:/';
+let mediaOrigin = '';
 
 /**
- * Where `pocketsync-media` URLs start. Electron serves `pocketsync-media://cover/<id>`; the Tauri
- * bridge sets the origin its webview uses (`http://pocketsync-media.localhost` on Windows).
+ * Where `pocketsync-media` URLs start. The Tauri bridge sets the origin its webview uses
+ * (`http://pocketsync-media.localhost` on Windows) before the app renders.
  */
 export function setMediaOrigin(origin: string) {
   mediaOrigin = origin.replace(/\/$/, '');

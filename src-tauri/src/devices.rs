@@ -33,7 +33,7 @@ pub struct MountedDisk {
     pub removable: bool,
 }
 
-/// Removable drives with a filesystem, like the Electron build's `listStorage`.
+/// Removable drives with a filesystem.
 pub fn list_storage() -> Vec<StorageDevice> {
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let mounted = disks.list().iter().map(|disk| MountedDisk {
@@ -340,7 +340,7 @@ fn validate_profile(candidate: &Value) -> Result<(String, String, Value), String
     ))
 }
 
-/// Saves an uploaded profile file's text as a custom profile, with Electron's error messages.
+/// Saves an uploaded profile file's text as a custom profile.
 pub fn add_profile(conn: &Connection, text: &str) -> rusqlite::Result<ApiResult<DeviceProfile>> {
     let candidate: Value = match serde_json::from_str(text) {
         Ok(value) => value,
@@ -522,7 +522,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_space_like_electron() {
+    fn formats_space_in_gigabytes() {
         assert_eq!(gigabytes(63_864_000_000), "63.9 GB");
     }
 

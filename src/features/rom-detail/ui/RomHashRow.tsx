@@ -1,4 +1,3 @@
-import log from 'electron-log/renderer';
 import { IconCopy } from '@tabler/icons-react';
 import { Button } from 'ui/components/Button';
 import { Icon } from 'ui/components/Icon';
@@ -16,7 +15,7 @@ export function RomHashRow({ label, hash }: RomHashRowProps) {
       await navigator.clipboard.writeText(hash);
       toast.success('Copied!', { description: 'Hash copied to clipboard', duration: 2000 });
     } catch (error) {
-      log.error('Failed to copy hash:', error);
+      console.error('Failed to copy hash:', error);
     }
   };
 
