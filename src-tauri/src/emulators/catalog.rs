@@ -44,6 +44,7 @@ pub enum Platform {
     Macos,
     /// Linux, SteamOS included, where emulators come from Flathub.
     Linux,
+    Windows,
     Android,
 }
 
@@ -52,6 +53,8 @@ impl Platform {
     pub fn current() -> Platform {
         if cfg!(target_os = "macos") {
             Platform::Macos
+        } else if cfg!(target_os = "windows") {
+            Platform::Windows
         } else if cfg!(target_os = "android") {
             Platform::Android
         } else {
@@ -104,6 +107,10 @@ pub struct FlatpakHost {
     pub flatpak: String,
 }
 
+/// An emulator that has a Windows build. Pocketsync doesn't install or launch it there yet.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct WindowsApp {}
+
 /// An emulator's Android app.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AndroidApp {
@@ -115,8 +122,11 @@ pub struct EmulatorDef {
     #[serde(skip_deserializing, default = "placeholder_id")]
     pub id: EmulatorId,
     pub name: String,
+    /// Where people get the emulator themselves.
+    pub homepage: Option<String>,
     pub macos: Option<MacHost>,
     pub linux: Option<FlatpakHost>,
+    pub windows: Option<WindowsApp>,
     pub android: Option<AndroidApp>,
 }
 
@@ -193,16 +203,6 @@ pub fn player(platform: Platform, system: &str) -> Option<Player> {
     catalog().players.get(&platform)?.get(system).copied()
 }
 
-/// The systems a platform plays, each with its player.
-pub fn players(platform: Platform) -> impl Iterator<Item = (&'static str, Player)> {
-    catalog()
-        .players
-        .get(&platform)
-        .into_iter()
-        .flatten()
-        .map(|(system, player)| (system.as_str(), *player))
-}
-
 pub fn emulator(id: EmulatorId) -> &'static EmulatorDef {
     catalog()
         .emulators
@@ -241,7 +241,22 @@ pub const STEAMOS_CORES: FlatpakCores = FlatpakCores {
 mod tests {
     use super::*;
 
-    const PLATFORMS: [Platform; 3] = [Platform::Macos, Platform::Linux, Platform::Android];
+    const PLATFORMS: [Platform; 4] = [
+        Platform::Macos,
+        Platform::Linux,
+        Platform::Windows,
+        Platform::Android,
+    ];
+
+    /// The systems a platform plays, each with its player.
+    fn players(platform: Platform) -> impl Iterator<Item = (&'static str, Player)> {
+        catalog()
+            .players
+            .get(&platform)
+            .into_iter()
+            .flatten()
+            .map(|(system, player)| (system.as_str(), *player))
+    }
 
     #[test]
     fn picks_each_platforms_own_emulator_for_a_system() {
@@ -252,6 +267,8 @@ mod tests {
         assert_eq!(emulator_for(Platform::Android, "switch"), Some(Eden));
         assert_eq!(emulator_for(Platform::Macos, "switch"), None);
         assert_eq!(emulator_for(Platform::Android, "gc"), Some(Dolphin));
+        assert_eq!(emulator_for(Platform::Windows, "psx"), Some(Duckstation));
+        assert_eq!(emulator_for(Platform::Windows, "switch"), Some(Eden));
         assert_eq!(
             player(Platform::Macos, "snes"),
             Some(Player::Libretro { core: "snes9x" })
@@ -289,6 +306,7 @@ mod tests {
                 let runs = match platform {
                     Platform::Macos => def.macos.is_some(),
                     Platform::Linux => def.linux.is_some(),
+                    Platform::Windows => def.windows.is_some(),
                     Platform::Android => def.android.is_some(),
                 };
                 assert!(
