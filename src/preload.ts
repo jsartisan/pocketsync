@@ -10,6 +10,7 @@ import type {
   DatabaseApi,
   DiagnosticsApi,
   RetroAchievementsApi,
+  EmulatorApi,
   DarkModeApi,
   UtilApi,
   UpdateApi,
@@ -100,6 +101,10 @@ const retroAchievementsApi: RetroAchievementsApi = {
     ipcRenderer.invoke('ra:getGameInfoAndUserProgress', romHash),
 };
 
+const emulatorApi: EmulatorApi = {
+  play: (romId: string) => ipcRenderer.invoke('emulator:play', romId),
+};
+
 const darkModeApi: DarkModeApi = {
   onChange: (callback: (value: boolean) => void) => {
     const handler = (_event: IpcRendererEvent, value: boolean) => callback(value);
@@ -142,6 +147,7 @@ contextBridge.exposeInMainWorld('settings', settingsApi);
 contextBridge.exposeInMainWorld('db', dbApi);
 contextBridge.exposeInMainWorld('diagnostics', diagnosticsApi);
 contextBridge.exposeInMainWorld('ra', retroAchievementsApi);
+contextBridge.exposeInMainWorld('emulator', emulatorApi);
 contextBridge.exposeInMainWorld('crashReporting', { enabled: crashReportingEnabled });
 
 // Note: Global Window interface is declared in src/types/electron.d.ts
