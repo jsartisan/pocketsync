@@ -23,6 +23,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 tauri-plugin-dialog = "2.9"
+tauri-plugin-log = "2"
 zip = { version = "7", default-features = false, features = ["deflate"] }
 sevenz-rust2 = { version = "0.20", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
 md-5 = "0.11"
@@ -30,9 +31,24 @@ crc32fast = "1"
 uuid = { version = "1", features = ["v4"] }
 regex = "1"
 sysinfo = "0.36.1"
-reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "rustls"] }
+reqwest = { version = "0.13.5", features = ["blocking"] }
 fs4 = { version = "1.1.1", features = ["sync"] }
+keyring = "3.6"
+sentry = { version = "0.46", default-features = false, features = ["backtrace", "contexts", "panic", "ureq", "rustls"] }
+log = "0.4"
+futures-util = "0.3"
+url = "2"
+percent-encoding = "2"
+tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
 
 [dev-dependencies]
-tempfile = "3"
 sevenz-rust2 = { version = "0.20", default-features = false, features = ["compress", "util"] }

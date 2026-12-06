@@ -7,6 +7,7 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Game {
+    pub id: u64,
     pub title: String,
     pub num_achievements: i64,
 }
