@@ -1,6 +1,6 @@
 import { SyncError } from '@/errors';
 import type { DeviceProfile } from '@romie/device-profiles';
-import type { EmulatorId } from './emulator';
+import type { EmulatorId, EmulatorInstallProgress, EmulatorsOverview } from './emulator';
 import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
@@ -146,6 +146,10 @@ export interface EmulatorApi {
   removeGame(romId: string): Promise<ApiResult<void>>;
   /** IDs of the games installed on this device. */
   installedGames(): Promise<string[]>;
+  /** The emulators the library's systems need here, and which are installed. */
+  overview(): Promise<EmulatorsOverview>;
+  /** Download progress while `install` runs. */
+  onInstallProgress(callback: (progress: EmulatorInstallProgress) => void): () => void;
 }
 
 export interface RetroAchievementsApi {

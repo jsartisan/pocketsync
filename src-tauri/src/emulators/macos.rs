@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use super::catalog::MacHost;
 use super::install::{AppInstall, Archive};
 use super::launch::{expand_home, set_ini_values, Core, LaunchCommand, PreLaunch};
-use super::{download, run, unzip_flat};
+use super::{download, download_with_progress, run, unzip_flat, DownloadProgress};
 
 /// The first of the spec's app bundles present on disk.
 pub fn find_installed_app(spec: &MacHost, home_dir: &str) -> Option<String> {
@@ -82,14 +82,20 @@ fn copy_bundle(bundle: &Path, destination: &str) -> Result<(), String> {
 
 /// Downloads the app and copies its bundle into the first writable destination, returning where
 /// it landed. Does nothing when any destination already holds the app.
-pub fn install_app(install: &AppInstall) -> Result<String, String> {
+pub fn install_app(
+    install: &AppInstall,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<String, String> {
     match install.archive {
-        Archive::Dmg => install_dmg(install),
-        Archive::TarXz => install_tar_xz(install),
+        Archive::Dmg => install_dmg(install, on_progress),
+        Archive::TarXz => install_tar_xz(install, on_progress),
     }
 }
 
-fn install_tar_xz(install: &AppInstall) -> Result<String, String> {
+fn install_tar_xz(
+    install: &AppInstall,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<String, String> {
     if let Some(present) = install
         .destinations
         .iter()
@@ -102,7 +108,8 @@ fn install_tar_xz(install: &AppInstall) -> Result<String, String> {
     let archive = temp.0.join("app.tar.xz");
     let extracted = temp.0.join("extracted");
     fs::create_dir_all(&extracted).map_err(|err| err.to_string())?;
-    fs::write(&archive, download(&install.url)?).map_err(|err| err.to_string())?;
+    fs::write(&archive, download_with_progress(&install.url, on_progress)?)
+        .map_err(|err| err.to_string())?;
     run(
         "/usr/bin/tar",
         &[
@@ -116,7 +123,10 @@ fn install_tar_xz(install: &AppInstall) -> Result<String, String> {
     Ok(destination)
 }
 
-fn install_dmg(install: &AppInstall) -> Result<String, String> {
+fn install_dmg(
+    install: &AppInstall,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<String, String> {
     if let Some(present) = install
         .destinations
         .iter()
@@ -130,7 +140,8 @@ fn install_dmg(install: &AppInstall) -> Result<String, String> {
     let image_name = install.url.rsplit('/').next().unwrap_or("image.dmg");
     let image = temp.0.join(image_name);
     let mount_point = temp.0.join("mount");
-    fs::write(&image, download(&install.url)?).map_err(|err| err.to_string())?;
+    fs::write(&image, download_with_progress(&install.url, on_progress)?)
+        .map_err(|err| err.to_string())?;
     run(
         "/usr/bin/hdiutil",
         &[

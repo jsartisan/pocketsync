@@ -23,7 +23,23 @@ use launch::{
 };
 
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
-    let response = reqwest::blocking::get(url).map_err(|err| err.to_string())?;
+    download_with_progress(url, &mut |_| {})
+}
+
+/// Bytes received so far, and the download's size when the server sends it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct DownloadProgress {
+    pub received: u64,
+    pub total: Option<u64>,
+}
+
+/// Downloads `url`, reporting progress about every 256 KB.
+pub fn download_with_progress(
+    url: &str,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<Vec<u8>, String> {
+    const REPORT_EVERY: u64 = 256 * 1024;
+    let mut response = reqwest::blocking::get(url).map_err(|err| err.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!(
@@ -31,10 +47,27 @@ pub fn download(url: &str) -> Result<Vec<u8>, String> {
             status.as_u16()
         ));
     }
-    response
-        .bytes()
-        .map(|bytes| bytes.to_vec())
-        .map_err(|err| err.to_string())
+    let total = response.content_length();
+    let mut data = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut buffer = [0u8; 64 * 1024];
+    let mut reported = 0;
+    loop {
+        let read = response.read(&mut buffer).map_err(|err| err.to_string())?;
+        if read == 0 {
+            break;
+        }
+        data.extend_from_slice(&buffer[..read]);
+        let received = data.len() as u64;
+        if received - reported >= REPORT_EVERY {
+            reported = received;
+            on_progress(DownloadProgress { received, total });
+        }
+    }
+    on_progress(DownloadProgress {
+        received: data.len() as u64,
+        total,
+    });
+    Ok(data)
 }
 
 /// Runs a command to completion. A non-zero exit is an error carrying its stderr.
@@ -330,7 +363,7 @@ pub fn prepare_install_game(
 
 /// Installs the game's emulator when it is missing, then copies the game into the local library.
 pub fn install_game(ready: ReadyInstall) -> ApiResult<()> {
-    let installed_emulator = install(ready.emulator, &ready.home_dir);
+    let installed_emulator = install(ready.emulator, &ready.home_dir, &mut |_| {});
     if let ApiResult::Failure { .. } = installed_emulator {
         return installed_emulator;
     }
@@ -385,7 +418,11 @@ pub fn installed_games(conn: &Connection, home_dir: &str) -> rusqlite::Result<Ve
 }
 
 /// Downloads the emulator's official build and installs it. Does nothing when it is installed.
-pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
+pub fn install(
+    id: EmulatorId,
+    home_dir: &str,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> ApiResult<()> {
     let emulator = emulator(id);
     if !cfg!(target_os = "macos") {
         return failure(
@@ -397,7 +434,7 @@ pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
         Ok(plan) => plan,
         Err(error) => return failure(error.kind(), error.message(emulator)),
     };
-    match macos::install_app(&plan) {
+    match macos::install_app(&plan, on_progress) {
         Ok(_) => ApiResult::ok(()),
         Err(error) => failure(
             error,
@@ -409,9 +446,134 @@ pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
     }
 }
 
+/// Whether an emulator is ready on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EmulatorState {
+    Installed,
+    Missing,
+    /// Pocketsync can't install or run it on this device yet.
+    Unavailable,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmulatorStatus {
+    pub id: EmulatorId,
+    pub name: &'static str,
+    /// The library's systems this emulator plays, in system order.
+    pub systems: Vec<String>,
+    pub state: EmulatorState,
+}
+
+/// The emulators the library's systems need on this device.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmulatorsOverview {
+    pub emulators: Vec<EmulatorStatus>,
+    /// Library systems no emulator plays yet.
+    pub systems_without_emulator: Vec<String>,
+}
+
+/// Groups the library's systems by the emulator that plays them. `installed` says whether an
+/// emulator is on this device, or `None` when the device can't run it.
+pub fn overview(
+    library_systems: &std::collections::BTreeSet<String>,
+    installed: impl Fn(EmulatorId) -> Option<bool>,
+) -> EmulatorsOverview {
+    let mut by_emulator: std::collections::BTreeMap<EmulatorId, Vec<String>> = Default::default();
+    let mut systems_without_emulator = Vec::new();
+    for code in crate::systems::codes() {
+        if !library_systems.contains(code) {
+            continue;
+        }
+        match catalog::player(code) {
+            Some(player) => by_emulator
+                .entry(player.emulator())
+                .or_default()
+                .push(code.to_string()),
+            None => systems_without_emulator.push(code.to_string()),
+        }
+    }
+    let emulators = by_emulator
+        .into_iter()
+        .map(|(id, systems)| EmulatorStatus {
+            id,
+            name: emulator(id).name,
+            systems,
+            state: match installed(id) {
+                Some(true) => EmulatorState::Installed,
+                Some(false) => EmulatorState::Missing,
+                None => EmulatorState::Unavailable,
+            },
+        })
+        .collect();
+    EmulatorsOverview {
+        emulators,
+        systems_without_emulator,
+    }
+}
+
+/// Whether the emulator is installed here, or `None` off macOS, where Pocketsync can't install it yet.
+pub fn installed_here(id: EmulatorId, home_dir: &str) -> Option<bool> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let spec = emulator(id).macos?;
+    Some(macos::find_installed_app(&spec, home_dir).is_some())
+}
+
+pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<EmulatorsOverview> {
+    let systems = library::list_roms(conn)?
+        .into_iter()
+        .map(|rom| rom.system)
+        .collect();
+    Ok(overview(&systems, |id| installed_here(id, home_dir)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn groups_library_systems_by_emulator_with_each_ones_state() {
+        let systems = ["gba", "snes", "ps2", "switch", "psp"]
+            .map(String::from)
+            .into_iter()
+            .collect();
+        let result = overview(&systems, |id| Some(id == EmulatorId::Retroarch));
+        assert_eq!(
+            result,
+            EmulatorsOverview {
+                emulators: vec![
+                    EmulatorStatus {
+                        id: EmulatorId::Retroarch,
+                        name: "RetroArch",
+                        systems: vec!["snes".into(), "gba".into()],
+                        state: EmulatorState::Installed,
+                    },
+                    EmulatorStatus {
+                        id: EmulatorId::Ppsspp,
+                        name: "PPSSPP",
+                        systems: vec!["psp".into()],
+                        state: EmulatorState::Missing,
+                    },
+                    EmulatorStatus {
+                        id: EmulatorId::Pcsx2,
+                        name: "PCSX2",
+                        systems: vec!["ps2".into()],
+                        state: EmulatorState::Missing,
+                    },
+                ],
+                systems_without_emulator: vec!["switch".into()],
+            }
+        );
+        let elsewhere = overview(&systems, |_| None);
+        assert!(elsewhere
+            .emulators
+            .iter()
+            .all(|status| status.state == EmulatorState::Unavailable));
+    }
 
     #[test]
     fn a_missing_emulator_reaches_the_renderer_with_its_id_and_name() {

@@ -3,6 +3,7 @@ import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import {
   IconBrandGithub,
+  IconCpu,
   IconDeviceGamepad2,
   IconFolder,
   IconHeart,
@@ -63,6 +64,10 @@ export function AppSidebar() {
             <Icon icon={IconHeart} size="sm" />
             <span className="box-trim">Favorites</span>
             <SidebarCount count={favoriteCount} />
+          </SidebarNavLink>
+          <SidebarNavLink to="/emulators">
+            <Icon icon={IconCpu} size="sm" />
+            <span className="box-trim">Emulators</span>
           </SidebarNavLink>
         </SidebarGroup>
         {devices.length > 0 ? (
