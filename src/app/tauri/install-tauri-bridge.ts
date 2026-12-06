@@ -1,10 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 import type { DeviceProfile } from '@romie/device-profiles';
 
 import type { Device } from '@/types/device';
+import type { ImportStatus, RomImportResult } from '@/types/electron-api';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
 import type { AppSettings } from '@/types/settings';
 
@@ -63,11 +65,21 @@ export function installTauriBridge() {
   window.rom = {
     list: async () => (await invoke<WireDates<Rom>[]>('rom_list')).map(withDates<Rom>),
     stats: () => invoke<RomDatabaseStats>('rom_stats'),
-    remove: notPortedYet('Removing games'),
-    update: notPortedYet('Editing games'),
-    scan: notPortedYet('Importing games'),
+    remove: (ids, deleteFile) =>
+      invoke<void>('rom_remove', {
+        ids: Array.isArray(ids) ? ids : [ids],
+        deleteFile: deleteFile === true,
+      }),
+    update: (id, update) => invoke<void>('rom_update', { id, update }),
+    scan: () => invoke<RomImportResult>('rom_scan'),
+    // `rom_list` checks every file on each call, so there is no cached availability to clear.
     refresh: () => Promise.resolve(),
-    onImportProgress: noSubscription,
+    onImportProgress(callback) {
+      const unlisten = listen<ImportStatus>('rom:import-progress', ({ payload }) =>
+        callback(payload)
+      );
+      return () => void unlisten.then((stop) => stop());
+    },
   };
 
   window.device = {
