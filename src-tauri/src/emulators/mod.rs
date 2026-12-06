@@ -1,3 +1,4 @@
+pub mod android;
 pub mod catalog;
 pub mod install;
 pub mod launch;
@@ -23,7 +24,26 @@ use launch::{
 };
 
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
-    let response = reqwest::blocking::get(url).map_err(|err| err.to_string())?;
+    download_with_progress(url, &mut |_| {})
+}
+
+/// Bytes received so far, and the download's size when the server sends it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct DownloadProgress {
+    pub received: u64,
+    pub total: Option<u64>,
+}
+
+/// Downloads `url`, reporting progress about every 256 KB.
+pub fn download_with_progress(
+    url: &str,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<Vec<u8>, String> {
+    const REPORT_EVERY: u64 = 256 * 1024;
+    let mut response = crate::http::blocking_client()
+        .get(url)
+        .send()
+        .map_err(|err| err.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!(
@@ -31,10 +51,27 @@ pub fn download(url: &str) -> Result<Vec<u8>, String> {
             status.as_u16()
         ));
     }
-    response
-        .bytes()
-        .map(|bytes| bytes.to_vec())
-        .map_err(|err| err.to_string())
+    let total = response.content_length();
+    let mut data = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut buffer = [0u8; 64 * 1024];
+    let mut reported = 0;
+    loop {
+        let read = response.read(&mut buffer).map_err(|err| err.to_string())?;
+        if read == 0 {
+            break;
+        }
+        data.extend_from_slice(&buffer[..read]);
+        let received = data.len() as u64;
+        if received - reported >= REPORT_EVERY {
+            reported = received;
+            on_progress(DownloadProgress { received, total });
+        }
+    }
+    on_progress(DownloadProgress {
+        received: data.len() as u64,
+        total,
+    });
+    Ok(data)
 }
 
 /// Runs a command to completion. A non-zero exit is an error carrying its stderr.
@@ -88,12 +125,16 @@ pub fn library_root(conn: &Connection, data_dir: &Path) -> rusqlite::Result<Stri
 }
 
 /// Facts about the machine Pocketsync runs on.
+#[derive(Clone)]
 pub struct Host {
     pub home_dir: String,
     /// Where the app keeps its own files.
     pub app_data_dir: String,
     /// The folder that holds romie.db.
     pub data_dir: std::path::PathBuf,
+    /// Scratch space for downloads, such as an emulator APK on its way to Android's installer.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub cache_dir: String,
 }
 
 fn failure(error: impl Into<String>, user_message: impl Into<String>) -> ApiResult<()> {
@@ -136,7 +177,7 @@ impl From<LaunchError> for PlayResult {
                 user_message: error.message(),
                 emulator: MissingEmulator {
                     id,
-                    name: emulator(id).name,
+                    name: emulator(id).name.as_str(),
                 },
             },
             _ => PlayResult::fail(error.kind(), error.message()),
@@ -204,6 +245,122 @@ fn mac_arch() -> Result<CpuArch, PlayResult> {
     }
 }
 
+/// The emulator that plays `system` on this device.
+fn player_here(system: &str) -> Result<catalog::Player, LaunchError> {
+    if cfg!(target_os = "android") {
+        return catalog::player(catalog::Platform::Android, system)
+            .ok_or_else(|| LaunchError::UnsupportedSystem(system.to_string()));
+    }
+    launch::player_for(system)
+}
+
+/// Opens an installed game in its Android emulator app. Games play from the phone's own copy,
+/// because emulator apps can't open files on a USB drive Android keeps hidden from them.
+#[cfg(target_os = "android")]
+pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResult {
+    let rom = match find_rom(conn, rom_id) {
+        Ok(rom) => rom,
+        Err(refused) => return PlayResult::Done(refused),
+    };
+    let player = match player_here(&rom.system) {
+        Ok(player) => player,
+        Err(error) => return error.into(),
+    };
+    let id = player.emulator();
+    let installed = emulator(id)
+        .android
+        .as_ref()
+        .is_some_and(|app| android::plugin::is_installed(&app.package));
+    if !installed {
+        return LaunchError::EmulatorNotInstalled(id).into();
+    }
+    let Some(rom_path) = installs::installed_copy(&rom, &installs::local_root(&host.home_dir))
+    else {
+        return PlayResult::fail(
+            "not-installed-here",
+            "Install this game on your phone first, then play it.",
+        );
+    };
+    let app = emulator(id)
+        .android
+        .as_ref()
+        .expect("installed apps have an Android entry");
+    if let Some(spec) = &app.system_files {
+        let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
+        let local_root = installs::local_root(&host.home_dir);
+        if let Err(error) = give_system_files(spec, &library_root, &local_root) {
+            return PlayResult::fail(
+                error.clone(),
+                format!(
+                    "Couldn't give {} your system files: {error}",
+                    emulator(id).name
+                ),
+            );
+        }
+    }
+    let Some(intent) = android::launch_intent(player, &rom_path) else {
+        return PlayResult::fail(
+            "no-launch",
+            format!(
+                "Pocketsync doesn't know how to open games in {} yet.",
+                emulator(id).name
+            ),
+        );
+    };
+    match android::plugin::launch(&intent) {
+        Ok(()) => PlayResult::Done(ApiResult::ok(())),
+        Err(error) => PlayResult::fail(
+            error.clone(),
+            format!("Couldn't start {}: {error}", emulator(id).name),
+        ),
+    }
+}
+
+/// Copies the system files an app reads from its own folder: from the library's bios folder to
+/// the phone's, then into the app. With the library drive unplugged, the phone's copies go in.
+#[cfg(target_os = "android")]
+fn give_system_files(
+    spec: &catalog::AppSystemFiles,
+    library_root: &str,
+    local_root: &str,
+) -> Result<(), String> {
+    use crate::storage;
+    let library_bios = Path::new(library_root).join("bios");
+    let local_bios = Path::new(local_root).join("bios");
+    let library_connected = storage::exists(&library_bios);
+    let source = if library_connected {
+        &library_bios
+    } else {
+        &local_bios
+    };
+    let files = android::app_files(
+        &spec.copy,
+        |path| storage::metadata(&source.join(path)).is_ok_and(|meta| meta.is_file),
+        |path| {
+            let folder = source.join(path);
+            storage::metadata(&folder)
+                .is_ok_and(|meta| meta.is_dir)
+                .then(|| storage::read_dir_names(&folder).unwrap_or_default())
+        },
+    );
+    if files.is_empty() {
+        return Ok(());
+    }
+    let mut staged = Vec::with_capacity(files.len());
+    for file in files {
+        let local = local_bios.join(&file.from);
+        if library_connected {
+            installs::copy_if_changed(&library_bios.join(&file.from), &local)
+                .map_err(|err| err.to_string())?;
+        }
+        staged.push(android::AppFile {
+            from: local.to_string_lossy().into_owned(),
+            to: file.to,
+        });
+    }
+    android::plugin::push_to_app(&spec.provider, staged)
+}
+
 /// Checks the ROM and builds its launch command, for the local copy when the game is installed.
 /// Reads the database, touches no network.
 pub fn prepare_play(
@@ -243,7 +400,8 @@ pub fn prepare_play(
         arch,
         app_path: emulator(player.emulator())
             .macos
-            .and_then(|spec| macos::find_installed_app(&spec, &host.home_dir)),
+            .as_ref()
+            .and_then(|spec| macos::find_installed_app(spec, &host.home_dir)),
         config_dir: launch::join(&host.app_data_dir, "emulators"),
     };
     let command = build_launch_command(
@@ -266,7 +424,7 @@ pub fn play(ready: ReadyLaunch) -> PlayResult {
         command,
         local_saves,
     } = ready;
-    let name = emulator(command.emulator).name;
+    let name = &emulator(command.emulator).name;
     if let Some(saves) = &local_saves {
         saves.sync();
     }
@@ -299,7 +457,7 @@ pub struct ReadyInstall {
     emulator: EmulatorId,
     plan: InstallPlan,
     library_root: String,
-    home_dir: String,
+    host: Host,
 }
 
 /// Checks that the game can be installed on this device and plans the copy.
@@ -308,29 +466,29 @@ pub fn prepare_install_game(
     rom_id: &str,
     host: &Host,
 ) -> Result<ReadyInstall, ApiResult<()>> {
-    if !cfg!(target_os = "macos") {
+    if !cfg!(any(target_os = "macos", target_os = "android")) {
         return Err(failure(
             "unsupported-platform",
-            "Installing games needs a Mac for now.",
+            "Installing games needs a Mac or an Android device for now.",
         ));
     }
     let rom = find_rom(conn, rom_id)?;
     check_library_file(&rom)?;
     let player =
-        launch::player_for(&rom.system).map_err(|error| failure(error.kind(), error.message()))?;
+        player_here(&rom.system).map_err(|error| failure(error.kind(), error.message()))?;
     let library_root = library_root(conn, &host.data_dir).map_err(db_failure)?;
     let local_root = installs::local_root(&host.home_dir);
     Ok(ReadyInstall {
         emulator: player.emulator(),
         plan: installs::plan_install(&rom, player.emulator(), &library_root, &local_root),
         library_root,
-        home_dir: host.home_dir.clone(),
+        host: host.clone(),
     })
 }
 
 /// Installs the game's emulator when it is missing, then copies the game into the local library.
 pub fn install_game(ready: ReadyInstall) -> ApiResult<()> {
-    let installed_emulator = install(ready.emulator, &ready.home_dir);
+    let installed_emulator = install(ready.emulator, &ready.host, &mut |_| {});
     if let ApiResult::Failure { .. } = installed_emulator {
         return installed_emulator;
     }
@@ -350,10 +508,9 @@ pub fn remove_installed_game(conn: &Connection, rom_id: &str, host: &Host) -> Ap
         Err(refused) => return refused,
     };
     let local_root = installs::local_root(&host.home_dir);
-    if let (Ok(player), Ok(library_root)) = (
-        launch::player_for(&rom.system),
-        library_root(conn, &host.data_dir),
-    ) {
+    if let (Ok(player), Ok(library_root)) =
+        (player_here(&rom.system), library_root(conn, &host.data_dir))
+    {
         LocalSaves {
             folders: installs::save_folders(
                 &library_root,
@@ -385,7 +542,14 @@ pub fn installed_games(conn: &Connection, home_dir: &str) -> rusqlite::Result<Ve
 }
 
 /// Downloads the emulator's official build and installs it. Does nothing when it is installed.
-pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
+pub fn install(
+    id: EmulatorId,
+    host: &Host,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> ApiResult<()> {
+    if cfg!(target_os = "android") {
+        return install_android_app(id, host, on_progress);
+    }
     let emulator = emulator(id);
     if !cfg!(target_os = "macos") {
         return failure(
@@ -393,11 +557,11 @@ pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
             format!("Installing {} needs a Mac for now.", emulator.name),
         );
     }
-    let plan = match install::plan_install(emulator, home_dir) {
+    let plan = match install::plan_install(emulator, &host.home_dir) {
         Ok(plan) => plan,
         Err(error) => return failure(error.kind(), error.message(emulator)),
     };
-    match macos::install_app(&plan) {
+    match macos::install_app(&plan, on_progress) {
         Ok(_) => ApiResult::ok(()),
         Err(error) => failure(
             error,
@@ -409,9 +573,224 @@ pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+fn install_android_app(
+    _id: EmulatorId,
+    _host: &Host,
+    _on_progress: &mut dyn FnMut(DownloadProgress),
+) -> ApiResult<()> {
+    unreachable!("only Android installs Android apps")
+}
+
+/// Hands the official APK to Android's installer, or opens the Play Store page for an app that
+/// ships only there. Succeeds once the app is on the phone.
+#[cfg(target_os = "android")]
+fn install_android_app(
+    id: EmulatorId,
+    host: &Host,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> ApiResult<()> {
+    use android::{plugin, AppInstall};
+    let emulator = emulator(id);
+    let name = &emulator.name;
+    let plan = match android::plan_install(emulator) {
+        Ok(plan) => plan,
+        Err(error) => return failure(error.kind(), error.message(emulator)),
+    };
+    match plan {
+        AppInstall::PlayStore { package } => {
+            if plugin::is_installed(&package) {
+                return ApiResult::ok(());
+            }
+            if let Err(error) = plugin::open_play_store(&package) {
+                return failure(error, format!("Couldn't open {name} in the Play Store."));
+            }
+            failure(
+                "opened-play-store",
+                format!("{name} comes from the Play Store. Install it there, then come back."),
+            )
+        }
+        AppInstall::Apk { url, package } => {
+            if plugin::is_installed(&package) {
+                return ApiResult::ok(());
+            }
+            let apk = std::path::Path::new(&host.cache_dir).join(format!("{package}.apk"));
+            let saved = download_with_progress(&url, on_progress)
+                .and_then(|bytes| std::fs::write(&apk, bytes).map_err(|err| err.to_string()));
+            if let Err(error) = saved {
+                return failure(
+                    error,
+                    format!("Couldn't download {name}. Check your connection and try again."),
+                );
+            }
+            let installed = plugin::install_apk(&apk.to_string_lossy());
+            let _ = std::fs::remove_file(&apk);
+            if let Err(error) = installed {
+                return failure(error.clone(), error);
+            }
+            if plugin::is_installed(&package) {
+                ApiResult::ok(())
+            } else {
+                failure(
+                    "install-cancelled",
+                    format!("{name} wasn't installed. Try again and tap Install."),
+                )
+            }
+        }
+    }
+}
+
+/// Whether an emulator is ready on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EmulatorState {
+    Installed,
+    Missing,
+    /// Pocketsync can't install or run it on this device yet.
+    Unavailable,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmulatorStatus {
+    pub id: EmulatorId,
+    pub name: &'static str,
+    /// The library's systems this emulator plays, in system order.
+    pub systems: Vec<String>,
+    pub state: EmulatorState,
+}
+
+/// The emulators the library's systems need on this device.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmulatorsOverview {
+    pub emulators: Vec<EmulatorStatus>,
+    /// Library systems no emulator plays yet.
+    pub systems_without_emulator: Vec<String>,
+}
+
+/// Groups the library's systems by the emulator that plays them. `installed` says whether an
+/// emulator is on this device, or `None` when the device can't run it.
+pub fn overview(
+    library_systems: &std::collections::BTreeSet<String>,
+    platform: catalog::Platform,
+    installed: impl Fn(EmulatorId) -> Option<bool>,
+) -> EmulatorsOverview {
+    let mut by_emulator: std::collections::BTreeMap<EmulatorId, Vec<String>> = Default::default();
+    let mut systems_without_emulator = Vec::new();
+    for code in crate::systems::codes() {
+        if !library_systems.contains(code) {
+            continue;
+        }
+        match catalog::player(platform, code) {
+            Some(player) => by_emulator
+                .entry(player.emulator())
+                .or_default()
+                .push(code.to_string()),
+            None => systems_without_emulator.push(code.to_string()),
+        }
+    }
+    let emulators = by_emulator
+        .into_iter()
+        .map(|(id, systems)| EmulatorStatus {
+            id,
+            name: emulator(id).name.as_str(),
+            systems,
+            state: match installed(id) {
+                Some(true) => EmulatorState::Installed,
+                Some(false) => EmulatorState::Missing,
+                None => EmulatorState::Unavailable,
+            },
+        })
+        .collect();
+    EmulatorsOverview {
+        emulators,
+        systems_without_emulator,
+    }
+}
+
+/// Whether the emulator is installed here, or `None` where Pocketsync can't install it yet.
+pub fn installed_here(id: EmulatorId, home_dir: &str) -> Option<bool> {
+    match catalog::Platform::current() {
+        catalog::Platform::Macos => {
+            let spec = emulator(id).macos.as_ref()?;
+            Some(macos::find_installed_app(spec, home_dir).is_some())
+        }
+        catalog::Platform::Android => installed_on_android(id),
+        _ => None,
+    }
+}
+
+/// An app installed by hand counts even when Pocketsync has nowhere to install it from.
+#[cfg(target_os = "android")]
+fn installed_on_android(id: EmulatorId) -> Option<bool> {
+    let app = emulator(id).android.as_ref()?;
+    if android::plugin::is_installed(&app.package) {
+        return Some(true);
+    }
+    app.install.as_ref().map(|_| false)
+}
+
+#[cfg(not(target_os = "android"))]
+fn installed_on_android(_id: EmulatorId) -> Option<bool> {
+    None
+}
+
+pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<EmulatorsOverview> {
+    let systems = library::list_roms(conn)?
+        .into_iter()
+        .map(|rom| rom.system)
+        .collect();
+    Ok(overview(&systems, catalog::Platform::current(), |id| {
+        installed_here(id, home_dir)
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn groups_library_systems_by_emulator_with_each_ones_state() {
+        let systems = ["gba", "snes", "ps2", "switch", "psp"]
+            .map(String::from)
+            .into_iter()
+            .collect();
+        let result = overview(&systems, catalog::Platform::Macos, |id| {
+            Some(id == EmulatorId::Retroarch)
+        });
+        assert_eq!(
+            result,
+            EmulatorsOverview {
+                emulators: vec![
+                    EmulatorStatus {
+                        id: EmulatorId::Retroarch,
+                        name: "RetroArch",
+                        systems: vec!["snes".into(), "gba".into()],
+                        state: EmulatorState::Installed,
+                    },
+                    EmulatorStatus {
+                        id: EmulatorId::Ppsspp,
+                        name: "PPSSPP",
+                        systems: vec!["psp".into()],
+                        state: EmulatorState::Missing,
+                    },
+                    EmulatorStatus {
+                        id: EmulatorId::Pcsx2,
+                        name: "PCSX2",
+                        systems: vec!["ps2".into()],
+                        state: EmulatorState::Missing,
+                    },
+                ],
+                systems_without_emulator: vec!["switch".into()],
+            }
+        );
+        let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None);
+        assert!(elsewhere
+            .emulators
+            .iter()
+            .all(|status| status.state == EmulatorState::Unavailable));
+    }
 
     #[test]
     fn a_missing_emulator_reaches_the_renderer_with_its_id_and_name() {

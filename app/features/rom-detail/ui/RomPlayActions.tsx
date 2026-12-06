@@ -28,7 +28,11 @@ export function RomPlayActions({ rom, installed, disabled }: RomPlayActionsProps
 
   const handlePlay = () => playRom.mutate(rom.id);
   const handleInstall = () =>
-    installRom.mutate({ romId: rom.id, name: rom.displayName || rom.filename });
+    installRom.mutate({
+      romId: rom.id,
+      name: rom.displayName || rom.filename,
+      system: rom.system,
+    });
   const handleRemove = () => removeInstalled.mutate(rom.id);
 
   if (installed) {

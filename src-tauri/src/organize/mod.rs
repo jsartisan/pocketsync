@@ -39,7 +39,7 @@ const MAX_DESCRIPTOR_BYTES: u64 = 1024 * 1024;
 const SAVE_EMULATOR: &str = "retroarch";
 
 /// Firmware files emulators look for by exact name in their BIOS folder.
-const BIOS_FILES: &[&str] = &[
+pub(crate) const BIOS_FILES: &[&str] = &[
     "scph1001.bin",
     "scph5500.bin",
     "scph5501.bin",

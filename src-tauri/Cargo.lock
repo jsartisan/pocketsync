@@ -3226,6 +3226,7 @@ dependencies = [
  "regex",
  "reqwest 0.13.5",
  "rusqlite",
+ "rustls",
  "sentry",
  "serde",
  "serde_json",
@@ -3240,6 +3241,7 @@ dependencies = [
  "tempfile",
  "url",
  "uuid",
+ "webpki-roots",
  "zip",
 ]
 

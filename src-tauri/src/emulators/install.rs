@@ -6,8 +6,10 @@ use super::launch::{basename, expand_home};
 pub enum Archive {
     /// A disk image holding the bundle at its root under its installed name.
     Dmg,
-    /// A tarball holding one bundle at its root under any name.
+    /// A tarball holding one bundle under any name.
     TarXz,
+    /// A zip holding one bundle under any name.
+    Zip,
 }
 
 /// Copy the app bundle out of a download into the first install location that accepts it.
@@ -49,10 +51,14 @@ impl InstallError {
 }
 
 pub fn plan_install(emulator: &EmulatorDef, home_dir: &str) -> Result<AppInstall, InstallError> {
-    let spec = emulator.macos.ok_or(InstallError::UnsupportedHost)?;
-    let (url, archive) = match spec.install {
-        Some(InstallSource::Dmg { url }) => (url, Archive::Dmg),
-        Some(InstallSource::TarXz { url }) => (url, Archive::TarXz),
+    let spec = emulator
+        .macos
+        .as_ref()
+        .ok_or(InstallError::UnsupportedHost)?;
+    let (url, archive) = match &spec.install {
+        Some(InstallSource::Dmg(url)) => (url, Archive::Dmg),
+        Some(InstallSource::TarXz(url)) => (url, Archive::TarXz),
+        Some(InstallSource::Zip(url)) => (url, Archive::Zip),
         None => return Err(InstallError::NoInstallSource),
     };
     let destinations: Vec<String> = spec
@@ -70,13 +76,13 @@ pub fn plan_install(emulator: &EmulatorDef, home_dir: &str) -> Result<AppInstall
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::{PCSX2, PPSSPP, RETROARCH};
+    use super::super::catalog::{emulator, EmulatorId};
     use super::*;
 
     #[test]
     fn installs_ppsspp_on_macos_from_the_official_universal_dmg_applications_first() {
         assert_eq!(
-            plan_install(&PPSSPP, "/Users/pawan"),
+            plan_install(emulator(EmulatorId::Ppsspp), "/Users/pawan"),
             Ok(AppInstall {
                 url: "https://www.ppsspp.org/files/1_20_4/PPSSPP_macOS.dmg".into(),
                 archive: Archive::Dmg,
@@ -92,7 +98,7 @@ mod tests {
     #[test]
     fn installs_retroarch_on_macos_from_the_official_stable_dmg_applications_first() {
         assert_eq!(
-            plan_install(&RETROARCH, "/Users/pawan"),
+            plan_install(emulator(EmulatorId::Retroarch), "/Users/pawan"),
             Ok(AppInstall {
                 url: "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg".into(),
                 archive: Archive::Dmg,
@@ -108,7 +114,7 @@ mod tests {
     #[test]
     fn installs_pcsx2_on_macos_from_the_official_tarball_as_pcsx2_app() {
         assert_eq!(
-            plan_install(&PCSX2, "/Users/pawan"),
+            plan_install(emulator(EmulatorId::Pcsx2), "/Users/pawan"),
             Ok(AppInstall {
                 url: "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz".into(),
                 archive: Archive::TarXz,
@@ -122,13 +128,29 @@ mod tests {
     }
 
     #[test]
+    fn installs_dolphin_duckstation_and_azahar_from_their_official_universal_builds() {
+        let plan = |id| plan_install(emulator(id), "/Users/pawan").unwrap();
+        let dolphin = plan(EmulatorId::Dolphin);
+        assert_eq!(
+            (dolphin.archive, dolphin.bundle_name.as_str()),
+            (Archive::Dmg, "Dolphin.app")
+        );
+        let duckstation = plan(EmulatorId::Duckstation);
+        assert_eq!(
+            (duckstation.archive, duckstation.bundle_name.as_str()),
+            (Archive::Zip, "DuckStation.app")
+        );
+        let azahar = plan(EmulatorId::Azahar);
+        assert_eq!(
+            (azahar.archive, azahar.destinations[0].as_str()),
+            (Archive::Zip, "/Applications/Azahar.app")
+        );
+    }
+
+    #[test]
     fn returns_a_typed_error_when_the_catalog_has_no_install_source_for_the_host() {
-        let mut macos = RETROARCH.macos.unwrap();
-        macos.install = None;
-        let without_install = EmulatorDef {
-            macos: Some(macos),
-            ..RETROARCH
-        };
+        let mut without_install = emulator(EmulatorId::Retroarch).clone();
+        without_install.macos.as_mut().unwrap().install = None;
         let error = plan_install(&without_install, "/Users/pawan").unwrap_err();
         assert_eq!(error.kind(), "no-install-source");
         assert_eq!(
@@ -141,8 +163,7 @@ mod tests {
     fn returns_a_typed_error_when_the_emulator_does_not_run_on_the_host() {
         let no_hosts = EmulatorDef {
             macos: None,
-            steamos: None,
-            ..RETROARCH
+            ..emulator(EmulatorId::Retroarch).clone()
         };
         assert_eq!(
             plan_install(&no_hosts, "/Users/pawan"),

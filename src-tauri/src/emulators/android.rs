@@ -1,0 +1,315 @@
+//! Emulator apps on Android. Pocketsync downloads an emulator's official APK and hands it to
+//! Android's installer, which asks the user to confirm, or opens its Play Store page.
+#![cfg_attr(not(target_os = "android"), allow(dead_code))]
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use super::catalog::{emulator, AndroidInstall, CopyRule, EmulatorDef, Player};
+use super::install::InstallError;
+
+#[derive(Debug, PartialEq)]
+pub enum AppInstall {
+    Apk { url: String, package: String },
+    PlayStore { package: String },
+}
+
+pub fn plan_install(emulator: &EmulatorDef) -> Result<AppInstall, InstallError> {
+    let app = emulator
+        .android
+        .as_ref()
+        .ok_or(InstallError::UnsupportedHost)?;
+    let package = app.package.clone();
+    match &app.install {
+        Some(AndroidInstall::Apk(url)) => Ok(AppInstall::Apk {
+            url: url.clone(),
+            package,
+        }),
+        Some(AndroidInstall::PlayStore) => Ok(AppInstall::PlayStore { package }),
+        None => Err(InstallError::NoInstallSource),
+    }
+}
+
+/// The intent the plugin starts. `{romUri}` is left for the plugin, which makes the URI and
+/// grants the app access to it.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchIntent {
+    #[serde(rename = "packageName")]
+    pub package: String,
+    pub activity: String,
+    pub action: Option<String>,
+    pub category: Option<String>,
+    pub data: Option<String>,
+    pub extras: BTreeMap<String, String>,
+    pub bool_extras: BTreeMap<String, bool>,
+    pub clear_task: bool,
+    pub rom_path: String,
+}
+
+/// The intent that opens `rom_path` in the app that plays the system, or `None` when the catalog
+/// doesn't say how to start that app.
+pub fn launch_intent(player: Player, rom_path: &str) -> Option<LaunchIntent> {
+    let app = emulator(player.emulator()).android.as_ref()?;
+    let launch = app.launch.as_ref()?;
+    let core = match player {
+        Player::Libretro { core } => core,
+        Player::Standalone(_) => "",
+    };
+    let fill = |value: &String| value.replace("{romPath}", rom_path).replace("{core}", core);
+    let activity = match launch.activity.strip_prefix('.') {
+        Some(_) => format!("{}{}", app.package, launch.activity),
+        None => launch.activity.clone(),
+    };
+    Some(LaunchIntent {
+        package: app.package.clone(),
+        activity,
+        action: launch.action.clone(),
+        category: launch.category.clone(),
+        data: launch.data.as_ref().map(fill),
+        extras: launch
+            .extras
+            .iter()
+            .map(|(key, value)| (key.clone(), fill(value)))
+            .collect(),
+        bool_extras: launch.bool_extras.clone(),
+        clear_task: launch.clear_task,
+        rom_path: rom_path.to_string(),
+    })
+}
+
+/// One file to copy into an app's folder: `from` inside the bios folder, `to` inside the app's.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct AppFile {
+    pub from: String,
+    pub to: String,
+}
+
+/// The files the copy rules name. A rule whose `from` is a folder copies each file in it, and a
+/// rule whose source the library lacks copies nothing. `list` gives a folder's file names, or
+/// `None` when `from` is a file.
+pub fn app_files(
+    rules: &[CopyRule],
+    exists: impl Fn(&str) -> bool,
+    list: impl Fn(&str) -> Option<Vec<String>>,
+) -> Vec<AppFile> {
+    let mut files = Vec::new();
+    for rule in rules {
+        if let Some(names) = list(&rule.from) {
+            for name in names {
+                files.push(AppFile {
+                    from: format!("{}/{name}", rule.from),
+                    to: format!("{}/{name}", rule.to),
+                });
+            }
+            continue;
+        }
+        if exists(&rule.from) {
+            files.push(AppFile {
+                from: rule.from.clone(),
+                to: rule.to.clone(),
+            });
+        }
+    }
+    files
+}
+
+#[cfg(target_os = "android")]
+pub mod plugin {
+    use std::sync::OnceLock;
+
+    use serde::{de::DeserializeOwned, Deserialize, Serialize};
+    use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
+    use tauri::Wry;
+
+    static PLUGIN: OnceLock<PluginHandle<Wry>> = OnceLock::new();
+
+    /// Registers `EmulatorAppsPlugin.kt` from the Android project.
+    pub fn init() -> TauriPlugin<Wry> {
+        Builder::<Wry>::new("pocketsync-emulator-apps")
+            .setup(|_app, api| {
+                let handle = api.register_android_plugin("app.pocketsync", "EmulatorAppsPlugin")?;
+                let _ = PLUGIN.set(handle);
+                Ok(())
+            })
+            .build()
+    }
+
+    fn call<T: DeserializeOwned>(command: &str, args: impl Serialize) -> Result<T, String> {
+        PLUGIN
+            .get()
+            .ok_or_else(|| "The Android emulator plugin is not loaded".to_string())?
+            .run_mobile_plugin::<T>(command, args)
+            .map_err(|err| err.to_string())
+    }
+
+    #[derive(Serialize)]
+    struct Packages<'a> {
+        packages: &'a [&'a str],
+    }
+
+    #[derive(Deserialize)]
+    struct Installed {
+        installed: Vec<String>,
+    }
+
+    pub fn is_installed(package: &str) -> bool {
+        call::<Installed>(
+            "installedPackages",
+            Packages {
+                packages: &[package],
+            },
+        )
+        .is_ok_and(|result| result.installed.iter().any(|name| name == package))
+    }
+
+    #[derive(Serialize)]
+    struct Apk<'a> {
+        path: &'a str,
+    }
+
+    #[derive(Deserialize)]
+    struct Done {}
+
+    /// Opens Android's installer for the APK and returns once the user leaves it.
+    pub fn install_apk(path: &str) -> Result<(), String> {
+        call::<Done>("installApk", Apk { path }).map(|_| ())
+    }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Package<'a> {
+        package_name: &'a str,
+    }
+
+    /// Starts the emulator on the game.
+    pub fn launch(intent: &super::LaunchIntent) -> Result<(), String> {
+        call::<Done>("launch", intent).map(|_| ())
+    }
+
+    #[derive(Serialize)]
+    struct Push<'a> {
+        authority: &'a str,
+        files: Vec<super::AppFile>,
+    }
+
+    /// Copies each file (`from` an absolute path) into the app's shared folder. The first time,
+    /// Android asks the user to allow Pocketsync into that folder.
+    pub fn push_to_app(authority: &str, files: Vec<super::AppFile>) -> Result<(), String> {
+        call::<Done>("pushToApp", Push { authority, files }).map(|_| ())
+    }
+
+    pub fn open_play_store(package: &str) -> Result<(), String> {
+        call::<Done>(
+            "openPlayStore",
+            Package {
+                package_name: package,
+            },
+        )
+        .map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::catalog::EmulatorId;
+    use super::*;
+
+    #[test]
+    fn copies_edens_keys_and_each_firmware_file_the_library_has() {
+        let rules = &emulator(EmulatorId::Eden)
+            .android
+            .as_ref()
+            .unwrap()
+            .system_files
+            .as_ref()
+            .unwrap()
+            .copy;
+        let files = app_files(
+            rules,
+            |path| path == "switch/prod.keys",
+            |path| (path == "switch/firmware").then(|| vec!["a1.nca".to_string()]),
+        );
+        assert_eq!(
+            files,
+            [
+                AppFile {
+                    from: "switch/prod.keys".into(),
+                    to: "keys/prod.keys".into()
+                },
+                AppFile {
+                    from: "switch/firmware/a1.nca".into(),
+                    to: "nand/system/Contents/registered/a1.nca".into()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn opens_a_game_in_retroarch_by_path_with_its_core() {
+        let intent = launch_intent(
+            Player::Libretro { core: "mgba" },
+            "/storage/emulated/0/Pocketsync/roms/gba/Zelda.gba",
+        )
+        .unwrap();
+        assert_eq!(intent.package, "com.retroarch.aarch64");
+        assert_eq!(
+            intent.activity,
+            "com.retroarch.browser.retroactivity.RetroActivityFuture"
+        );
+        assert_eq!(
+            intent.extras["LIBRETRO"],
+            "/data/data/com.retroarch.aarch64/cores/mgba_libretro_android.so"
+        );
+        assert_eq!(
+            intent.extras["ROM"],
+            "/storage/emulated/0/Pocketsync/roms/gba/Zelda.gba"
+        );
+    }
+
+    #[test]
+    fn opens_standalone_apps_with_a_content_uri_the_plugin_grants() {
+        let duckstation =
+            launch_intent(Player::Standalone(EmulatorId::Duckstation), "/x/Crash.chd").unwrap();
+        assert_eq!(
+            duckstation.activity,
+            "com.github.stenzek.duckstation.EmulationActivity"
+        );
+        assert_eq!(duckstation.extras["bootPath"], "{romUri}");
+        assert!(!duckstation.bool_extras["resumeState"]);
+        assert!(duckstation.clear_task);
+
+        let eden = launch_intent(Player::Standalone(EmulatorId::Eden), "/x/Zelda.nsp").unwrap();
+        assert_eq!(eden.data.as_deref(), Some("{romUri}"));
+        assert_eq!(
+            eden.action.as_deref(),
+            Some("android.nfc.action.TECH_DISCOVERED")
+        );
+    }
+
+    #[test]
+    fn installs_official_apks_and_sends_play_store_only_apps_to_the_store() {
+        assert_eq!(
+            plan_install(emulator(EmulatorId::Eden)),
+            Ok(AppInstall::Apk {
+                url: "https://stable.eden-emu.dev/v0.2.1/Eden-Android-v0.2.1-standard.apk".into(),
+                package: "dev.eden.eden_emulator".into(),
+            })
+        );
+        assert_eq!(
+            plan_install(emulator(EmulatorId::Duckstation)),
+            Ok(AppInstall::PlayStore {
+                package: "com.github.stenzek.duckstation".into(),
+            })
+        );
+        assert_eq!(
+            plan_install(emulator(EmulatorId::Aethersx2)),
+            Err(InstallError::NoInstallSource)
+        );
+        assert_eq!(
+            plan_install(emulator(EmulatorId::Pcsx2)),
+            Err(InstallError::UnsupportedHost)
+        );
+    }
+}

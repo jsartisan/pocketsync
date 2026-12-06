@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use super::catalog::MacHost;
 use super::install::{AppInstall, Archive};
 use super::launch::{expand_home, set_ini_values, Core, LaunchCommand, PreLaunch};
-use super::{download, run, unzip_flat};
+use super::{download, download_with_progress, run, unzip_flat, DownloadProgress};
 
 /// The first of the spec's app bundles present on disk.
 pub fn find_installed_app(spec: &MacHost, home_dir: &str) -> Option<String> {
@@ -62,13 +62,22 @@ impl Drop for TempDir {
     }
 }
 
-/// The one app bundle at the root of an extracted tarball.
+/// The app bundle in an extracted archive, at its root or one folder down (Azahar ships it in a folder).
 fn find_bundle(dir: &Path) -> Result<PathBuf, String> {
-    fs::read_dir(dir)
-        .map_err(|err| err.to_string())?
-        .flatten()
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|ext| ext == "app"))
+    let entries = |dir: &Path| -> Vec<PathBuf> {
+        fs::read_dir(dir)
+            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default()
+    };
+    let is_app = |path: &PathBuf| path.extension().is_some_and(|ext| ext == "app");
+    let top = entries(dir);
+    if let Some(app) = top.iter().find(|path| is_app(path)) {
+        return Ok(app.clone());
+    }
+    top.iter()
+        .filter(|path| path.is_dir())
+        .flat_map(|folder| entries(folder))
+        .find(is_app)
         .ok_or_else(|| "The download did not contain an app".to_string())
 }
 
@@ -82,14 +91,20 @@ fn copy_bundle(bundle: &Path, destination: &str) -> Result<(), String> {
 
 /// Downloads the app and copies its bundle into the first writable destination, returning where
 /// it landed. Does nothing when any destination already holds the app.
-pub fn install_app(install: &AppInstall) -> Result<String, String> {
+pub fn install_app(
+    install: &AppInstall,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<String, String> {
     match install.archive {
-        Archive::Dmg => install_dmg(install),
-        Archive::TarXz => install_tar_xz(install),
+        Archive::Dmg => install_dmg(install, on_progress),
+        Archive::TarXz | Archive::Zip => install_archive(install, on_progress),
     }
 }
 
-fn install_tar_xz(install: &AppInstall) -> Result<String, String> {
+fn install_archive(
+    install: &AppInstall,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<String, String> {
     if let Some(present) = install
         .destinations
         .iter()
@@ -99,24 +114,39 @@ fn install_tar_xz(install: &AppInstall) -> Result<String, String> {
     }
     let destination = writable_destination(&install.destinations)?;
     let temp = TempDir::new("pocketsync-install-")?;
-    let archive = temp.0.join("app.tar.xz");
+    let archive = temp.0.join("download");
     let extracted = temp.0.join("extracted");
     fs::create_dir_all(&extracted).map_err(|err| err.to_string())?;
-    fs::write(&archive, download(&install.url)?).map_err(|err| err.to_string())?;
-    run(
-        "/usr/bin/tar",
-        &[
-            "-xJf".as_ref(),
-            archive.as_os_str(),
-            "-C".as_ref(),
-            extracted.as_os_str(),
-        ],
-    )?;
+    fs::write(&archive, download_with_progress(&install.url, on_progress)?)
+        .map_err(|err| err.to_string())?;
+    match install.archive {
+        Archive::Zip => run(
+            "/usr/bin/ditto",
+            &[
+                "-x".as_ref(),
+                "-k".as_ref(),
+                archive.as_os_str(),
+                extracted.as_os_str(),
+            ],
+        )?,
+        _ => run(
+            "/usr/bin/tar",
+            &[
+                "-xJf".as_ref(),
+                archive.as_os_str(),
+                "-C".as_ref(),
+                extracted.as_os_str(),
+            ],
+        )?,
+    }
     copy_bundle(&find_bundle(&extracted)?, &destination)?;
     Ok(destination)
 }
 
-fn install_dmg(install: &AppInstall) -> Result<String, String> {
+fn install_dmg(
+    install: &AppInstall,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<String, String> {
     if let Some(present) = install
         .destinations
         .iter()
@@ -130,7 +160,8 @@ fn install_dmg(install: &AppInstall) -> Result<String, String> {
     let image_name = install.url.rsplit('/').next().unwrap_or("image.dmg");
     let image = temp.0.join(image_name);
     let mount_point = temp.0.join("mount");
-    fs::write(&image, download(&install.url)?).map_err(|err| err.to_string())?;
+    fs::write(&image, download_with_progress(&install.url, on_progress)?)
+        .map_err(|err| err.to_string())?;
     run(
         "/usr/bin/hdiutil",
         &[
@@ -219,4 +250,24 @@ pub fn spawn(command: &LaunchCommand) -> Result<std::process::Child, String> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut child, 0);
     child.spawn().map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_app_at_the_archive_root_or_one_folder_down() {
+        let temp = TempDir::new("pocketsync-test-").unwrap();
+        let nested = temp.0.join("azahar-macos-universal-2127.1");
+        fs::create_dir_all(nested.join("Azahar.app")).unwrap();
+        fs::create_dir_all(nested.join("scripting")).unwrap();
+        assert_eq!(find_bundle(&temp.0).unwrap(), nested.join("Azahar.app"));
+
+        fs::create_dir_all(temp.0.join("PCSX2-v2.8.2.app")).unwrap();
+        assert_eq!(
+            find_bundle(&temp.0).unwrap(),
+            temp.0.join("PCSX2-v2.8.2.app")
+        );
+    }
 }

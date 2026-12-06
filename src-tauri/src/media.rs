@@ -104,6 +104,9 @@ pub struct MediaDownloadStatus {
     pub found: usize,
     pub missing: Vec<String>,
     pub steam: Option<SteamStatus>,
+    /// The first failure, such as a cover that couldn't be saved to the library drive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -193,16 +196,7 @@ async fn load_index(http: &impl Http, playlist: &str, cache_dir: &Path) -> Optio
     }
 }
 
-/// Writes through a `.part` file so a cancelled run never leaves half an image behind.
-pub fn write_atomically(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let mut partial = file.as_os_str().to_owned();
-    partial.push(".part");
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, file)
-}
+pub use crate::storage::write_atomically;
 
 async fn download_to(http: &impl Http, url: &str, file: &Path) -> Result<bool, String> {
     let response = http.get(url, None).await?;
@@ -221,7 +215,7 @@ async fn download_rom_media(
     indexes: &HashMap<&str, Option<ThumbnailIndex>>,
 ) -> Result<bool, String> {
     let cover = media_file_path(media_root, rom, MediaKind::Covers);
-    if cover.exists() {
+    if crate::storage::exists(&cover) {
         return Ok(true);
     }
     for playlist in libretro::playlists(&rom.system) {
@@ -236,7 +230,7 @@ async fn download_rom_media(
             }
             for kind in [MediaKind::Screenshots, MediaKind::Titlescreens] {
                 let file = media_file_path(media_root, rom, kind);
-                if file.exists() {
+                if crate::storage::exists(&file) {
                     continue;
                 }
                 download_to(http, &libretro::thumbnail_url(playlist, kind, &name), &file).await?;
@@ -290,6 +284,7 @@ pub async fn download_library_media(
                     .await
                     .unwrap_or_else(|err| {
                         log::warn!("Media download failed for {}: {err}", rom.filename);
+                        status.lock().unwrap().error.get_or_insert(err);
                         false
                     });
                 let mut steam_kinds = 0;
@@ -360,20 +355,13 @@ pub fn list_covers(roms: &[MediaRom], media_roots: &[PathBuf]) -> HashMap<String
 }
 
 fn read_cover_folder(dir: &Path) -> HashMap<String, i64> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = crate::storage::read_dir_entries(dir) else {
         return HashMap::new();
     };
     entries
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !name.ends_with(".png") {
-                return None;
-            }
-            let modified = entry.metadata().ok()?.modified().ok()?;
-            let ms = modified.duration_since(UNIX_EPOCH).ok()?.as_millis() as i64;
-            Some((name, ms))
-        })
+        .into_iter()
+        .filter(|entry| entry.name.ends_with(".png"))
+        .filter_map(|entry| Some((entry.name, entry.modified_ms?)))
         .collect()
 }
 

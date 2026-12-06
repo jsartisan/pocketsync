@@ -8,6 +8,7 @@ import { getAllSupportedExtensions } from '@/utils/systems';
 import { useRefreshRomsMutation, useScanRomsMutation } from '@/entities/rom/hooks/useRomMutations';
 
 import { ImportResults } from './ImportResults';
+import { MissingEmulatorsNotice } from './MissingEmulatorsNotice';
 import { summarizeImport, type ImportSummary } from '../model/import-summary';
 import { resetImportProgress, useImportProgressFile } from '../model/import-progress';
 
@@ -50,7 +51,14 @@ export function RomImportPanel() {
         </div>
       );
     }
-    if (summary) return <ImportResults summary={summary} />;
+    if (summary) {
+      return (
+        <>
+          <MissingEmulatorsNotice />
+          <ImportResults summary={summary} />
+        </>
+      );
+    }
     return null;
   };
 

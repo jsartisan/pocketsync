@@ -11,6 +11,7 @@ export function DownloadProgress({
   processed,
   found,
   steam,
+  error,
   running,
 }: DownloadProgressProps) {
   if (running) {
@@ -32,6 +33,9 @@ export function DownloadProgress({
       {!steam && found < total
         ? ' Add a SteamGridDB key to find covers for the rest, such as Switch games.'
         : null}
+      {error ? (
+        <span className="text-destructive"> Some covers couldn't be saved: {error}</span>
+      ) : null}
     </p>
   );
 }

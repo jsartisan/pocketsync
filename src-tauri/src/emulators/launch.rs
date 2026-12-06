@@ -1,6 +1,6 @@
 use super::catalog::{
-    emulator, player, EmulatorId, Player, Standalone, MACOS_CORES, PCSX2_MACOS_INI,
-    PPSSPP_BUNDLE_ID,
+    emulator, player, EmulatorId, Platform, Player, AZAHAR_MACOS_INI, DUCKSTATION_MACOS_INI,
+    MACOS_CORES, PCSX2_MACOS_INI, PPSSPP_BUNDLE_ID,
 };
 use crate::systems;
 
@@ -145,7 +145,8 @@ impl LaunchError {
 
 /// The emulator that plays `system`, or the error that says there is none.
 pub fn player_for(system: &str) -> Result<Player, LaunchError> {
-    player(system).ok_or_else(|| LaunchError::UnsupportedSystem(system.to_string()))
+    player(Platform::Macos, system)
+        .ok_or_else(|| LaunchError::UnsupportedSystem(system.to_string()))
 }
 
 /// The macOS command that opens `rom_path` in the system's emulator with the library's save folders.
@@ -157,12 +158,15 @@ pub fn build_launch_command(
     paths: &LaunchPaths,
 ) -> Result<LaunchCommand, LaunchError> {
     let id = player.emulator();
-    let spec = emulator(id).macos.ok_or(LaunchError::UnsupportedHost(id))?;
+    let spec = emulator(id)
+        .macos
+        .as_ref()
+        .ok_or(LaunchError::UnsupportedHost(id))?;
     let app_path = paths
         .app_path
         .as_deref()
         .ok_or(LaunchError::EmulatorNotInstalled(id))?;
-    let command = join(app_path, spec.binary);
+    let command = join(app_path, &spec.binary);
     let saves = layout.saves(id, system);
     let rom = rom_path.to_string();
 
@@ -212,7 +216,7 @@ pub fn build_launch_command(
         }
         // PPSSPP keeps saves (PSP/SAVEDATA), states (PSP/PPSSPP_STATE) and its config (PSP/SYSTEM)
         // in one memory stick folder, and on macOS reads its location only from this user default.
-        Player::Standalone(Standalone::Ppsspp) => LaunchCommand {
+        Player::Standalone(EmulatorId::Ppsspp) => LaunchCommand {
             emulator: id,
             command,
             args: vec![rom],
@@ -232,11 +236,8 @@ pub fn build_launch_command(
         },
         // PCSX2 reads its folders from PCSX2.ini and finds the BIOS by scanning the BIOS folder.
         // `-batch` quits PCSX2 when the game closes, so a local copy's saves sync right after.
-        Player::Standalone(Standalone::Pcsx2) => {
+        Player::Standalone(EmulatorId::Pcsx2) => {
             let states = layout.states(id, system);
-            let entry = |section: &str, key: &str, value: String| {
-                (section.to_string(), key.to_string(), value)
-            };
             LaunchCommand {
                 emulator: id,
                 command,
@@ -247,16 +248,81 @@ pub fn build_launch_command(
                     PreLaunch::SetIniValues {
                         path: expand_home(PCSX2_MACOS_INI, &paths.home_dir),
                         values: vec![
-                            entry("UI", "SetupWizardIncomplete", "false".into()),
-                            entry("Folders", "Bios", layout.bios()),
-                            entry("Folders", "MemoryCards", saves),
-                            entry("Folders", "Savestates", states),
+                            ini_entry("UI", "SetupWizardIncomplete", "false".into()),
+                            ini_entry("Folders", "Bios", layout.bios()),
+                            ini_entry("Folders", "MemoryCards", saves),
+                            ini_entry("Folders", "Savestates", states),
                         ],
                     },
                 ],
             }
         }
+        // DuckStation reads its folders from settings.ini and scans the BIOS folder for a PS1 BIOS.
+        // `-batch` quits it when the game closes, so a local copy's saves sync right after.
+        Player::Standalone(EmulatorId::Duckstation) => {
+            let states = layout.states(id, system);
+            LaunchCommand {
+                emulator: id,
+                command,
+                args: vec!["-batch".into(), "--".into(), rom],
+                prepare: vec![
+                    PreLaunch::CreateDir(saves.clone()),
+                    PreLaunch::CreateDir(states.clone()),
+                    PreLaunch::SetIniValues {
+                        path: expand_home(DUCKSTATION_MACOS_INI, &paths.home_dir),
+                        values: vec![
+                            ini_entry("Main", "SetupWizardIncomplete", "false".into()),
+                            ini_entry("BIOS", "SearchDirectory", layout.bios()),
+                            ini_entry("MemoryCards", "Directory", saves),
+                            ini_entry("Folders", "SaveStates", states),
+                        ],
+                    },
+                ],
+            }
+        }
+        // Dolphin takes `-C` overrides for this run only, so its own config stays untouched.
+        // GameCube saves go in a memory card folder, Wii saves in the NAND.
+        Player::Standalone(EmulatorId::Dolphin) => {
+            let save_setting = match system {
+                "wii" => format!("Dolphin.General.NANDRootPath={saves}"),
+                _ => format!("Dolphin.Core.GCIFolderAPath={}", join(&saves, "CardA")),
+            };
+            LaunchCommand {
+                emulator: id,
+                command,
+                args: vec!["-b".into(), "-C".into(), save_setting, "-e".into(), rom],
+                prepare: vec![PreLaunch::CreateDir(saves)],
+            }
+        }
+        // Azahar has no folder flags. Its custom storage setting moves the SD card, which holds
+        // the game saves, and the NAND into the library.
+        Player::Standalone(EmulatorId::Azahar) => LaunchCommand {
+            emulator: id,
+            command,
+            args: vec![rom],
+            prepare: vec![
+                PreLaunch::CreateDir(saves.clone()),
+                PreLaunch::SetIniValues {
+                    path: expand_home(AZAHAR_MACOS_INI, &paths.home_dir),
+                    values: vec![
+                        ini_entry("Data%20Storage", "use_custom_storage", "true".into()),
+                        ini_entry(
+                            "Data%20Storage",
+                            "use_custom_storage\\default",
+                            "false".into(),
+                        ),
+                        ini_entry("Data%20Storage", "sdmc_directory", join(&saves, "sdmc/")),
+                        ini_entry("Data%20Storage", "nand_directory", join(&saves, "nand/")),
+                    ],
+                },
+            ],
+        },
+        Player::Standalone(other) => return Err(LaunchError::UnsupportedHost(other)),
     })
+}
+
+fn ini_entry(section: &str, key: &str, value: String) -> (String, String, String) {
+    (section.to_string(), key.to_string(), value)
 }
 
 /// `contents` with each `(section, key, value)` set: replaced where the key exists, added at the
@@ -496,6 +562,97 @@ mod tests {
         );
         assert_eq!(dirname("/home/deck/x/config"), "/home/deck/x");
         assert_eq!(basename("/home/deck/42"), "42");
+    }
+
+    fn installed(app: &str) -> LaunchPaths {
+        LaunchPaths {
+            app_path: Some(format!("/Applications/{app}")),
+            ..paths()
+        }
+    }
+
+    #[test]
+    fn launches_a_ps1_game_in_duckstation_with_library_bios_memory_cards_and_states() {
+        let rom = "/Volumes/SSD/Emulation/roms/psx/Crash.chd";
+        let launch = build("psx", rom, &installed("DuckStation.app")).unwrap();
+        assert_eq!(
+            launch.command,
+            "/Applications/DuckStation.app/Contents/MacOS/DuckStation"
+        );
+        assert_eq!(launch.args, ["-batch", "--", rom]);
+        let Some(PreLaunch::SetIniValues { path, values }) = launch.prepare.last() else {
+            panic!("DuckStation needs its settings written");
+        };
+        assert_eq!(
+            path,
+            "/Users/pawan/Library/Application Support/DuckStation/settings.ini"
+        );
+        let value = |key: &str| {
+            values
+                .iter()
+                .find(|(_, name, _)| name == key)
+                .map(|(_, _, value)| value.as_str())
+        };
+        assert_eq!(
+            value("SearchDirectory"),
+            Some("/Volumes/SSD/Emulation/bios")
+        );
+        assert_eq!(
+            value("Directory"),
+            Some("/Volumes/SSD/Emulation/saves/duckstation/psx")
+        );
+        assert_eq!(
+            value("SaveStates"),
+            Some("/Volumes/SSD/Emulation/states/duckstation/psx")
+        );
+        assert_eq!(value("SetupWizardIncomplete"), Some("false"));
+    }
+
+    #[test]
+    fn launches_gamecube_and_wii_games_in_dolphin_with_saves_in_the_library() {
+        let paths = installed("Dolphin.app");
+        let gc = build("gc", "/roms/gc/Melee.rvz", &paths).unwrap();
+        assert_eq!(
+            gc.command,
+            "/Applications/Dolphin.app/Contents/MacOS/Dolphin"
+        );
+        assert_eq!(
+            gc.args,
+            [
+                "-b",
+                "-C",
+                "Dolphin.Core.GCIFolderAPath=/Volumes/SSD/Emulation/saves/dolphin/gc/CardA",
+                "-e",
+                "/roms/gc/Melee.rvz"
+            ]
+        );
+        let wii = build("wii", "/roms/wii/Mario.rvz", &paths).unwrap();
+        assert_eq!(
+            wii.args[2],
+            "Dolphin.General.NANDRootPath=/Volumes/SSD/Emulation/saves/dolphin/wii"
+        );
+    }
+
+    #[test]
+    fn launches_a_3ds_game_in_azahar_with_its_sd_card_and_nand_in_the_library() {
+        let launch = build("n3ds", "/roms/n3ds/Zelda.3ds", &installed("Azahar.app")).unwrap();
+        assert_eq!(
+            launch.command,
+            "/Applications/Azahar.app/Contents/MacOS/azahar"
+        );
+        assert_eq!(launch.args, ["/roms/n3ds/Zelda.3ds"]);
+        let Some(PreLaunch::SetIniValues { path, values }) = launch.prepare.last() else {
+            panic!("Azahar needs its storage settings written");
+        };
+        assert_eq!(
+            path,
+            "/Users/pawan/Library/Application Support/Azahar/config/qt-config.ini"
+        );
+        assert!(values.contains(&(
+            "Data%20Storage".into(),
+            "sdmc_directory".into(),
+            "/Volumes/SSD/Emulation/saves/azahar/n3ds/sdmc/".into()
+        )));
     }
 
     #[test]

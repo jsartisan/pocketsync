@@ -3,9 +3,9 @@ import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import {
   IconBrandGithub,
+  IconCpu,
   IconDeviceGamepad2,
   IconFolder,
-  IconHeart,
   IconMoon,
   IconPlus,
   IconSun,
@@ -33,7 +33,7 @@ import { useNavData } from '../model/nav-data';
 const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
 
 export function AppSidebar() {
-  const { totalRoms, favoriteCount, devices, systems, tags } = useNavData();
+  const { totalRoms, devices, systems, tags } = useNavData();
   const updateSettings = useUpdateAppSettingsMutation();
   const isDark = useIsDarkMode();
 
@@ -59,10 +59,9 @@ export function AppSidebar() {
             <span className="box-trim">Library</span>
             <SidebarCount count={totalRoms} />
           </SidebarNavLink>
-          <SidebarNavLink to="/favorites">
-            <Icon icon={IconHeart} size="sm" />
-            <span className="box-trim">Favorites</span>
-            <SidebarCount count={favoriteCount} />
+          <SidebarNavLink to="/emulators">
+            <Icon icon={IconCpu} size="sm" />
+            <span className="box-trim">Emulators</span>
           </SidebarNavLink>
         </SidebarGroup>
         {devices.length > 0 ? (

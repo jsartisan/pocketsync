@@ -65,7 +65,7 @@ pub fn steam_grid_art_paths(media_root: &Path, rom: &MediaRom) -> Vec<(&'static 
             EXTENSIONS
                 .iter()
                 .map(|ext| steam_art_dir(media_root, rom, kind).join(format!("{base}.{ext}")))
-                .find(|file| file.exists())
+                .find(|file| crate::storage::exists(file))
                 .map(|file| (*kind, file))
         })
         .collect()

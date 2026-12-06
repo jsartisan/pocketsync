@@ -25,6 +25,7 @@ mod settings;
 mod steamgriddb;
 mod storage;
 mod sync;
+mod system_files;
 mod systems;
 mod usb_phones;
 
@@ -365,19 +366,36 @@ fn emulator_host(app: &AppHandle) -> CommandResult<emulators::Host> {
             .to_string_lossy()
             .into_owned(),
         data_dir: app.state::<DataPaths>().data_dir().to_path_buf(),
+        cache_dir: app
+            .path()
+            .app_cache_dir()
+            .map_err(|err| err.to_string())?
+            .to_string_lossy()
+            .into_owned(),
     })
 }
 
 #[tauri::command]
 async fn emulator_play(app: AppHandle, rom_id: String) -> CommandResult<emulators::PlayResult> {
     let host = emulator_host(&app)?;
-    let ready = match with_db(&app.state::<Db>(), |conn| {
-        Ok(emulators::prepare_play(conn, &rom_id, &host))
-    })? {
-        Ok(ready) => ready,
-        Err(refused) => return Ok(refused),
+    #[cfg(target_os = "android")]
+    let result = blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            Ok(emulators::play_on_android(conn, &rom_id, &host))
+        })
+    })
+    .await??;
+    #[cfg(not(target_os = "android"))]
+    let result = {
+        let ready = match with_db(&app.state::<Db>(), |conn| {
+            Ok(emulators::prepare_play(conn, &rom_id, &host))
+        })? {
+            Ok(ready) => ready,
+            Err(refused) => return Ok(refused),
+        };
+        blocking(move || emulators::play(ready)).await?
     };
-    blocking(move || emulators::play(ready)).await
+    Ok(result)
 }
 
 #[tauri::command]
@@ -385,8 +403,77 @@ async fn emulator_install(
     app: AppHandle,
     emulator_id: emulators::catalog::EmulatorId,
 ) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        emulators::install(emulator_id, &host, &mut |progress| {
+            let _ = app.emit(
+                "emulator:install-progress",
+                serde_json::json!({
+                    "emulatorId": emulator_id,
+                    "received": progress.received,
+                    "total": progress.total,
+                }),
+            );
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn emulator_overview(app: AppHandle) -> CommandResult<emulators::EmulatorsOverview> {
     let home = home_dir(&app)?;
-    blocking(move || emulators::install(emulator_id, &home)).await
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            emulators::library_overview(conn, &home)
+        })
+    })
+    .await?
+}
+
+fn library_systems_and_root(
+    app: &AppHandle,
+) -> CommandResult<(std::collections::BTreeSet<String>, String)> {
+    let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+    with_db(&app.state::<Db>(), |conn| {
+        let systems = library::list_roms(conn)?
+            .into_iter()
+            .map(|rom| rom.system)
+            .collect();
+        Ok((systems, emulators::library_root(conn, &data_dir)?))
+    })
+}
+
+#[tauri::command]
+async fn system_files_status(app: AppHandle) -> CommandResult<Vec<system_files::SystemFiles>> {
+    let (systems, root) = library_systems_and_root(&app)?;
+    blocking(move || system_files::status(&root, &systems)).await
+}
+
+#[tauri::command]
+async fn system_files_add(
+    app: AppHandle,
+) -> CommandResult<api::ApiResult<Option<system_files::AddResult>>> {
+    let (_, root) = library_systems_and_root(&app)?;
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Add BIOS, keys or firmware")
+        .blocking_pick_files()
+    else {
+        return Ok(api::ApiResult::ok(None));
+    };
+    let paths: Vec<PathBuf> = picked
+        .into_iter()
+        .filter_map(|file| file.into_path().ok())
+        .collect();
+    blocking(move || match system_files::add(&root, &paths) {
+        Ok(result) => api::ApiResult::ok(Some(result)),
+        Err(err) => api::ApiResult::fail(
+            err.to_string(),
+            format!("Couldn't copy the files into your library: {err}"),
+        ),
+    })
+    .await
 }
 
 #[tauri::command]
@@ -630,7 +717,7 @@ fn cover_response(app: &AppHandle, request_path: &str) -> tauri::http::Response<
     let bytes = rom.and_then(|rom| {
         roots.iter().find_map(|root| {
             let file = media::media_file_path(root, &rom, libretro::MediaKind::Covers);
-            std::fs::read(file).ok()
+            storage::read(&file).ok()
         })
     });
     match bytes {
@@ -809,7 +896,9 @@ fn database_path(app: &tauri::App) -> PathBuf {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(storage::android::init());
+    let builder = builder
+        .plugin(storage::android::init())
+        .plugin(emulators::android::plugin::init());
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -897,7 +986,10 @@ pub fn run() {
             sync_cancel,
             emulator_play,
             emulator_install,
+            emulator_overview,
             install_game,
+            system_files_status,
+            system_files_add,
             install_remove,
             install_list,
             media_download,

@@ -28,6 +28,7 @@ pub struct AppSettings {
     system_order: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     library_layout: Option<String>,
+    favorites_only: bool,
     crash_reporting: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     library_path: Option<String>,
@@ -40,6 +41,7 @@ pub struct SettingsUpdate {
     style: Option<String>,
     system_order: Option<Vec<String>>,
     library_layout: Option<String>,
+    favorites_only: Option<bool>,
     crash_reporting: Option<bool>,
 }
 
@@ -60,6 +62,7 @@ pub fn get(conn: &Connection) -> rusqlite::Result<AppSettings> {
             .get("systemOrder")
             .and_then(|raw| serde_json::from_str(raw).ok()),
         library_layout: one_of(all.get("libraryLayout"), LAYOUTS),
+        favorites_only: all.get("favoritesOnly").map(String::as_str) == Some("true"),
         crash_reporting: all.get("crashReporting").map(String::as_str) != Some("false"),
         library_path: all.get("libraryPath").filter(|p| !p.is_empty()).cloned(),
     })
@@ -81,6 +84,9 @@ pub fn update(conn: &Connection, update: SettingsUpdate) -> rusqlite::Result<App
     }
     if let Some(layout) = one_of(update.library_layout.as_ref(), LAYOUTS) {
         next.push(("libraryLayout", layout));
+    }
+    if let Some(enabled) = update.favorites_only {
+        next.push(("favoritesOnly", enabled.to_string()));
     }
     if let Some(enabled) = update.crash_reporting {
         next.push(("crashReporting", enabled.to_string()));
@@ -190,6 +196,7 @@ mod tests {
         assert_eq!(settings.style, "default");
         assert!(settings.crash_reporting);
         assert_eq!(settings.library_layout, None);
+        assert!(!settings.favorites_only);
     }
 
     #[test]
@@ -201,6 +208,7 @@ mod tests {
                 style: Some("synthwave".into()),
                 library_layout: Some("mosaic".into()),
                 crash_reporting: Some(false),
+                favorites_only: Some(true),
                 system_order: Some(vec!["snes".into(), "gba".into()]),
                 ..Default::default()
             },
@@ -209,6 +217,7 @@ mod tests {
         assert_eq!(saved.style, "synthwave");
         assert_eq!(saved.library_layout, None);
         assert!(!saved.crash_reporting);
+        assert!(saved.favorites_only);
         assert_eq!(saved.system_order, Some(vec!["snes".into(), "gba".into()]));
         assert_eq!(get(&conn).unwrap(), saved);
     }
