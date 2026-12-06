@@ -6,7 +6,7 @@ use crate::backup;
 
 pub fn manifest(app_version: &str) -> String {
     format!(
-        "ROMie Diagnostics
+        "Pocketsync Diagnostics
 Generated: {}
 
 App Version: {app_version}
@@ -52,7 +52,7 @@ pub fn export_logs_to_zip(
     app_version: &str,
 ) -> Result<(), String> {
     let temp = tempfile::Builder::new()
-        .prefix("romie-logs-export-")
+        .prefix("pocketsync-logs-export-")
         .tempdir()
         .map_err(|err| err.to_string())?;
     let mut files = log_files(log_dir);

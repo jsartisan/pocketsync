@@ -1,6 +1,6 @@
 # Supported Devices
 
-ROMie uses firmware profiles to know where to put files on your SD card. Here are the built-in profiles and what they support.
+Pocketsync uses firmware profiles to know where to put files on your SD card. Here are the built-in profiles and what they support.
 
 ## Onion OS
 
@@ -30,4 +30,4 @@ Supported systems: NES, SNES, Nintendo 64, GameCube, Game Boy, Game Boy Color, G
 
 Don't see your device? You can make a custom profile with whatever folder structure your firmware uses. When adding a device, click **Download Template** under **Custom Profile**, edit the system-to-folder mappings in the downloaded file to match your firmware, then click **Upload Custom Profile**. Your profile then shows up in the **Device Profile** dropdown.
 
-If you've built a profile for a popular device that isn't listed here, consider contributing it back, open an issue or PR on [GitHub](https://github.com/JZimz/romie).
+If you've built a profile for a popular device that isn't listed here, consider contributing it back, open an issue or PR on [GitHub](https://github.com/jsartisan/pocketsync).

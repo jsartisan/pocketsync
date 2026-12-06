@@ -1,12 +1,12 @@
 # Devices Overview
 
-A device in ROMie represents an SD card paired with a firmware profile. The profile tells ROMie where to put files and which formats are supported for that firmware.
+A device in Pocketsync represents an SD card paired with a firmware profile. The profile tells Pocketsync where to put files and which formats are supported for that firmware.
 
 ## How it works
 
-Different retro handheld firmwares expect ROMs in different folder structures. Onion OS on a MiyooMini+ wants NES games in `/Roms/FC/`. muOS on an RG35XX wants them in `/ROMS/nes/`. ROMie handles all of that automatically. You just pick the right profile when setting up a device.
+Different retro handheld firmwares expect ROMs in different folder structures. Onion OS on a MiyooMini+ wants NES games in `/Roms/FC/`. muOS on an RG35XX wants them in `/ROMS/nes/`. Pocketsync handles all of that automatically. You just pick the right profile when setting up a device.
 
-When you sync, ROMie:
+When you sync, Pocketsync:
 
 1. Looks at which tags you selected
 2. Finds all games with those tags
@@ -15,7 +15,7 @@ When you sync, ROMie:
 
 ## Device profiles
 
-ROMie ships with built-in profiles for the most popular firmwares:
+Pocketsync ships with built-in profiles for the most popular firmwares:
 
 - **Onion OS**: for MiyooMini and MiyooMini+
 - **muOS**: for RG35XX and similar Anbernic devices

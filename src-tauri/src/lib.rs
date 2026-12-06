@@ -601,8 +601,8 @@ fn restart_soon(app: &AppHandle) {
 
 #[tauri::command]
 async fn db_export_backup(app: AppHandle) -> CommandResult<DialogResult> {
-    let name = format!("romie-backup-{}.zip", backup::today());
-    let Some(zip_path) = save_zip_dialog(&app, "Export Database Backup", "ROMie Backup", name)
+    let name = format!("pocketsync-backup-{}.zip", backup::today());
+    let Some(zip_path) = save_zip_dialog(&app, "Export Database Backup", "Pocketsync Backup", name)
     else {
         return Ok(DialogResult { canceled: true });
     };
@@ -620,7 +620,7 @@ async fn db_import_backup(app: AppHandle) -> CommandResult<DialogResult> {
         .dialog()
         .file()
         .set_title("Restore Database Backup")
-        .add_filter("ROMie Backup", &["zip"])
+        .add_filter("Pocketsync Backup", &["zip"])
         .add_filter("All Files", &["*"])
         .blocking_pick_file();
     let Some(zip_path) = picked.and_then(|p| p.into_path().ok()) else {
@@ -650,7 +650,7 @@ async fn db_reset(app: AppHandle) -> CommandResult<()> {
 
 #[tauri::command]
 async fn diagnostics_export_logs(app: AppHandle) -> CommandResult<DialogResult> {
-    let name = format!("romie-logs-{}.zip", backup::today());
+    let name = format!("pocketsync-logs-{}.zip", backup::today());
     let Some(zip_path) = save_zip_dialog(&app, "Save Logs", "Zip Archive", name) else {
         return Ok(DialogResult { canceled: true });
     };

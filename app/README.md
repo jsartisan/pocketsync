@@ -10,7 +10,7 @@ Physical game collectors love tools like CLZ Games, GameEye, etc. for cataloging
 ROM collectors don't really have a great equivalent
 RetroArch's interface isn't designed for the "collector mindset"
 
-ROMie could fill this by being:
+Pocketsync could fill this by being:
 
 Collection-first: Focus on browsing, organizing, discovering games you forgot you had
 Metadata-rich: Show screenshots, descriptions, ratings, play history
@@ -23,4 +23,4 @@ Primary use: Sync ROMs to handhelds (your original goal)
 Secondary use: Beautiful ROM collection browser that happens to also sync
 Think "Plex for ROMs" rather than "RetroArch competitor"
 
-RetroArch users might still use ROMie for the collection management aspect, even if they launch games through RetroArch. The two could complement each other rather than compete.
+RetroArch users might still use Pocketsync for the collection management aspect, even if they launch games through RetroArch. The two could complement each other rather than compete.

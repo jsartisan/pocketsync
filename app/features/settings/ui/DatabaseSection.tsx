@@ -43,7 +43,7 @@ export function DatabaseSection() {
       onSuccess: ({ canceled }) => {
         if (canceled) return;
         toast.warning('Restore Complete', {
-          description: 'Database restored. Restarting ROMie...',
+          description: 'Database restored. Restarting Pocketsync...',
         });
       },
     });
@@ -56,7 +56,9 @@ export function DatabaseSection() {
   const handleConfirmReset = () =>
     resetDatabase.mutate(undefined, {
       onSuccess: () => {
-        toast.warning('Reset Complete', { description: 'Database deleted. Restarting ROMie...' });
+        toast.warning('Reset Complete', {
+          description: 'Database deleted. Restarting Pocketsync...',
+        });
         setResetOpen(false);
       },
     });
@@ -65,7 +67,7 @@ export function DatabaseSection() {
     <SettingsSection title="Database Management">
       <SettingRow
         title="Export Backup"
-        description="Save a zip file containing your ROMie database (ROMs, playlists, devices, and settings)."
+        description="Save a zip file containing your Pocketsync database (ROMs, playlists, devices, and settings)."
       >
         <Button
           size="sm"
@@ -94,7 +96,7 @@ export function DatabaseSection() {
       </SettingRow>
       <SettingRow
         title="Reset Database"
-        description="Clears all ROM entries, playlists, devices, and settings from ROMie. Your actual ROM files stay untouched."
+        description="Clears all ROM entries, playlists, devices, and settings from Pocketsync. Your actual ROM files stay untouched."
       >
         <Button
           size="sm"

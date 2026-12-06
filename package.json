@@ -1,16 +1,16 @@
 {
-  "name": "romie",
-  "productName": "ROMie",
+  "name": "pocketsync",
+  "productName": "Pocketsync",
   "version": "0.9.0-rc.4",
-  "description": "ROM Manager for Retro Handhelds",
+  "description": "Sets up retro handhelds from one master library",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JZimz/romie.git"
+    "url": "https://github.com/jsartisan/pocketsync.git"
   },
   "bugs": {
-    "url": "https://github.com/JZimz/romie/issues"
+    "url": "https://github.com/jsartisan/pocketsync/issues"
   },
-  "homepage": "https://github.com/JZimz/romie#readme",
+  "homepage": "https://github.com/jsartisan/pocketsync#readme",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "tauri": "tauri",

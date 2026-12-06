@@ -13,7 +13,7 @@ export interface StorageDevice {
 }
 
 /**
- * Represents a device chosen for ROM synchronization in ROMie.
+ * Represents a device chosen for ROM synchronization in Pocketsync.
  */
 export interface Device {
   id: string;

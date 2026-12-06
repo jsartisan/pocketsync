@@ -20,7 +20,7 @@ Hey! Thanks for taking the time to report this. The more detail you give, the fa
 
 **What did you expect to happen?**
 
-**ROMie version:**
+**Pocketsync version:**
 
 <!-- Found in the title bar or About screen -->
 
@@ -35,9 +35,3 @@ Hey! Thanks for taking the time to report this. The more detail you give, the fa
 **Screenshots or logs**
 
 <!-- Screenshots help a lot. Logs are in Settings → Export logs -->
-
----
-
-**Discord Username:**
-
-<!-- Used to follow up if needed and to credit you on the contributor leaderboard -->

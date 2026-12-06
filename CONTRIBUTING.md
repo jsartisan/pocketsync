@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in Romie!
+Thanks for your interest in Pocketsync!
 
 ## How You Can Help
 
