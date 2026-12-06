@@ -96,7 +96,7 @@ pub fn region_from_filename(filename: &str) -> &'static str {
         .unwrap_or(UNKNOWN_REGION)
 }
 
-fn region_in_text(text: &str) -> &'static str {
+pub(crate) fn region_in_text(text: &str) -> &'static str {
     let text = text.trim();
     if let Some(&(_, region)) = REGION_CODES.iter().find(|(code, _)| *code == text) {
         return region;

@@ -5,6 +5,7 @@ import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
 import type { MediaDownloadStatus, SteamGridDbKeySource } from './media';
+import type { LastOrganize, OrganizePlan, OrganizeResult, OrganizeUndoResult } from './organize';
 
 import type { UserProfile, GameInfoAndUserProgress } from '@retroachievements/api';
 
@@ -85,6 +86,17 @@ export interface MediaApi {
   setSteamGridDbKey(apiKey: string): Promise<void>;
   removeSteamGridDbKey(): Promise<void>;
   onProgress(callback: (status: MediaDownloadStatus) => void): () => void;
+}
+
+/** Moves the library folder's files into the standard layout, with a preview and an undo. */
+export interface OrganizeApi {
+  /** Reads the library folder and returns what would move. Changes nothing. */
+  plan(rename: boolean): Promise<OrganizePlan>;
+  /** Carries out the plan the user confirmed, which must be the latest preview. */
+  apply(planId: string): Promise<OrganizeResult>;
+  /** Puts back every file the latest run moved. */
+  undo(): Promise<OrganizeUndoResult>;
+  last(): Promise<LastOrganize | null>;
 }
 
 export interface SettingsApi {

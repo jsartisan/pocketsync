@@ -89,6 +89,28 @@ pub fn read_rom_from_seven_zip(
     Ok(Some(ArchivedRom { rom_filename, data }))
 }
 
+/// The file names in a zip or 7z, read from its index without extracting anything.
+pub fn entry_names(archive_path: &Path) -> Result<Vec<String>, ArchiveError> {
+    if systems::extension(&archive_path.to_string_lossy()) == ".7z" {
+        let reader =
+            sevenz_rust2::ArchiveReader::open(archive_path, sevenz_rust2::Password::empty())
+                .map_err(error)?;
+        return Ok(reader
+            .archive()
+            .files
+            .iter()
+            .filter(|entry| !entry.is_directory())
+            .map(|entry| entry.name().to_string())
+            .collect());
+    }
+    let zip = zip::ZipArchive::new(File::open(archive_path).map_err(error)?).map_err(error)?;
+    Ok(zip
+        .file_names()
+        .filter(|name| !name.ends_with('/'))
+        .map(str::to_string)
+        .collect())
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;

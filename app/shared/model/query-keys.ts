@@ -22,5 +22,8 @@ export const queryKeys = {
     covers: () => ['media', 'covers'] as const,
     steamGridDbKey: () => ['media', 'steamgriddb-key'] as const,
   },
+  organize: {
+    last: () => ['organize', 'last'] as const,
+  },
   darkMode: ['dark-mode'] as const,
 };

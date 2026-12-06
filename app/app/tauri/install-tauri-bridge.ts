@@ -18,6 +18,12 @@ import type {
   SyncStatus,
 } from '@/types/electron-api';
 import type { MediaDownloadStatus, SteamGridDbKeySource } from '@/types/media';
+import type {
+  LastOrganize,
+  OrganizePlan,
+  OrganizeResult,
+  OrganizeUndoResult,
+} from '@/types/organize';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
 
@@ -167,6 +173,13 @@ export function installTauriBridge() {
     setSteamGridDbKey: (apiKey) => invoke<void>('media_set_steam_grid_db_key', { apiKey }),
     removeSteamGridDbKey: () => invoke<void>('media_remove_steam_grid_db_key'),
     onProgress: (callback) => subscribe<MediaDownloadStatus>('media:progress', callback),
+  };
+
+  window.organize = {
+    plan: (rename) => invoke<OrganizePlan>('organize_plan', { rename }),
+    apply: (planId) => invoke<OrganizeResult>('organize_apply', { planId }),
+    undo: () => invoke<OrganizeUndoResult>('organize_undo'),
+    last: () => invoke<LastOrganize | null>('organize_last'),
   };
 
   window.emulator = {
