@@ -28,10 +28,19 @@ export interface HostSpec {
   install?: InstallSource;
 }
 
+/** An emulator installed from Flathub, as on SteamOS, whose root filesystem is read-only. */
+export interface FlatpakHostSpec {
+  install: Extract<InstallSource, { kind: 'flatpak' }>;
+  /** Where the Flatpak loads libretro cores from. `~` stands for the user's home folder. */
+  coresDir: string;
+  /** x86_64 Linux core download URL. `{core}` stands for the core's name. */
+  coreDownload: string;
+}
+
 export interface EmulatorDef {
   id: EmulatorId;
   name: string;
   /** The systems it plays. `core` names the libretro core for RetroArch. */
   systems: Partial<Record<SystemCode, { core?: string }>>;
-  hosts: Partial<Record<HostId, HostSpec>>;
+  hosts: { macos?: HostSpec; steamos?: FlatpakHostSpec };
 }

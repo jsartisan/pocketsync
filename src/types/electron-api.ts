@@ -43,6 +43,12 @@ export interface RomApi {
   onImportProgress(callback: (progress: ImportStatus) => void): () => void;
 }
 
+export interface DeckSetupStepResult {
+  label: string;
+  status: 'done' | 'skipped' | 'failed';
+  detail?: string;
+}
+
 export interface DeviceMountStatus {
   accessible: boolean;
   freeSpace?: string;
@@ -55,6 +61,7 @@ export interface DeviceApi {
   list(): Promise<Device[]>;
   listStorage(): Promise<StorageDevice[]>;
   pickFolder(): Promise<StorageDevice | null>;
+  setupSteamDeck(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;
   listProfiles(): Promise<DeviceProfile[]>;
   create(data: Omit<Device, 'id' | 'createdAt' | 'updatedAt'>): Promise<Device>;
   update(id: string, deviceUpdate: Partial<Device>): Promise<Device>;

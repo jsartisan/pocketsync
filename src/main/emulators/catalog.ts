@@ -2,6 +2,7 @@ import type { EmulatorDef, EmulatorId } from './types';
 
 const BUILDBOT = 'https://buildbot.libretro.com/nightly/apple/osx';
 // The latest stable release on 2026-12-06. A newer one lives at https://buildbot.libretro.com/stable/.
+const RETROARCH_FLATPAK = 'org.libretro.RetroArch';
 const RETROARCH_STABLE = 'https://buildbot.libretro.com/stable/1.22.2';
 
 export const EMULATORS: Record<EmulatorId, EmulatorDef> = {
@@ -47,6 +48,12 @@ export const EMULATORS: Record<EmulatorId, EmulatorDef> = {
           kind: 'dmg',
           url: `${RETROARCH_STABLE}/apple/osx/universal/RetroArch_Metal.dmg`,
         },
+      },
+      steamos: {
+        install: { kind: 'flatpak', appId: RETROARCH_FLATPAK, scope: 'user' },
+        coresDir: `~/.var/app/${RETROARCH_FLATPAK}/config/retroarch/cores`,
+        coreDownload:
+          'https://buildbot.libretro.com/nightly/linux/x86_64/latest/{core}_libretro.so.zip',
       },
     },
   },

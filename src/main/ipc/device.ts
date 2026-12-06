@@ -10,11 +10,13 @@ import {
 
 import { listDeviceProfiles, addDevice } from '@main/roms/romDatabase';
 import { devices } from '@main/db/queries';
+import { setupSteamDeck } from '@main/devices/deckSetup';
 
 export function registerDeviceIpc() {
   ipcMain.handle('device:list', () => devices.list());
   ipcMain.handle('device:listStorage', listStorage);
   ipcMain.handle('device:pickFolder', pickFolder);
+  ipcMain.handle('device:setupSteamDeck', (_, deviceId) => setupSteamDeck(deviceId));
   ipcMain.handle('device:listProfiles', listDeviceProfiles);
   ipcMain.handle('device:create', (_, data) => addDevice(data));
   ipcMain.handle('device:remove', (_, id) => removeDevice(id));

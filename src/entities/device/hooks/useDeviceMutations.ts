@@ -60,3 +60,13 @@ export function usePickFolderMutation() {
     meta: { errorMessage: 'Couldn’t read that folder.' },
   });
 }
+
+export function useSetupSteamDeckMutation() {
+  return useMutation({
+    mutationFn: async (deviceId: string) => {
+      const result = await window.device.setupSteamDeck(deviceId);
+      if (!result.success) throw new Error(result.userMessage ?? result.error);
+      return result.data;
+    },
+  });
+}
