@@ -32,6 +32,8 @@ export interface DeviceProfile {
   systemMappings: Partial<Record<SystemCode, DeviceSystemProfile>>;
   /** Where the device's emulators keep saves and states, synced both ways with the library. */
   saveLocations?: SaveLocation[];
+  /** Set when the device runs ES-DE: its media folder, which sync fills from the library. */
+  esde?: { mediaPath: string };
   isBuiltIn?: boolean;
   createdAt: Date;
   updatedAt: Date;

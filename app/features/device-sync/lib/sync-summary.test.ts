@@ -70,4 +70,15 @@ describe('summarizeSync with saves', () => {
       'Brought 2 saves into the library',
     ]);
   });
+
+  it('reports what ES-DE got after the files', () => {
+    const esde = { ...status(1), esde: { mediaCopied: 3, gamelistsWritten: 1 } };
+    expect(texts(esde)).toEqual([
+      'Copied 1 files',
+      'All files copied successfully',
+      'Copied 3 images to ES-DE, updated 1 ES-DE gamelist',
+    ]);
+    const unchanged = { ...status(1), esde: { mediaCopied: 0, gamelistsWritten: 0, error: 'x' } };
+    expect(texts(unchanged).slice(2)).toEqual(['ES-DE media was already up to date', 'x']);
+  });
 });

@@ -206,6 +206,15 @@ export interface SyncStatus {
   filesFailed: SyncFailReason[];
   /** Saves and states synced both ways, when the device's profile names save folders */
   saves?: SavesReport;
+  /** Media and gamelists given to ES-DE, when the device's profile runs it */
+  esde?: EsdeReport;
+}
+
+export interface EsdeReport {
+  mediaCopied: number;
+  gamelistsWritten: number;
+  /** The first failure, such as a gamelist that couldn't be read */
+  error?: string;
 }
 
 export interface SyncWarning {

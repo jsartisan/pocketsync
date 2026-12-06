@@ -5,6 +5,7 @@ mod crash;
 mod db;
 mod devices;
 mod emulators;
+mod esde;
 mod gamedb;
 mod http;
 mod import;
@@ -333,6 +334,7 @@ async fn sync_start(
     device_id: String,
     options: sync::SyncOptions,
 ) -> CommandResult<sync::SyncStatus> {
+    let home = home_dir(&app)?;
     blocking(move || {
         let state = app.state::<sync::SyncState>();
         let db = app.state::<Db>();
@@ -344,7 +346,7 @@ async fn sync_start(
                 .map_err(|_| sync::SyncError::new("Sync failed: The database lock is poisoned"))?;
             let library_root = emulators::library_root(&conn, &data_dir)
                 .map_err(|err| sync::SyncError::new(format!("Sync failed: {err}")))?;
-            sync::load_source(&conn, &device_id, &library_root)
+            sync::load_source(&conn, &device_id, &library_root, Path::new(&home))
         };
         let mut emit = |status: &sync::SyncStatus| {
             let _ = app.emit("sync:progress", status);

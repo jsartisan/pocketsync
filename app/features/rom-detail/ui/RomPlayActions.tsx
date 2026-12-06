@@ -17,8 +17,8 @@ export type RomPlayActionsProps = {
 };
 
 /**
- * Before a game is installed, Install on this device leads and Play opens the library's copy.
- * Once installed, Play leads with the local copy and the second button removes it.
+ * Games play only from this device's copy. Before a game is installed, Install on this device is
+ * the one action. Once installed, Play leads and the second button removes the copy.
  */
 export function RomPlayActions({ rom, installed, disabled }: RomPlayActionsProps) {
   const playRom = usePlayRomMutation();
@@ -65,29 +65,14 @@ export function RomPlayActions({ rom, installed, disabled }: RomPlayActionsProps
   }
 
   return (
-    <div className="flex gap-2">
-      <Button
-        className="flex-1"
-        isDisabled={!libraryFileReady || disabled}
-        isPending={installRom.isPending}
-        onPress={handleInstall}
-      >
-        <Icon icon={IconDownload} size="xs" />
-        Install on this device
-      </Button>
-      <TooltipTrigger>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Play from library"
-          isDisabled={!libraryFileReady || disabled}
-          isPending={playRom.isPending}
-          onPress={handlePlay}
-        >
-          <Icon icon={IconPlayerPlay} size="xs" />
-        </Button>
-        <Tooltip>Play from the library drive</Tooltip>
-      </TooltipTrigger>
-    </div>
+    <Button
+      className="w-full"
+      isDisabled={!libraryFileReady || disabled}
+      isPending={installRom.isPending}
+      onPress={handleInstall}
+    >
+      <Icon icon={IconDownload} size="xs" />
+      Install on this device
+    </Button>
   );
 }
