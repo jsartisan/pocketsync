@@ -107,6 +107,9 @@ pub struct MacHost {
     /// The executable, relative to the app bundle.
     pub binary: String,
     pub install: Option<InstallSource>,
+    /// The version `install` downloads, as the app's Info.plist reports it.
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 /// An emulator installed from Flathub. SteamOS's root filesystem is read-only, so Linux uses Flatpak.
@@ -124,6 +127,9 @@ pub struct WindowsApp {}
 pub struct AndroidApp {
     pub package: String,
     pub install: Option<AndroidInstall>,
+    /// The version name of the APK `install` downloads. Play Store apps update themselves.
+    #[serde(default)]
+    pub version: Option<String>,
     pub launch: Option<AndroidLaunch>,
     #[serde(default, rename = "systemFiles")]
     pub system_files: Option<AppSystemFiles>,
@@ -387,6 +393,34 @@ mod tests {
                     "{} plays {system} on {platform:?} but has no build there",
                     def.name
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn every_pinned_download_names_the_version_it_installs() {
+        for def in catalog().emulators.values() {
+            if let Some(MacHost {
+                install:
+                    Some(
+                        InstallSource::Dmg(url)
+                        | InstallSource::TarXz(url)
+                        | InstallSource::Zip(url),
+                    ),
+                version,
+                ..
+            }) = &def.macos
+            {
+                let rolling = url.contains("/latest/");
+                assert_eq!(version.is_none(), rolling, "{} macOS: {url}", def.name);
+            }
+            if let Some(AndroidApp {
+                install: Some(AndroidInstall::Apk(url)),
+                version,
+                ..
+            }) = &def.android
+            {
+                assert!(version.is_some(), "{} Android: {url}", def.name);
             }
         }
     }

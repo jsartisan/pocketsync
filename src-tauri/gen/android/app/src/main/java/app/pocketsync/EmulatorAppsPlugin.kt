@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -71,7 +72,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
   private var pendingApk: String? = null
   private var pendingPush: PushArgs? = null
 
-  private fun isInstalled(packageName: String): Boolean =
+  private fun packageInfo(packageName: String): PackageInfo? =
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         activity.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
@@ -79,20 +80,24 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
         @Suppress("DEPRECATION")
         activity.packageManager.getPackageInfo(packageName, 0)
       }
-      true
     } catch (_: PackageManager.NameNotFoundException) {
-      false
+      null
     }
 
+  /** The installed packages among those asked about, each with its version name when it has one. */
   @Command
   fun installedPackages(invoke: Invoke) {
     val args = invoke.parseArgs(PackagesArgs::class.java)
     val installed = JSArray()
+    val versions = JSObject()
     for (name in args.packages) {
-      if (isInstalled(name)) installed.put(name)
+      val info = packageInfo(name) ?: continue
+      installed.put(name)
+      info.versionName?.let { versions.put(name, it) }
     }
     val result = JSObject()
     result.put("installed", installed)
+    result.put("versions", versions)
     invoke.resolve(result)
   }
 

@@ -4,6 +4,7 @@ pub mod install;
 pub mod launch;
 pub mod macos;
 pub mod steamos;
+pub mod updates;
 
 use std::ffi::OsStr;
 use std::io::Read;
@@ -549,25 +550,28 @@ pub fn installed_games(conn: &Connection, home_dir: &str) -> rusqlite::Result<Ve
         .collect())
 }
 
-/// Downloads the emulator's official build and installs it. Does nothing when it is installed.
+/// Downloads the emulator's newest official build and installs it. Does nothing when it is installed.
 pub fn install(
     id: EmulatorId,
     host: &Host,
     on_progress: &mut dyn FnMut(DownloadProgress),
 ) -> ApiResult<()> {
-    if cfg!(target_os = "android") {
-        return install_android_app(id, host, on_progress);
+    if let Some(Presence::Installed { .. }) = presence_here(id, &host.home_dir) {
+        return ApiResult::ok(());
     }
-    let emulator = emulator(id);
+    let latest = updates::latest(id, &updates::latest_releases());
+    if cfg!(target_os = "android") {
+        return install_android_app(&latest, host, on_progress, AppStep::Install);
+    }
     if !cfg!(target_os = "macos") {
         return failure(
             "unsupported-platform",
-            format!("Installing {} needs a Mac for now.", emulator.name),
+            format!("Installing {} needs a Mac for now.", latest.name),
         );
     }
-    let plan = match install::plan_install(emulator, &host.home_dir) {
+    let plan = match install::plan_install(&latest, &host.home_dir) {
         Ok(plan) => plan,
-        Err(error) => return failure(error.kind(), error.message(emulator)),
+        Err(error) => return failure(error.kind(), error.message(&latest)),
     };
     match macos::install_app(&plan, on_progress) {
         Ok(_) => ApiResult::ok(()),
@@ -575,39 +579,96 @@ pub fn install(
             error,
             format!(
                 "Couldn't install {}. Check your connection and try again.",
-                emulator.name
+                latest.name
             ),
         ),
     }
 }
 
+/// Replaces the installed emulator with its newest official build, keeping its settings, which
+/// live outside the app. Installs it when it is missing.
+pub fn update(
+    id: EmulatorId,
+    host: &Host,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> ApiResult<()> {
+    let latest = updates::latest(id, &updates::latest_releases());
+    if cfg!(target_os = "android") {
+        return install_android_app(&latest, host, on_progress, AppStep::Update);
+    }
+    if !cfg!(target_os = "macos") {
+        return failure(
+            "unsupported-platform",
+            format!("Updating {} needs a Mac for now.", latest.name),
+        );
+    }
+    let Some(installed) = latest
+        .macos
+        .as_ref()
+        .and_then(|spec| macos::find_installed_app(spec, &host.home_dir))
+    else {
+        return install(id, host, on_progress);
+    };
+    let plan = match install::plan_install(&latest, &host.home_dir) {
+        Ok(plan) => plan,
+        Err(error) => return failure(error.kind(), error.message(&latest)),
+    };
+    match macos::update_app(&plan, &installed, on_progress) {
+        Ok(()) => ApiResult::ok(()),
+        Err(error) => failure(
+            error,
+            format!(
+                "Couldn't update {}. Quit it if it's open, check your connection and try again.",
+                latest.name
+            ),
+        ),
+    }
+}
+
+/// Whether Android's installer is putting the app on the phone or over an older version of it.
+#[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+enum AppStep {
+    Install,
+    Update,
+}
+
 #[cfg(not(target_os = "android"))]
 fn install_android_app(
-    _id: EmulatorId,
+    _emulator: &catalog::EmulatorDef,
     _host: &Host,
     _on_progress: &mut dyn FnMut(DownloadProgress),
+    _step: AppStep,
 ) -> ApiResult<()> {
     unreachable!("only Android installs Android apps")
 }
 
 /// Hands the official APK to Android's installer, or opens the Play Store page for an app that
-/// ships only there. Succeeds once the app is on the phone.
+/// ships only there. Succeeds once the app is on the phone, at the catalog's version for an update.
 #[cfg(target_os = "android")]
 fn install_android_app(
-    id: EmulatorId,
+    emulator: &catalog::EmulatorDef,
     host: &Host,
     on_progress: &mut dyn FnMut(DownloadProgress),
+    step: AppStep,
 ) -> ApiResult<()> {
     use android::{plugin, AppInstall};
-    let emulator = emulator(id);
     let name = &emulator.name;
     let plan = match android::plan_install(emulator) {
         Ok(plan) => plan,
         Err(error) => return failure(error.kind(), error.message(emulator)),
     };
+    let release = updates::release_version(emulator, catalog::Platform::Android);
+    let up_to_date = |package: &str| match plugin::installed_version(package) {
+        None => false,
+        Some(installed) => {
+            step == AppStep::Install
+                || !matches!((installed, release), (Some(installed), Some(release)) if updates::is_older(&installed, release))
+        }
+    };
     match plan {
         AppInstall::PlayStore { package } => {
-            if plugin::is_installed(&package) {
+            if up_to_date(&package) {
                 return ApiResult::ok(());
             }
             if let Err(error) = plugin::open_play_store(&package) {
@@ -619,7 +680,7 @@ fn install_android_app(
             )
         }
         AppInstall::Apk { url, package } => {
-            if plugin::is_installed(&package) {
+            if up_to_date(&package) {
                 return ApiResult::ok(());
             }
             let apk = std::path::Path::new(&host.cache_dir).join(format!("{package}.apk"));
@@ -636,7 +697,7 @@ fn install_android_app(
             if let Err(error) = installed {
                 return failure(error.clone(), error);
             }
-            if plugin::is_installed(&package) {
+            if up_to_date(&package) {
                 ApiResult::ok(())
             } else {
                 failure(
@@ -653,6 +714,8 @@ fn install_android_app(
 #[serde(rename_all = "kebab-case")]
 pub enum EmulatorState {
     Installed,
+    /// Installed, and the catalog has a newer official release.
+    UpdateAvailable,
     Missing,
     /// Pocketsync can't install or run it on this device yet.
     Unavailable,
@@ -666,6 +729,10 @@ pub struct EmulatorStatus {
     /// The library's systems this emulator plays, in system order.
     pub systems: Vec<String>,
     pub state: EmulatorState,
+    /// The version the installed emulator reports, when it reports one.
+    pub installed_version: Option<String>,
+    /// The newer release, set when `state` is `UpdateAvailable`.
+    pub latest_version: Option<String>,
     /// A step the user takes in the emulator itself before games run, when there is one.
     pub note: Option<String>,
 }
@@ -679,12 +746,21 @@ pub struct EmulatorsOverview {
     pub systems_without_emulator: Vec<String>,
 }
 
-/// Groups the library's systems by the emulator that plays them. `installed` says whether an
-/// emulator is on this device, or `None` when the device can't run it.
+/// An emulator on this device: missing, or installed with the version it reports.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Presence {
+    Missing,
+    Installed { version: Option<String> },
+}
+
+/// Groups the library's systems by the emulator that plays them. `presence` says whether an
+/// emulator is on this device, or `None` when the device can't run it. `latest` is the newest
+/// release Pocketsync can install.
 pub fn overview(
     library_systems: &std::collections::BTreeSet<String>,
     platform: catalog::Platform,
-    installed: impl Fn(EmulatorId) -> Option<bool>,
+    presence: impl Fn(EmulatorId) -> Option<Presence>,
+    latest: impl Fn(EmulatorId) -> Option<String>,
 ) -> EmulatorsOverview {
     let mut by_emulator: std::collections::BTreeMap<EmulatorId, Vec<String>> = Default::default();
     let mut cores: Vec<&'static str> = Vec::new();
@@ -708,16 +784,28 @@ pub fn overview(
     }
     let emulators = by_emulator
         .into_iter()
-        .map(|(id, systems)| EmulatorStatus {
-            id,
-            name: emulator(id).name.as_str(),
-            systems,
-            state: match installed(id) {
-                Some(true) => EmulatorState::Installed,
-                Some(false) => EmulatorState::Missing,
-                None => EmulatorState::Unavailable,
-            },
-            note: setup_note(platform, id, &cores),
+        .map(|(id, systems)| {
+            let (state, installed_version, latest_version) = match presence(id) {
+                None => (EmulatorState::Unavailable, None, None),
+                Some(Presence::Missing) => (EmulatorState::Missing, None, None),
+                Some(Presence::Installed { version }) => match (version, latest(id)) {
+                    (Some(installed), Some(latest)) if updates::is_older(&installed, &latest) => (
+                        EmulatorState::UpdateAvailable,
+                        Some(installed),
+                        Some(latest),
+                    ),
+                    (version, _) => (EmulatorState::Installed, version, None),
+                },
+            };
+            EmulatorStatus {
+                id,
+                name: emulator(id).name.as_str(),
+                systems,
+                state,
+                installed_version,
+                latest_version,
+                note: setup_note(platform, id, &cores),
+            }
         })
         .collect();
     EmulatorsOverview {
@@ -758,41 +846,57 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Op
     None
 }
 
-/// Whether the emulator is installed here, or `None` where Pocketsync can't install it yet.
-pub fn installed_here(id: EmulatorId, home_dir: &str) -> Option<bool> {
+/// Whether the emulator is installed here and at which version, or `None` where Pocketsync can't
+/// install it yet.
+pub fn presence_here(id: EmulatorId, home_dir: &str) -> Option<Presence> {
     match catalog::Platform::current() {
         catalog::Platform::Macos => {
             let spec = emulator(id).macos.as_ref()?;
-            Some(macos::find_installed_app(spec, home_dir).is_some())
+            Some(match macos::find_installed_app(spec, home_dir) {
+                Some(app) => Presence::Installed {
+                    version: macos::app_version(&app),
+                },
+                None => Presence::Missing,
+            })
         }
-        catalog::Platform::Android => installed_on_android(id),
+        catalog::Platform::Android => presence_on_android(id),
         _ => None,
     }
 }
 
 /// An app installed by hand counts even when Pocketsync has nowhere to install it from.
 #[cfg(target_os = "android")]
-fn installed_on_android(id: EmulatorId) -> Option<bool> {
+fn presence_on_android(id: EmulatorId) -> Option<Presence> {
     let app = emulator(id).android.as_ref()?;
-    if android::plugin::is_installed(&app.package) {
-        return Some(true);
+    if let Some(version) = android::plugin::installed_version(&app.package) {
+        return Some(Presence::Installed { version });
     }
-    app.install.as_ref().map(|_| false)
+    app.install.as_ref().map(|_| Presence::Missing)
 }
 
 #[cfg(not(target_os = "android"))]
-fn installed_on_android(_id: EmulatorId) -> Option<bool> {
+fn presence_on_android(_id: EmulatorId) -> Option<Presence> {
     None
 }
 
+/// The library's emulators on this device. Checks the latest catalog for updates, at most every
+/// few hours.
 pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<EmulatorsOverview> {
     let systems = library::list_roms(conn)?
         .into_iter()
         .map(|rom| rom.system)
         .collect();
-    Ok(overview(&systems, catalog::Platform::current(), |id| {
-        installed_here(id, home_dir)
-    }))
+    let platform = catalog::Platform::current();
+    let releases = std::cell::OnceCell::new();
+    Ok(overview(
+        &systems,
+        platform,
+        |id| presence_here(id, home_dir),
+        |id| {
+            let releases = releases.get_or_init(updates::latest_releases);
+            updates::release_version(&updates::latest(id, releases), platform).map(str::to_owned)
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -805,9 +909,22 @@ mod tests {
             .map(String::from)
             .into_iter()
             .collect();
-        let result = overview(&systems, catalog::Platform::Macos, |id| {
-            Some(id == EmulatorId::Retroarch)
-        });
+        let installed = |version: &str| Presence::Installed {
+            version: Some(version.into()),
+        };
+        let result = overview(
+            &systems,
+            catalog::Platform::Macos,
+            |id| match id {
+                EmulatorId::Retroarch => Some(installed("1.22.2")),
+                EmulatorId::Pcsx2 => Some(installed("v2.8.2")),
+                _ => Some(Presence::Missing),
+            },
+            |id| match id {
+                EmulatorId::Retroarch => Some("1.22.2".into()),
+                _ => Some("2.9.0".into()),
+            },
+        );
         assert_eq!(
             result,
             EmulatorsOverview {
@@ -817,6 +934,8 @@ mod tests {
                         name: "RetroArch",
                         systems: vec!["snes".into(), "gba".into()],
                         state: EmulatorState::Installed,
+                        installed_version: Some("1.22.2".into()),
+                        latest_version: None,
                         note: None,
                     },
                     EmulatorStatus {
@@ -824,20 +943,36 @@ mod tests {
                         name: "PPSSPP",
                         systems: vec!["psp".into()],
                         state: EmulatorState::Missing,
+                        installed_version: None,
+                        latest_version: None,
                         note: None,
                     },
                     EmulatorStatus {
                         id: EmulatorId::Pcsx2,
                         name: "PCSX2",
                         systems: vec!["ps2".into()],
-                        state: EmulatorState::Missing,
+                        state: EmulatorState::UpdateAvailable,
+                        installed_version: Some("v2.8.2".into()),
+                        latest_version: Some("2.9.0".into()),
                         note: None,
                     },
                 ],
                 systems_without_emulator: vec!["switch".into()],
             }
         );
-        let android = overview(&systems, catalog::Platform::Android, |_| Some(true));
+        let android = overview(
+            &systems,
+            catalog::Platform::Android,
+            |_| Some(Presence::Installed { version: None }),
+            |_| Some("9.9".into()),
+        );
+        assert!(
+            android
+                .emulators
+                .iter()
+                .all(|status| status.state == EmulatorState::Installed),
+            "an app that reports no version is never offered an update"
+        );
         let note = |id| {
             android
                 .emulators
@@ -848,7 +983,7 @@ mod tests {
         };
         assert!(note(EmulatorId::Retroarch).contains("snes9x, mgba"));
         assert!(note(EmulatorId::Armsx2).contains("Pocketsync/bios"));
-        let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None);
+        let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None, |_| None);
         assert!(elsewhere
             .emulators
             .iter()

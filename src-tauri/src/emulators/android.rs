@@ -157,16 +157,28 @@ pub mod plugin {
     #[derive(Deserialize)]
     struct Installed {
         installed: Vec<String>,
+        #[serde(default)]
+        versions: std::collections::BTreeMap<String, String>,
     }
 
-    pub fn is_installed(package: &str) -> bool {
-        call::<Installed>(
+    /// The app's version name, or `Some(None)` for an installed app that reports none.
+    pub fn installed_version(package: &str) -> Option<Option<String>> {
+        let mut result = call::<Installed>(
             "installedPackages",
             Packages {
                 packages: &[package],
             },
         )
-        .is_ok_and(|result| result.installed.iter().any(|name| name == package))
+        .ok()?;
+        result
+            .installed
+            .iter()
+            .any(|name| name == package)
+            .then(|| result.versions.remove(package))
+    }
+
+    pub fn is_installed(package: &str) -> bool {
+        installed_version(package).is_some()
     }
 
     #[derive(Serialize)]

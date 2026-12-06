@@ -12,8 +12,11 @@ export type EmulatorId =
   | 'azahar'
   | 'eden';
 
-/** Whether an emulator is ready on this device. `unavailable`: Pocketsync can't install it here yet. */
-export type EmulatorState = 'installed' | 'missing' | 'unavailable';
+/**
+ * Whether an emulator is ready on this device. `update-available`: installed, with a newer official
+ * release to install. `unavailable`: Pocketsync can't install it here yet.
+ */
+export type EmulatorState = 'installed' | 'update-available' | 'missing' | 'unavailable';
 
 export type EmulatorStatus = {
   id: EmulatorId;
@@ -21,6 +24,10 @@ export type EmulatorStatus = {
   /** The library's systems this emulator plays. */
   systems: SystemCode[];
   state: EmulatorState;
+  /** The version the installed emulator reports, when it reports one. */
+  installedVersion: string | null;
+  /** The newer release, set when `state` is `update-available`. */
+  latestVersion: string | null;
   /** A step to take in the emulator itself before games run, such as downloading RetroArch cores. */
   note: string | null;
 };
