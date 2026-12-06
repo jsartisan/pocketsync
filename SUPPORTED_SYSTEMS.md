@@ -1,6 +1,6 @@
 # Supported Gaming Systems
 
-ROMie supports the following gaming systems with automatic ROM detection and organization.
+Pocketsync supports the following gaming systems with automatic ROM detection and organization.
 
 ### Nintendo Consoles
 
@@ -55,9 +55,9 @@ Inside an arcade folder (`arcade`, `mame`, `fbneo`, `neogeo` and similar), each 
 
 ## Archive Files (ZIP/7Z)
 
-ROMie supports compressed ROM files in `.zip` and `.7z` formats with automatic detection:
+Pocketsync supports compressed ROM files in `.zip` and `.7z` formats with automatic detection:
 
-- **Import**: ROMie looks inside archives and processes single ROM files for system detection and RetroAchievements verification
+- **Import**: Pocketsync looks inside archives and processes single ROM files for system detection and RetroAchievements verification
 - **Storage**: Archive files remain compressed in your library
 - **Sync**: Compressed files are copied to your device as-is (not extracted)
 - **Requirement**: Archives must contain exactly one supported ROM file, no larger than 64 MB
@@ -68,7 +68,7 @@ This saves storage space while maintaining compatibility with most emulators tha
 
 **PlayStation (PSX) and PS2** `.cue` + `.bin` dumps aren't imported yet, because a game spans several files. Single-file `.chd`, `.pbp` and `.iso` dumps work.
 
-**Switch** updates and DLC packages are skipped. ROMie imports the base game, told apart by the title ID in the filename (updates end in `800`). A cartridge with an update built in imports as one game.
+**Switch** updates and DLC packages are skipped. Pocketsync imports the base game, told apart by the title ID in the filename (updates end in `800`). A cartridge with an update built in imports as one game.
 
 **PS3** and installed **Wii U** folders (`code`/`content`/`meta`) aren't imported, because each game is a folder rather than a file.
 
@@ -76,7 +76,7 @@ This saves storage space while maintaining compatibility with most emulators tha
 
 ## Missing a System?
 
-Don't see your favorite gaming system listed? [Open an issue](https://github.com/jzimz/romie/issues) and let me know what you'd like added.
+Don't see your favorite gaming system listed? [Open an issue](https://github.com/jsartisan/pocketsync/issues) and let me know what you'd like added.
 
 Many systems may already work but just haven't been tested yet. Including details like:
 

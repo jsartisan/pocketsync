@@ -24,10 +24,10 @@ Everything runs locally. There is no server and no account.
 
 - **Steam Deck** with EmuDeck. This is the first target.
 - **Android handhelds** such as the AYN Thor and Retroid Pocket, with ES-DE and RetroArch. These come next.
-- **Linux firmware handhelds** through the profiles inherited from ROMie: Onion OS (Miyoo Mini and Mini+), muOS and Knulli (Anbernic and other ARM handhelds), and a generic RetroArch layout.
+- **Linux firmware handhelds**: Onion OS (Miyoo Mini and Mini+), muOS and Knulli (Anbernic and other ARM handhelds), and a generic RetroArch layout.
 - **Anything else** through a custom profile. Download the template, adjust it for your device and upload it.
 
-Device profiles are data files, so a new device or a changed folder layout does not need a code change. The Steam Deck and Android profiles are still on the roadmap below. Today the shipped profiles are the ROMie ones.
+Device profiles are data files, so a new device or a changed folder layout does not need a code change. The Steam Deck profile ships today. The Android profile is still on the roadmap below.
 
 ## Library layout
 
@@ -65,14 +65,13 @@ See the [supported systems](SUPPORTED_SYSTEMS.md) for every system and file exte
 These are planned and not in the app yet:
 
 1. Android profile for ES-DE and RetroArch (AYN Thor, Retroid Pocket)
-2. Steam Deck profile for EmuDeck
-3. Incremental sync that copies only what changed
-4. BIOS sync
-5. Covers and metadata from a scraper, written into each frontend's media folders
-6. RetroArch save backup from the device to the library
-7. Two-way save sync
-8. Emulator and frontend setup on the device
-9. Move the library to the layout above
+2. Incremental sync that copies only what changed
+3. BIOS sync
+4. Covers and metadata from a scraper, written into each frontend's media folders
+5. RetroArch save backup from the device to the library
+6. Two-way save sync
+7. Emulator and frontend setup on the device
+8. Move the library to the layout above
 
 Track work and report bugs in [GitHub issues](https://github.com/jsartisan/pocketsync/issues).
 

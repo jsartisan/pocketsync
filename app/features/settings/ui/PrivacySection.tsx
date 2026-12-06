@@ -17,7 +17,7 @@ export function PrivacySection() {
     <SettingsSection title="Privacy">
       <SettingRow
         title="Send crash reports"
-        description="Send crash, error and performance reports to help find and fix bugs. Your library and ROM files are never uploaded. Takes effect after restarting ROMie."
+        description="Send crash, error and performance reports to help find and fix bugs. Your library and ROM files are never uploaded. Takes effect after restarting Pocketsync."
       >
         <Switch
           aria-label="Send crash reports"

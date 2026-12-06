@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 // Must match the release created in release.yml.
-export const SENTRY_RELEASE = `ROMie@${version}`;
+export const SENTRY_RELEASE = `pocketsync@${version}`;
 
 /**
  * Injects Debug IDs into the bundles and uploads their source maps to Sentry.

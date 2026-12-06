@@ -23,9 +23,3 @@ Hey! Thanks for the suggestion. The more context you give, the easier it is to f
 **Handheld device (if relevant):**
 
 <!-- MiyooMini+, Anbernic, etc. — skip if not related to sync/device -->
-
----
-
-**Discord Username:**
-
-<!-- Used to follow up if needed and to credit you on the contributor leaderboard -->

@@ -2,7 +2,7 @@ import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import {
-  IconBrandDiscord,
+  IconBrandGithub,
   IconDeviceGamepad2,
   IconFolder,
   IconHeart,
@@ -33,9 +33,9 @@ import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdat
 import { TagsSection } from './TagsSection';
 import { SystemsSection } from './SystemsSection';
 import { orderSystems } from '../lib/order-systems';
+import logoUrl from '@/assets/logo.svg';
 
-const DISCORD_INVITE_URL = 'https://discord.gg/ZmhHgEfAsD';
-const SPONSOR_URL = 'https://github.com/sponsors/JZimz';
+const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
 
 export function AppSidebar() {
   const { stats } = useRomStatsQuery();
@@ -55,8 +55,7 @@ export function AppSidebar() {
     .sort((a, b) => a.localeCompare(b));
 
   const handleReorder = (systemOrder: SystemCode[]) => updateSettings.mutate({ systemOrder });
-  const handleOpenDiscord = () => window.util.openExternalLink(DISCORD_INVITE_URL);
-  const handleOpenSponsor = () => window.util.openExternalLink(SPONSOR_URL);
+  const handleOpenIssues = () => window.util.openExternalLink(ISSUES_URL);
   const handleToggleDarkMode = () => void toggleDarkMode();
 
   return (
@@ -114,17 +113,15 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="flex-row items-center gap-1 px-3">
-        <span className="font-logo grow text-3xl leading-none select-none">ROMie</span>
-        <Button variant="ghost" size="icon-sm" aria-label="Discord" onPress={handleOpenDiscord}>
-          <Icon icon={IconBrandDiscord} size="sm" />
-        </Button>
+        <img src={logoUrl} alt="" className="size-6 [image-rendering:pixelated]" />
+        <span className="font-logo grow text-3xl leading-none select-none">Pocketsync</span>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Sponsor on GitHub"
-          onPress={handleOpenSponsor}
+          aria-label="Pocketsync on GitHub"
+          onPress={handleOpenIssues}
         >
-          <Icon icon={IconHeart} size="sm" />
+          <Icon icon={IconBrandGithub} size="sm" />
         </Button>
         <Button
           variant="ghost"

@@ -36,8 +36,8 @@ export function ResetDatabaseDialog({
           <DialogTitle>Reset database</DialogTitle>
         </DialogHeader>
         <p className="text-sm leading-snug">
-          This will delete all your ROM entries, playlists, devices, and settings from ROMie. We
-          recommend exporting a backup first.
+          This will delete all your ROM entries, playlists, devices, and settings from Pocketsync.
+          We recommend exporting a backup first.
         </p>
         <TextField
           label={`Type ${confirmWord} to confirm`}

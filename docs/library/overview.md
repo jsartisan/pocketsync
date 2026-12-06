@@ -6,7 +6,7 @@ The sidebar gives you a few ways to get at your games:
 
 **Library**: every game you've imported, across all systems.
 
-**By system**: ROMie groups your games by console. Click any system to see all the games you have for it. Drag systems in the sidebar to reorder them if you want your most-used ones at the top.
+**By system**: Pocketsync groups your games by console. Click any system to see all the games you have for it. Drag systems in the sidebar to reorder them if you want your most-used ones at the top.
 
 **Favorites**: games you've starred. Open any game and hit the favorite button to add it here.
 

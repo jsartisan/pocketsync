@@ -45,7 +45,7 @@ export function DeleteDeviceButton({ deviceId, device, isDisabled }: DeleteDevic
         onConfirm={handleConfirmDelete}
         isPending={removeDevice.isPending}
         title="Delete Device"
-        description={`Delete ${name}? This will remove it from ROMie. Your SD card files won't be affected.`}
+        description={`Delete ${name}? This will remove it from Pocketsync. Your SD card files won't be affected.`}
         confirmLabel="Delete"
       />
     </>

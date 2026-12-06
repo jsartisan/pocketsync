@@ -1,14 +1,14 @@
 import { defineConfig } from 'vitepress';
 
 export default defineConfig({
-  title: 'ROMie',
+  title: 'Pocketsync',
   description:
-    'ROMie is a ROM manager for retro handheld gaming. Import and organize your game library with RetroAchievements metadata, then sync directly to MiyooMini+, RG35XX, and other handhelds.',
+    'Pocketsync is a ROM manager for retro handheld gaming. Import and organize your game library with RetroAchievements metadata, then sync directly to MiyooMini+, RG35XX, and other handhelds.',
 
   themeConfig: {
     nav: [
       { text: 'Get Started', link: '/getting-started/installation' },
-      { text: 'Download', link: 'https://github.com/JZimz/romie/releases' },
+      { text: 'Download', link: 'https://github.com/jsartisan/pocketsync/releases' },
     ],
 
     sidebar: [
@@ -53,17 +53,15 @@ export default defineConfig({
       },
     ],
 
-    socialLinks: [
-      { icon: 'github', link: 'https://github.com/JZimz/romie' },
-      { icon: 'discord', link: 'https://discord.gg/ZmhHgEfAsD' },
-    ],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/jsartisan/pocketsync' }],
 
     footer: {
-      message: 'Released under the MIT License.',
+      message:
+        'Released under the MIT License. Built on <a href="https://github.com/jzimz/romie">ROMie</a> (MIT), by JZimz.',
     },
 
     editLink: {
-      pattern: 'https://github.com/JZimz/romie/edit/main/docs/:path',
+      pattern: 'https://github.com/jsartisan/pocketsync/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
     },
   },
