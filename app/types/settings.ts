@@ -43,6 +43,8 @@ export interface AppSettings {
   windowState?: WindowState;
   systemOrder?: SystemCode[];
   libraryLayout?: LibraryLayout;
+  /** The ROM lists show only favorites. */
+  favoritesOnly?: boolean;
   /** The master library's Emulation folder. Media is stored under `<libraryPath>/media`. */
   libraryPath?: string;
   /** Send crash and error reports to Sentry. Defaults to on; takes effect after restart. */

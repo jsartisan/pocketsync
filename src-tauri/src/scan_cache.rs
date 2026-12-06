@@ -1,9 +1,9 @@
-//! The hashes an import worked out, kept in the master library at `<library>/pocketsync/scan-cache.json`
-//! so another machine opening the same drive does not hash its files again. Entries are keyed by
+//! The hashes an import worked out, kept in the master library at `<library>/.cache/scan-cache.json`
+//! so another machine opening the same drive does not hash its files again. The folder is hidden,
+//! and import and organize skip dot folders, so it never counts as library content. Entries are keyed by
 //! the path relative to the library and trusted only while the file's size and mtime match.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -43,14 +43,41 @@ pub fn mtime_ms(path: &Path) -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
+/// exFAT keeps modified times to 10 ms in local time with a UTC offset, and macOS and Android
+/// don't always read that offset the same way. So a time a whole number of quarter hours away
+/// (within a day) counts as the same, and so does one within 2 seconds of it.
+fn same_mtime(cached: i64, current: i64) -> bool {
+    const SLACK_MS: i64 = 2_000;
+    const QUARTER_HOUR_MS: i64 = 15 * 60 * 1_000;
+    let delta = (cached - current).abs();
+    if delta > 24 * 60 * 60 * 1_000 + SLACK_MS {
+        return false;
+    }
+    let off_quarter = delta % QUARTER_HOUR_MS;
+    off_quarter <= SLACK_MS || QUARTER_HOUR_MS - off_quarter <= SLACK_MS
+}
+
 impl ScanCache {
     pub fn file_path(root: &Path) -> PathBuf {
+        root.join(".cache").join("scan-cache.json")
+    }
+
+    /// Where the cache lived before it moved to the hidden folder.
+    fn legacy_file_path(root: &Path) -> PathBuf {
         root.join("pocketsync").join("scan-cache.json")
     }
 
-    /// A missing, unreadable or older cache starts empty.
+    /// A missing, unreadable or older cache starts empty. A cache only at the old location is
+    /// read from there and moves on the next save.
     pub fn load(root: &Path) -> Self {
-        let entries = fs::read(Self::file_path(root))
+        let legacy = !crate::storage::exists(&Self::file_path(root))
+            && crate::storage::exists(&Self::legacy_file_path(root));
+        let source = if legacy {
+            Self::legacy_file_path(root)
+        } else {
+            Self::file_path(root)
+        };
+        let entries = crate::storage::read(&source)
             .ok()
             .and_then(|data| serde_json::from_slice::<CacheFile>(&data).ok())
             .filter(|file| file.version == VERSION)
@@ -59,7 +86,7 @@ impl ScanCache {
         Self {
             root: root.to_path_buf(),
             entries,
-            dirty: false,
+            dirty: legacy,
         }
     }
 
@@ -75,7 +102,7 @@ impl ScanCache {
     pub fn lookup(&self, path: &Path, size: u64, mtime_ms: i64) -> Option<&CachedHashes> {
         self.entries
             .get(&self.key(path)?)
-            .filter(|entry| entry.size == size && entry.mtime_ms == mtime_ms)
+            .filter(|entry| entry.size == size && same_mtime(entry.mtime_ms, mtime_ms))
     }
 
     /// Files outside the library are not cached.
@@ -89,24 +116,30 @@ impl ScanCache {
         }
     }
 
-    /// Writes the cache when an import added to it, through a temporary file so a reader never
-    /// sees half of it.
+    /// Writes the cache when an import added to it, through a `.part` file so a reader never sees
+    /// half of it.
     pub fn save(&mut self) -> std::io::Result<()> {
         if !self.dirty {
             return Ok(());
         }
         let path = Self::file_path(&self.root);
-        fs::create_dir_all(path.parent().expect("the cache sits in a folder"))?;
         let file = CacheFile {
             version: VERSION,
             entries: std::mem::take(&mut self.entries),
         };
         let json = serde_json::to_vec(&file).expect("the cache serializes");
         self.entries = file.entries;
-        let temp = path.with_extension("json.tmp");
-        fs::write(&temp, json)?;
-        fs::rename(&temp, &path)?;
+        crate::storage::write_atomically(&path, &json)?;
         self.dirty = false;
+        let legacy = Self::legacy_file_path(&self.root);
+        if crate::storage::exists(&legacy) {
+            if let Err(err) = crate::storage::remove_file(&legacy) {
+                log::warn!(
+                    "Could not remove the old scan cache {}: {err}",
+                    legacy.display()
+                );
+            }
+        }
         Ok(())
     }
 }
@@ -114,6 +147,39 @@ impl ScanCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    #[test]
+    fn moves_a_cache_from_the_old_folder_into_the_hidden_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("roms/gb/Tetris.gb");
+        let mut old = ScanCache::load(dir.path());
+        old.record(&game, hashes(10, 5));
+        old.save().unwrap();
+        let legacy = ScanCache::legacy_file_path(dir.path());
+        fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        fs::rename(ScanCache::file_path(dir.path()), &legacy).unwrap();
+
+        let mut cache = ScanCache::load(dir.path());
+        assert_eq!(cache.lookup(&game, 10, 5), Some(&hashes(10, 5)));
+        cache.save().unwrap();
+        assert!(ScanCache::file_path(dir.path()).ends_with(".cache/scan-cache.json"));
+        assert!(ScanCache::file_path(dir.path()).exists());
+        assert!(!legacy.exists());
+    }
+
+    #[test]
+    fn treats_exfat_rounding_and_time_zone_shifts_as_the_same_mtime() {
+        let mac = 1_765_000_000_000;
+        assert!(same_mtime(mac, mac));
+        assert!(same_mtime(mac, mac + 10));
+        assert!(same_mtime(mac, mac - 1_990));
+        assert!(same_mtime(mac, mac + 5 * 60 * 60 * 1_000 + 30 * 60 * 1_000));
+        assert!(same_mtime(mac, mac - 8 * 60 * 60 * 1_000 + 1_000));
+        assert!(!same_mtime(mac, mac + 60_000));
+        assert!(!same_mtime(mac, mac + 7 * 60 * 1_000));
+        assert!(!same_mtime(mac, mac + 3 * 24 * 60 * 60 * 1_000));
+    }
 
     fn hashes(size: u64, mtime_ms: i64) -> CachedHashes {
         CachedHashes {
@@ -136,7 +202,7 @@ mod tests {
         let cache = ScanCache::load(dir.path());
         assert_eq!(cache.lookup(&game, 10, 5), Some(&hashes(10, 5)));
         assert_eq!(cache.lookup(&game, 11, 5), None);
-        assert_eq!(cache.lookup(&game, 10, 6), None);
+        assert_eq!(cache.lookup(&game, 10, 60_005), None);
         let saved = fs::read_to_string(ScanCache::file_path(dir.path())).unwrap();
         assert!(saved.contains("\"roms/ps2/Okami.iso\""), "{saved}");
     }
