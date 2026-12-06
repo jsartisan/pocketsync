@@ -335,19 +335,23 @@ pub async fn download_library_media(
 }
 
 /// Each ROM with a cover on disk, mapped to the cover's modified time so a new file busts caches.
-pub fn list_covers(roms: &[MediaRom], media_root: &Path) -> HashMap<String, i64> {
+/// The first media root with the cover wins.
+pub fn list_covers(roms: &[MediaRom], media_roots: &[PathBuf]) -> HashMap<String, i64> {
     let mut folders: HashMap<PathBuf, HashMap<String, i64>> = HashMap::new();
     let mut covers = HashMap::new();
     for rom in roms {
-        let file = media_file_path(media_root, rom, MediaKind::Covers);
-        let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
-            continue;
-        };
-        let files = folders
-            .entry(dir.to_path_buf())
-            .or_insert_with(|| read_cover_folder(dir));
-        if let Some(mtime) = files.get(name.to_string_lossy().as_ref()) {
-            covers.insert(rom.id.clone(), *mtime);
+        for media_root in media_roots {
+            let file = media_file_path(media_root, rom, MediaKind::Covers);
+            let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
+                continue;
+            };
+            let files = folders
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| read_cover_folder(dir));
+            if let Some(mtime) = files.get(name.to_string_lossy().as_ref()) {
+                covers.insert(rom.id.clone(), *mtime);
+                break;
+            }
         }
     }
     covers
@@ -481,7 +485,23 @@ pub mod tests {
         assert_eq!(read("covers/smw.png"), "box");
         assert_eq!(read("screenshots/smw.png"), "snap");
         assert_eq!(read("titlescreens/smw.png"), "title");
-        let covers = list_covers(&roms, &dir.path().join("media"));
+        let covers = list_covers(&roms, &[dir.path().join("media")]);
+        assert_eq!(covers.keys().collect::<Vec<_>>(), ["1"]);
+    }
+
+    #[test]
+    fn lists_a_cover_from_the_local_library_while_the_master_library_is_unplugged() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, local) = (dir.path().join("SSD/media"), dir.path().join("local/media"));
+        std::fs::create_dir_all(local.join("snes/covers")).unwrap();
+        std::fs::write(local.join("snes/covers/smw.png"), "box").unwrap();
+        let roms = [
+            rom("1", "smw.zip", "Super Mario World"),
+            rom("2", "homebrew.sfc", "Homebrew"),
+        ];
+
+        let covers = list_covers(&roms, &[library, local]);
+
         assert_eq!(covers.keys().collect::<Vec<_>>(), ["1"]);
     }
 
