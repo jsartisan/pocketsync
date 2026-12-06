@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
-// Must match @sentry/electron's default main-process release name
-// (`${app.name}@${app.getVersion()}`) and the release created in release.yml.
+// Must match the release created in release.yml.
 export const SENTRY_RELEASE = `ROMie@${version}`;
 
 /**

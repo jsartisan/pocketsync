@@ -18,13 +18,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "src/main/**",
-        "src/preload.ts",
-        "src/packages/**",
-        "scripts/**",
-        "*.{js,mjs,cjs,ts}"
-      ],
+      "files": ["src/packages/**", "scripts/**", "*.{js,mjs,cjs,ts}"],
       "rules": {
         "no-console": "off"
       }

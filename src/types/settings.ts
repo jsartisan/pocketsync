@@ -7,9 +7,6 @@ export const LIBRARY_LAYOUTS = ['list', 'grid', 'details'] as const;
 /** How the ROM browser lays out games: compact rows, cover tiles, or rows with columns. */
 export type LibraryLayout = (typeof LIBRARY_LAYOUTS)[number];
 
-export const isLibraryLayout = (value: unknown): value is LibraryLayout =>
-  LIBRARY_LAYOUTS.some((id) => id === value);
-
 export const APP_STYLE_IDS = [
   'default',
   'pixel',
@@ -55,8 +52,4 @@ export interface AppSettings {
 export interface RetroAchievementsConfig {
   username: string;
   apiKey: string;
-}
-
-export interface AppIntegrations {
-  retroachievements: RetroAchievementsConfig;
 }

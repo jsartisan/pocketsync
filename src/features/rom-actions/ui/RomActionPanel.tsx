@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import log from 'electron-log/renderer';
 import { IconTrash } from '@tabler/icons-react';
 import { Button } from 'ui/components/Button';
 import { Card, CardContent, CardHeader, CardTitle } from 'ui/components/Card';
@@ -43,7 +42,7 @@ export function RomActionPanel({ romIds, onDeleted }: RomActionPanelProps) {
         )
       );
     } catch (error) {
-      log.error(error);
+      console.error(error);
     } finally {
       setUpdating(false);
     }

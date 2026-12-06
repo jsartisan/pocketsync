@@ -1,9 +1,4 @@
-import type { DeviceProfile } from '@romie/device-profiles';
 import type { SystemCode } from '@/types/system';
-import type { Device } from '@/types/device';
-import type { AppSettings, AppIntegrations } from '@/types/settings';
-
-export type RegionCode = 'USA' | 'JPN' | 'EUR' | 'PAL' | 'KOR' | 'CHN' | 'BRA' | 'WORLD' | 'OTHER';
 
 export type RomRegion =
   | 'USA'
@@ -16,23 +11,6 @@ export type RomRegion =
   | 'Australia'
   | 'Brazil'
   | 'Canada';
-
-export interface RomFile {
-  /** Original import path provided by the user (archive or loose ROM). Used when copying/syncing */
-  sourcePath: string;
-  /** Basename of the imported file (e.g., "Super Metroid.zip") */
-  filename: string;
-  /** Basename of the ROM used for system detection (e.g., "Super Metroid.sfc") */
-  romFilename: string;
-  /** Whether the source file is an archive container */
-  isArchive: boolean;
-  /** Optional path of the selected entry inside the archive (e.g., "roms/Super Metroid.sfc") */
-  archiveEntryPath?: string;
-  /** Optional path to the ROM file when extracted to disk from an archive */
-  romPath?: string;
-  /** Optional buffer containing ROM data (used for cartridge ROMs from archives to avoid disk I/O) */
-  romBuffer?: Buffer;
-}
 
 export interface Rom {
   id: string;
@@ -80,8 +58,6 @@ export interface Rom {
   sha1?: string;
 }
 
-export type RomDraft = Omit<Rom, 'id' | 'createdAt' | 'updatedAt' | 'numAchievements'>;
-
 export interface TagStats {
   tag: string;
   romCount: number;
@@ -93,16 +69,4 @@ export interface RomDatabaseStats {
   totalSizeBytes: number;
   systemCounts: Partial<Record<SystemCode, number>>;
   tagStats: Record<string, TagStats>;
-}
-
-export interface RomDatabase {
-  version: string;
-  created: number;
-  lastUpdated: number;
-  stats: RomDatabaseStats;
-  roms: Rom[];
-  devices: Device[];
-  profiles: DeviceProfile[];
-  settings: AppSettings;
-  integrations: Partial<AppIntegrations>;
 }
