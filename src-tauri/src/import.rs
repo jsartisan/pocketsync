@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -13,6 +13,9 @@ use crate::{gamedb, library, rhash, rom_names};
 
 const TEXT_SNIFF_LENGTH: usize = 1024;
 const HASH_CHUNK_SIZE: usize = 4 * 1024 * 1024;
+const SAMPLE_LENGTH: u64 = 1024 * 1024;
+/// Marks an `md5` column that holds a sampled fingerprint rather than the MD5 of the whole file.
+pub const SAMPLED_PREFIX: &str = "sampled:";
 
 /// What `rom.scan` resolves with, matching the renderer's `RomImportResult`. `imported` stays
 /// empty; the renderer refetches the library after a scan.
@@ -296,7 +299,10 @@ fn import_rom(db: &Mutex<Connection>, rom: &RomFile, system: &'static str) -> Re
     let ramd5 = ra_hash(rom, system)?;
     let file_hashes = match &rom.content {
         RomContent::Loose(Some(data)) => hash_bytes(data),
-        _ => hash_file(&rom.source_path).map_err(|err| err.to_string())?,
+        RomContent::Loose(None) => {
+            sampled_hashes(&rom.source_path, size as u64).map_err(|err| err.to_string())?
+        }
+        RomContent::Archived(_) => hash_file(&rom.source_path).map_err(|err| err.to_string())?,
     };
     // An archive's MD5 is of the ROM inside it, so the same game zipped or loose dedupes.
     let md5 = match &rom.content {
@@ -379,6 +385,26 @@ pub fn hash_file(path: &Path) -> std::io::Result<FileHashes> {
     Ok(FileHashes {
         md5: hex(&md5.finalize()),
         crc32: format!("{:08x}", crc.finalize()),
+    })
+}
+
+/// A disc image too big to buffer is identified by its size and the MD5 of 1 MB samples from its
+/// start, middle and end, so a first scan reads a few MB of it instead of all of it. Its CRC32
+/// stays empty until sync verifies a copy against the source.
+fn sampled_hashes(path: &Path, size: u64) -> std::io::Result<FileHashes> {
+    let mut file = fs::File::open(path)?;
+    let mut md5 = Md5::new();
+    md5.update(size.to_le_bytes());
+    let mut sample = Vec::with_capacity(SAMPLE_LENGTH as usize);
+    for offset in [0, size / 2, size.saturating_sub(SAMPLE_LENGTH)] {
+        file.seek(SeekFrom::Start(offset))?;
+        sample.clear();
+        (&mut file).take(SAMPLE_LENGTH).read_to_end(&mut sample)?;
+        md5.update(&sample);
+    }
+    Ok(FileHashes {
+        md5: format!("{SAMPLED_PREFIX}{}", hex(&md5.finalize())),
+        crc32: String::new(),
     })
 }
 
@@ -836,6 +862,37 @@ mod tests {
         // A disc image small enough to buffer can't get a GameCube RA hash.
         assert_eq!(result.failed.len(), 1);
         assert!(result.failed[0].file.ends_with("Some Game (USA).nkit.iso"));
+    }
+
+    #[test]
+    fn a_disc_image_too_big_to_buffer_gets_a_sampled_fingerprint_and_no_crc() {
+        let lib = library();
+        let ps2 = lib.roms().join("ps2");
+        fs::create_dir(&ps2).unwrap();
+        let big = MAX_BUFFERED_ROM_SIZE + 1;
+        for (name, byte_in_middle) in [("A.iso", 1u8), ("B.iso", 2u8)] {
+            let file = fs::File::create(ps2.join(name)).unwrap();
+            file.set_len(big).unwrap();
+            let mut file = std::io::BufWriter::new(file);
+            file.seek(SeekFrom::Start(big / 2)).unwrap();
+            std::io::Write::write_all(&mut file, &[byte_in_middle]).unwrap();
+        }
+
+        let (result, _) = lib.import();
+
+        assert!(result.failed.is_empty(), "{:?}", result.failed);
+        let conn = lib.db.lock().unwrap();
+        let hashes: Vec<(String, String)> = conn
+            .prepare("SELECT md5, fileCrc32 FROM roms ORDER BY filename")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(hashes.len(), 2, "different middles are different games");
+        assert!(hashes[0].0.starts_with(SAMPLED_PREFIX));
+        assert_ne!(hashes[0].0, hashes[1].0);
+        assert_eq!(hashes[0].1, "");
     }
 
     #[test]
