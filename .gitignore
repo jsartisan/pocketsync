@@ -1,0 +1,52 @@
+# Personal/Local files
+.vscode
+.claude
+CLAUDE.local.md
+.DS_Store
+
+# Secrets & Credentials
+*.p12
+.env
+.env.test
+.env.sentry-build-plugin
+
+# App data directory
+.romie
+
+# Dependencies
+node_modules/
+
+# Build outputs
+out/
+build/Release
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# TypeScript
+*.tsbuildinfo
+
+# Test coverage
+coverage
+*.lcov
+
+# Vite
+.vite/
+
+# VitePress
+docs/.vitepress/dist
+docs/.vitepress/cache
+
+# Caches
+.cache
+.npm
+.eslintcache
+
+# Misc
+*.tgz
+*.pid
+*.seed
+*.pid.lock
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json

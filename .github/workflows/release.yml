@@ -1,0 +1,190 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run linting and tests
+        run: |
+          npm run lint
+          npm test
+
+  build:
+    needs: validate
+    strategy:
+      # Let every platform finish so one failure doesn't hide problems on the others
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            artifact: release-macos
+          - os: windows-latest
+            artifact: release-windows
+          # Pinned to 24.04: rpm 4.20+ (ubuntu-26.04) breaks electron-installer-redhat's
+          # spec ("cp: cannot stat 'usr/*'"). Unpin once this lands and Forge picks it up:
+          # https://github.com/electron-userland/electron-installer-redhat/pull/347
+          - os: ubuntu-24.04
+            artifact: release-linux-x64
+          - os: ubuntu-24.04-arm
+            artifact: release-linux-arm64
+    runs-on: ${{ matrix.os }}
+    env:
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+
+      # Detect pre-release tags (e.g., v1.0.0-rc.1, v1.0.0-beta.2)
+      # Pre-releases build artifacts but skip S3 publishing to prevent auto-updates.
+      # Stable releases publish to S3, triggering auto-updates for existing users.
+      - name: Check if pre-release
+        id: prerelease
+        shell: bash
+        run: |
+          if [[ "${{ github.ref_name }}" =~ -(rc|beta|alpha) ]]; then
+            echo "is_prerelease=true" >> $GITHUB_OUTPUT
+            echo "BUILD_CMD=make" >> $GITHUB_ENV
+          else
+            echo "is_prerelease=false" >> $GITHUB_OUTPUT
+            echo "BUILD_CMD=publish" >> $GITHUB_ENV
+          fi
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm squashfs-tools
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Stable releases upload source maps to Sentry during the Vite build
+      # (see vite.sentry.mjs), so the Debug IDs land in the files we ship.
+      # Pre-releases leave SENTRY_AUTH_TOKEN empty, which disables the plugin.
+      - name: Configure Sentry source map upload
+        if: steps.prerelease.outputs.is_prerelease == 'false'
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          ORG: ${{ secrets.SENTRY_ORG }}
+          PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: |
+          {
+            echo "SENTRY_AUTH_TOKEN=$TOKEN"
+            echo "SENTRY_ORG=$ORG"
+            echo "SENTRY_PROJECT=$PROJECT"
+          } >> "$GITHUB_ENV"
+
+      - name: Import code signing certificates
+        if: runner.os == 'macOS'
+        uses: apple-actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      - name: Build application (macOS)
+        if: runner.os == 'macOS'
+        run: npm run ${{ env.BUILD_CMD }} -- --arch=x64,arm64
+
+      - name: Build application (Windows)
+        if: runner.os == 'Windows'
+        run: npm run ${{ env.BUILD_CMD }}
+
+      - name: Build application (Linux)
+        if: runner.os == 'Linux'
+        run: npm run ${{ env.BUILD_CMD }}
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: out/make/**/*
+          retention-days: 1
+
+    outputs:
+      is_prerelease: ${{ steps.prerelease.outputs.is_prerelease }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Set release version
+        shell: bash
+        run: echo "RELEASE_VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+
+      # cliff.toml ignores -rc tags, so `--latest` on a pre-release would print the
+      # previous stable release's notes. Pre-releases instead list everything since
+      # that stable release, under the pre-release's own version.
+      - name: Generate release notes with git-cliff
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: cliff.toml
+          args: ${{ needs.build.outputs.is_prerelease == 'true' && format('--unreleased --tag {0}', github.ref_name) || '--latest' }} --strip header
+        env:
+          OUTPUT: CHANGELOG.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            artifacts/**/*.zip
+            artifacts/**/*.deb
+            artifacts/**/*.rpm
+            artifacts/**/*.AppImage
+            artifacts/**/*.exe
+          body_path: CHANGELOG.md
+          prerelease: ${{ needs.build.outputs.is_prerelease == 'true' }}
+
+      # Source maps were already uploaded by each build job; this associates
+      # commits, records the production deploy, and finalizes the release.
+      - name: Finalize Sentry release
+        if: needs.build.outputs.is_prerelease == 'false'
+        uses: getsentry/action-release@v3
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        with:
+          environment: production
+          release: 'ROMie@${{ env.RELEASE_VERSION }}'
