@@ -45,7 +45,12 @@ async function playRom(romId: string): Promise<ApiResult<void>> {
   }
 
   const libraryRoot = settings.get('libraryPath') ?? path.join(getDatabaseBaseDir(), 'library');
-  const appendConfigFile = path.join(app.getPath('userData'), 'emulators', 'retroarch.cfg');
+  // One file per system, so a second launch can't rewrite the first one's save folders before RetroArch reads them.
+  const appendConfigFile = path.join(
+    app.getPath('userData'),
+    'emulators',
+    `retroarch-${rom.system}.cfg`
+  );
   const plan = buildLaunchCommand('macos', 'retroarch', rom, libraryLayout(libraryRoot), {
     homeDir: os.homedir(),
     arch: arch satisfies CpuArch,
