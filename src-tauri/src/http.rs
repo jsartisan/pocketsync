@@ -21,10 +21,27 @@ pub trait Http: Send + Sync {
 }
 
 pub fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .user_agent(concat!("Pocketsync/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .expect("the HTTP client builds")
+    let builder =
+        reqwest::Client::builder().user_agent(concat!("Pocketsync/", env!("CARGO_PKG_VERSION")));
+    #[cfg(target_os = "android")]
+    let builder = builder.use_preconfigured_tls(android_tls());
+    builder.build().expect("the HTTP client builds")
+}
+
+/// reqwest checks certificates with rustls-platform-verifier, which on Android panics unless the
+/// app hands it a JVM context first. Mozilla's root store, bundled in the binary, needs none.
+#[cfg(target_os = "android")]
+fn android_tls() -> rustls::ClientConfig {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("rustls supports its default protocol versions")
+    .with_root_certificates(roots)
+    .with_no_client_auth()
 }
 
 impl Http for reqwest::Client {

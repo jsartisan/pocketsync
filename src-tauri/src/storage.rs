@@ -32,15 +32,40 @@ pub struct Meta {
     pub len: u64,
 }
 
-/// The names in a folder, in no particular order.
-pub fn read_dir_names(path: &Path) -> io::Result<Vec<String>> {
+pub struct DirEntry {
+    pub name: String,
+    pub modified_ms: Option<i64>,
+}
+
+/// The entries in a folder, in no particular order.
+pub fn read_dir_entries(path: &Path) -> io::Result<Vec<DirEntry>> {
     #[cfg(target_os = "android")]
     if let Some(document) = document_id(path) {
         return android::list_dir(&document);
     }
     std::fs::read_dir(path)?
-        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+        .map(|entry| {
+            let entry = entry?;
+            let modified_ms = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|elapsed| elapsed.as_millis() as i64);
+            Ok(DirEntry {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                modified_ms,
+            })
+        })
         .collect()
+}
+
+/// The names in a folder, in no particular order.
+pub fn read_dir_names(path: &Path) -> io::Result<Vec<String>> {
+    Ok(read_dir_entries(path)?
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect())
 }
 
 pub fn metadata(path: &Path) -> io::Result<Meta> {
@@ -72,6 +97,23 @@ pub fn read(path: &Path) -> io::Result<Vec<u8>> {
 
 pub fn exists(path: &Path) -> bool {
     metadata(path).is_ok()
+}
+
+/// Writes through a `.part` file so a cancelled run never leaves half a file behind, creating
+/// the folders above it as needed.
+pub fn write_atomically(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut partial = file.as_os_str().to_owned();
+    partial.push(".part");
+    let partial = PathBuf::from(partial);
+    #[cfg(target_os = "android")]
+    if let (Some(document), Some(part)) = (document_id(file), document_id(&partial)) {
+        return android::write_atomically(&document, &part, bytes);
+    }
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&partial, bytes)?;
+    std::fs::rename(&partial, file)
 }
 
 pub fn remove_file(path: &Path) -> io::Result<()> {
@@ -161,11 +203,18 @@ pub mod android {
     struct Document<'a> {
         doc_id: &'a str,
         mode: Option<&'a str>,
+        name: Option<&'a str>,
     }
 
     #[derive(Deserialize)]
     struct Listing {
-        names: Vec<String>,
+        entries: Vec<Entry>,
+    }
+
+    #[derive(Deserialize)]
+    struct Entry {
+        name: String,
+        modified: Option<i64>,
     }
 
     #[derive(Deserialize)]
@@ -208,11 +257,41 @@ pub mod android {
         doc_id: &str,
         mode: Option<&str>,
     ) -> io::Result<T> {
-        call(command, Document { doc_id, mode }).map_err(io::Error::other)
+        let args = Document {
+            doc_id,
+            mode,
+            name: None,
+        };
+        call(command, args).map_err(io::Error::other)
     }
 
-    pub fn list_dir(doc_id: &str) -> io::Result<Vec<String>> {
-        document_call::<Listing>("listDir", doc_id, None).map(|listing| listing.names)
+    pub fn list_dir(doc_id: &str) -> io::Result<Vec<super::DirEntry>> {
+        let listing: Listing = document_call("listDir", doc_id, None)?;
+        Ok(listing
+            .entries
+            .into_iter()
+            .map(|entry| super::DirEntry {
+                name: entry.name,
+                modified_ms: entry.modified,
+            })
+            .collect())
+    }
+
+    /// Creates the `.part` document (and any missing folders above it), fills it, then renames
+    /// it over the final name.
+    pub fn write_atomically(doc_id: &str, part_id: &str, bytes: &[u8]) -> io::Result<()> {
+        use std::io::Write;
+        document_call::<Done>("createFile", part_id, None)?;
+        open(part_id, "wt")?.write_all(bytes)?;
+        let name = doc_id.rsplit(['/', ':']).next().unwrap_or(doc_id);
+        let args = Document {
+            doc_id: part_id,
+            mode: None,
+            name: Some(name),
+        };
+        call::<Done>("rename", args)
+            .map(|_| ())
+            .map_err(io::Error::other)
     }
 
     pub fn stat(doc_id: &str) -> io::Result<Meta> {
