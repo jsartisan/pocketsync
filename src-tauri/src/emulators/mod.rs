@@ -169,7 +169,7 @@ impl From<LaunchError> for PlayResult {
                 user_message: error.message(),
                 emulator: MissingEmulator {
                     id,
-                    name: emulator(id).name,
+                    name: emulator(id).name.as_str(),
                 },
             },
             _ => PlayResult::fail(error.kind(), error.message()),
@@ -276,7 +276,8 @@ pub fn prepare_play(
         arch,
         app_path: emulator(player.emulator())
             .macos
-            .and_then(|spec| macos::find_installed_app(&spec, &host.home_dir)),
+            .as_ref()
+            .and_then(|spec| macos::find_installed_app(spec, &host.home_dir)),
         config_dir: launch::join(&host.app_data_dir, "emulators"),
     };
     let command = build_launch_command(
@@ -299,7 +300,7 @@ pub fn play(ready: ReadyLaunch) -> PlayResult {
         command,
         local_saves,
     } = ready;
-    let name = emulator(command.emulator).name;
+    let name = &emulator(command.emulator).name;
     if let Some(saves) = &local_saves {
         saves.sync();
     }
@@ -479,6 +480,7 @@ pub struct EmulatorsOverview {
 /// emulator is on this device, or `None` when the device can't run it.
 pub fn overview(
     library_systems: &std::collections::BTreeSet<String>,
+    platform: catalog::Platform,
     installed: impl Fn(EmulatorId) -> Option<bool>,
 ) -> EmulatorsOverview {
     let mut by_emulator: std::collections::BTreeMap<EmulatorId, Vec<String>> = Default::default();
@@ -487,7 +489,7 @@ pub fn overview(
         if !library_systems.contains(code) {
             continue;
         }
-        match catalog::player(code) {
+        match catalog::player(platform, code) {
             Some(player) => by_emulator
                 .entry(player.emulator())
                 .or_default()
@@ -499,7 +501,7 @@ pub fn overview(
         .into_iter()
         .map(|(id, systems)| EmulatorStatus {
             id,
-            name: emulator(id).name,
+            name: emulator(id).name.as_str(),
             systems,
             state: match installed(id) {
                 Some(true) => EmulatorState::Installed,
@@ -519,8 +521,8 @@ pub fn installed_here(id: EmulatorId, home_dir: &str) -> Option<bool> {
     if !cfg!(target_os = "macos") {
         return None;
     }
-    let spec = emulator(id).macos?;
-    Some(macos::find_installed_app(&spec, home_dir).is_some())
+    let spec = emulator(id).macos.as_ref()?;
+    Some(macos::find_installed_app(spec, home_dir).is_some())
 }
 
 pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<EmulatorsOverview> {
@@ -528,7 +530,9 @@ pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<E
         .into_iter()
         .map(|rom| rom.system)
         .collect();
-    Ok(overview(&systems, |id| installed_here(id, home_dir)))
+    Ok(overview(&systems, catalog::Platform::current(), |id| {
+        installed_here(id, home_dir)
+    }))
 }
 
 #[cfg(test)]
@@ -541,7 +545,9 @@ mod tests {
             .map(String::from)
             .into_iter()
             .collect();
-        let result = overview(&systems, |id| Some(id == EmulatorId::Retroarch));
+        let result = overview(&systems, catalog::Platform::Macos, |id| {
+            Some(id == EmulatorId::Retroarch)
+        });
         assert_eq!(
             result,
             EmulatorsOverview {
@@ -568,7 +574,7 @@ mod tests {
                 systems_without_emulator: vec!["switch".into()],
             }
         );
-        let elsewhere = overview(&systems, |_| None);
+        let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None);
         assert!(elsewhere
             .emulators
             .iter()

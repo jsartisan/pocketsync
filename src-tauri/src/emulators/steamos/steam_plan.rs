@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::plan::{SetupStep, StepAction};
 use super::shortcuts::{merge_shortcuts, shortcut_app_id, SteamShortcut};
-use crate::emulators::catalog::{emulator, player, Player, STEAMOS_CORES};
+use crate::emulators::catalog::{emulator, player, Platform, Player, STEAMOS_CORES};
 use crate::emulators::launch::{basename, dirname, expand_home, join};
 
 /// Steam's library art, in the order the media folder lists it.
@@ -76,7 +76,7 @@ fn extname(path: &str) -> &str {
 
 /// The Flatpak arguments that open `rom_path` in the system's emulator, RetroArch straight into its core.
 fn launch_options(player: Player, rom_path: &str, cores_dir: &str) -> Option<String> {
-    let app_id = emulator(player.emulator()).steamos?.app_id;
+    let app_id = &emulator(player.emulator()).linux.as_ref()?.flatpak;
     Some(match player {
         Player::Libretro { core } => format!(
             "run {app_id} -L {} {}",
@@ -95,7 +95,11 @@ pub fn plan_steam_shortcuts(input: SteamShortcutsInput) -> Vec<SetupStep> {
         .games
         .iter()
         .filter_map(|game| {
-            let launch_options = launch_options(player(&game.system)?, &game.rom_path, &cores_dir)?;
+            let launch_options = launch_options(
+                player(Platform::Linux, &game.system)?,
+                &game.rom_path,
+                &cores_dir,
+            )?;
             Some((
                 game,
                 SteamShortcut {

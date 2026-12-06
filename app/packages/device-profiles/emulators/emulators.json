@@ -1,0 +1,143 @@
+{
+  "emulators": {
+    "retroarch": {
+      "name": "RetroArch",
+      "macos": {
+        "appPaths": ["/Applications/RetroArch.app", "~/Applications/RetroArch.app"],
+        "binary": "Contents/MacOS/RetroArch",
+        "install": {
+          "dmg": "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg"
+        }
+      },
+      "linux": { "flatpak": "org.libretro.RetroArch" },
+      "android": { "package": "com.retroarch.aarch64" }
+    },
+    "ppsspp": {
+      "name": "PPSSPP",
+      "macos": {
+        "appPaths": ["/Applications/PPSSPPSDL.app", "~/Applications/PPSSPPSDL.app"],
+        "binary": "Contents/MacOS/PPSSPPSDL",
+        "install": { "dmg": "https://www.ppsspp.org/files/1_20_4/PPSSPP_macOS.dmg" }
+      },
+      "linux": { "flatpak": "org.ppsspp.PPSSPP" },
+      "android": { "package": "org.ppsspp.ppsspp" }
+    },
+    "pcsx2": {
+      "name": "PCSX2",
+      "macos": {
+        "appPaths": ["/Applications/PCSX2.app", "~/Applications/PCSX2.app"],
+        "binary": "Contents/MacOS/PCSX2",
+        "install": {
+          "tarXz": "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz"
+        }
+      },
+      "linux": { "flatpak": "net.pcsx2.PCSX2" }
+    },
+    "aethersx2": {
+      "name": "AetherSX2",
+      "android": { "package": "xyz.aethersx2.android" }
+    },
+    "dolphin": {
+      "name": "Dolphin",
+      "linux": { "flatpak": "org.DolphinEmu.dolphin-emu" },
+      "android": { "package": "org.dolphinemu.dolphinemu" }
+    },
+    "duckstation": {
+      "name": "DuckStation",
+      "android": { "package": "com.github.stenzek.duckstation" }
+    },
+    "azahar": {
+      "name": "Azahar",
+      "linux": { "flatpak": "org.azahar_emu.Azahar" },
+      "android": { "package": "io.github.lime3ds.android" }
+    },
+    "eden": {
+      "name": "Eden",
+      "android": { "package": "dev.eden.eden_emulator" }
+    }
+  },
+  "platforms": {
+    "macos": {
+      "nes": { "emulator": "retroarch", "core": "mesen" },
+      "snes": { "emulator": "retroarch", "core": "snes9x" },
+      "vb": { "emulator": "retroarch", "core": "mednafen_vb" },
+      "n64": { "emulator": "retroarch", "core": "mupen64plus_next" },
+      "gc": { "emulator": "retroarch", "core": "dolphin" },
+      "wii": { "emulator": "retroarch", "core": "dolphin" },
+      "gb": { "emulator": "retroarch", "core": "gambatte" },
+      "gbc": { "emulator": "retroarch", "core": "gambatte" },
+      "gba": { "emulator": "retroarch", "core": "mgba" },
+      "nds": { "emulator": "retroarch", "core": "melonds" },
+      "ndsi": { "emulator": "retroarch", "core": "melonds" },
+      "n3ds": { "emulator": "retroarch", "core": "azahar" },
+      "ngp": { "emulator": "retroarch", "core": "mednafen_ngp" },
+      "genesis": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "sms": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "gg": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "psx": { "emulator": "retroarch", "core": "pcsx_rearmed" },
+      "psp": { "emulator": "ppsspp" },
+      "ps2": { "emulator": "pcsx2" },
+      "lynx": { "emulator": "retroarch", "core": "handy" },
+      "atari2600": { "emulator": "retroarch", "core": "stella" },
+      "pce": { "emulator": "retroarch", "core": "mednafen_pce_fast" },
+      "msx": { "emulator": "retroarch", "core": "bluemsx" },
+      "ws": { "emulator": "retroarch", "core": "mednafen_wswan" },
+      "arcade": { "emulator": "retroarch", "core": "fbneo" }
+    },
+    "linux": {
+      "nes": { "emulator": "retroarch", "core": "mesen" },
+      "snes": { "emulator": "retroarch", "core": "snes9x" },
+      "vb": { "emulator": "retroarch", "core": "mednafen_vb" },
+      "n64": { "emulator": "retroarch", "core": "mupen64plus_next" },
+      "gc": { "emulator": "retroarch", "core": "dolphin" },
+      "wii": { "emulator": "retroarch", "core": "dolphin" },
+      "gb": { "emulator": "retroarch", "core": "gambatte" },
+      "gbc": { "emulator": "retroarch", "core": "gambatte" },
+      "gba": { "emulator": "retroarch", "core": "mgba" },
+      "nds": { "emulator": "retroarch", "core": "melonds" },
+      "ndsi": { "emulator": "retroarch", "core": "melonds" },
+      "n3ds": { "emulator": "retroarch", "core": "azahar" },
+      "ngp": { "emulator": "retroarch", "core": "mednafen_ngp" },
+      "genesis": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "sms": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "gg": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "psx": { "emulator": "retroarch", "core": "pcsx_rearmed" },
+      "psp": { "emulator": "ppsspp" },
+      "ps2": { "emulator": "pcsx2" },
+      "lynx": { "emulator": "retroarch", "core": "handy" },
+      "atari2600": { "emulator": "retroarch", "core": "stella" },
+      "pce": { "emulator": "retroarch", "core": "mednafen_pce_fast" },
+      "msx": { "emulator": "retroarch", "core": "bluemsx" },
+      "ws": { "emulator": "retroarch", "core": "mednafen_wswan" },
+      "arcade": { "emulator": "retroarch", "core": "fbneo" }
+    },
+    "android": {
+      "nes": { "emulator": "retroarch", "core": "mesen" },
+      "snes": { "emulator": "retroarch", "core": "snes9x" },
+      "vb": { "emulator": "retroarch", "core": "mednafen_vb" },
+      "n64": { "emulator": "retroarch", "core": "mupen64plus_next" },
+      "gc": { "emulator": "dolphin" },
+      "wii": { "emulator": "dolphin" },
+      "gb": { "emulator": "retroarch", "core": "gambatte" },
+      "gbc": { "emulator": "retroarch", "core": "gambatte" },
+      "gba": { "emulator": "retroarch", "core": "mgba" },
+      "nds": { "emulator": "retroarch", "core": "melonds" },
+      "ndsi": { "emulator": "retroarch", "core": "melonds" },
+      "n3ds": { "emulator": "azahar" },
+      "ngp": { "emulator": "retroarch", "core": "mednafen_ngp" },
+      "genesis": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "sms": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "gg": { "emulator": "retroarch", "core": "genesis_plus_gx" },
+      "psx": { "emulator": "duckstation" },
+      "psp": { "emulator": "ppsspp" },
+      "ps2": { "emulator": "aethersx2" },
+      "switch": { "emulator": "eden" },
+      "lynx": { "emulator": "retroarch", "core": "handy" },
+      "atari2600": { "emulator": "retroarch", "core": "stella" },
+      "pce": { "emulator": "retroarch", "core": "mednafen_pce_fast" },
+      "msx": { "emulator": "retroarch", "core": "bluemsx" },
+      "ws": { "emulator": "retroarch", "core": "mednafen_wswan" },
+      "arcade": { "emulator": "retroarch", "core": "fbneo" }
+    }
+  }
+}

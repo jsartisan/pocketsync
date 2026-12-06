@@ -1,20 +1,25 @@
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
 use serde::{Deserialize, Serialize};
 
-pub const RETROARCH_FLATPAK: &str = "org.libretro.RetroArch";
-pub const PPSSPP_FLATPAK: &str = "org.ppsspp.PPSSPP";
-pub const PCSX2_FLATPAK: &str = "net.pcsx2.PCSX2";
 /// Where PCSX2 keeps PCSX2.ini on a Mac. It reads its BIOS, memory card and save state folders from it.
 pub const PCSX2_MACOS_INI: &str = "~/Library/Application Support/PCSX2/inis/PCSX2.ini";
 /// PPSSPP's macOS bundle identifier, the `defaults` domain that holds its memory stick setting.
 pub const PPSSPP_BUNDLE_ID: &str = "org.ppsspp.ppsspp";
 
-/// The renderer's `EmulatorId`.
+/// The renderer's `EmulatorId`. Every emulator the catalog names must be one Pocketsync knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EmulatorId {
     Retroarch,
     Ppsspp,
     Pcsx2,
+    Aethersx2,
+    Dolphin,
+    Duckstation,
+    Azahar,
+    Eden,
 }
 
 impl EmulatorId {
@@ -23,107 +28,186 @@ impl EmulatorId {
             EmulatorId::Retroarch => "retroarch",
             EmulatorId::Ppsspp => "ppsspp",
             EmulatorId::Pcsx2 => "pcsx2",
+            EmulatorId::Aethersx2 => "aethersx2",
+            EmulatorId::Dolphin => "dolphin",
+            EmulatorId::Duckstation => "duckstation",
+            EmulatorId::Azahar => "azahar",
+            EmulatorId::Eden => "eden",
         }
     }
 }
 
-/// An emulator that opens the ROM itself, with no libretro core.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Standalone {
-    Ppsspp,
-    Pcsx2,
+/// An operating system Pocketsync runs on, each with its own emulator for a system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Platform {
+    Macos,
+    /// Linux, SteamOS included, where emulators come from Flathub.
+    Linux,
+    Android,
 }
 
-/// What plays a system. Every system plays in exactly one emulator.
+impl Platform {
+    /// The platform this build runs on.
+    pub fn current() -> Platform {
+        if cfg!(target_os = "macos") {
+            Platform::Macos
+        } else if cfg!(target_os = "android") {
+            Platform::Android
+        } else {
+            Platform::Linux
+        }
+    }
+}
+
+/// What plays a system on a platform.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Player {
     /// RetroArch with this libretro core.
-    Libretro {
-        core: &'static str,
-    },
-    Standalone(Standalone),
+    Libretro { core: &'static str },
+    /// An emulator that opens the game itself.
+    Standalone(EmulatorId),
 }
 
 impl Player {
     pub fn emulator(self) -> EmulatorId {
         match self {
             Player::Libretro { .. } => EmulatorId::Retroarch,
-            Player::Standalone(Standalone::Ppsspp) => EmulatorId::Ppsspp,
-            Player::Standalone(Standalone::Pcsx2) => EmulatorId::Pcsx2,
+            Player::Standalone(id) => id,
         }
     }
 }
 
-const fn core(core: &'static str) -> Player {
-    Player::Libretro { core }
-}
-
-/// Which emulator plays each system code. A system missing here has no emulator yet.
-pub const PLAYERS: &[(&str, Player)] = &[
-    ("nes", core("mesen")),
-    ("snes", core("snes9x")),
-    ("vb", core("mednafen_vb")),
-    ("n64", core("mupen64plus_next")),
-    ("gc", core("dolphin")),
-    ("wii", core("dolphin")),
-    ("gb", core("gambatte")),
-    ("gbc", core("gambatte")),
-    ("gba", core("mgba")),
-    ("nds", core("melonds")),
-    ("ndsi", core("melonds")),
-    ("n3ds", core("azahar")),
-    ("ngp", core("mednafen_ngp")),
-    ("genesis", core("genesis_plus_gx")),
-    ("sms", core("genesis_plus_gx")),
-    ("gg", core("genesis_plus_gx")),
-    ("psx", core("pcsx_rearmed")),
-    ("psp", Player::Standalone(Standalone::Ppsspp)),
-    ("ps2", Player::Standalone(Standalone::Pcsx2)),
-    ("lynx", core("handy")),
-    ("atari2600", core("stella")),
-    ("pce", core("mednafen_pce_fast")),
-    ("msx", core("bluemsx")),
-    ("ws", core("mednafen_wswan")),
-    ("arcade", core("fbneo")),
-];
-
-pub fn player(system: &str) -> Option<Player> {
-    PLAYERS
-        .iter()
-        .find(|(code, _)| *code == system)
-        .map(|(_, player)| *player)
-}
-
 /// Where to get the emulator itself. A `Dmg` holds the app bundle at its root, named like
 /// `app_paths`. A `TarXz` holds one app bundle at its root under any name, such as a versioned one.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum InstallSource {
-    Dmg { url: &'static str },
-    TarXz { url: &'static str },
+    Dmg(String),
+    TarXz(String),
 }
 
 /// How the emulator runs on a Mac. `~` stands for the user's home folder.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MacHost {
     /// Install locations in the order installs try them. Any one present means it is installed.
-    pub app_paths: &'static [&'static str],
+    pub app_paths: Vec<String>,
     /// The executable, relative to the app bundle.
-    pub binary: &'static str,
+    pub binary: String,
     pub install: Option<InstallSource>,
 }
 
-/// An emulator installed from Flathub, as on SteamOS, whose root filesystem is read-only.
-#[derive(Debug, Clone, Copy)]
+/// An emulator installed from Flathub. SteamOS's root filesystem is read-only, so Linux uses Flatpak.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct FlatpakHost {
-    pub app_id: &'static str,
+    pub flatpak: String,
 }
 
-#[derive(Debug, Clone, Copy)]
+/// An emulator's Android app.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct AndroidApp {
+    pub package: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct EmulatorDef {
+    #[serde(skip_deserializing, default = "placeholder_id")]
     pub id: EmulatorId,
-    pub name: &'static str,
+    pub name: String,
     pub macos: Option<MacHost>,
-    pub steamos: Option<FlatpakHost>,
+    pub linux: Option<FlatpakHost>,
+    pub android: Option<AndroidApp>,
+}
+
+fn placeholder_id() -> EmulatorId {
+    EmulatorId::Retroarch
+}
+
+#[derive(Debug, Deserialize)]
+struct PlayerEntry {
+    emulator: EmulatorId,
+    core: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CatalogFile {
+    emulators: BTreeMap<EmulatorId, EmulatorDef>,
+    platforms: BTreeMap<Platform, BTreeMap<String, PlayerEntry>>,
+}
+
+/// The emulator catalog: each emulator's installs per platform, and which emulator plays each
+/// system on each platform. It ships as the data file below so a choice changes without code.
+pub struct Catalog {
+    emulators: BTreeMap<EmulatorId, EmulatorDef>,
+    players: BTreeMap<Platform, BTreeMap<String, Player>>,
+}
+
+const CATALOG_JSON: &str =
+    include_str!("../../../app/packages/device-profiles/emulators/emulators.json");
+
+impl Catalog {
+    pub fn parse(json: &str) -> Result<Catalog, String> {
+        let file: CatalogFile = serde_json::from_str(json).map_err(|err| err.to_string())?;
+        let mut emulators = file.emulators;
+        for (id, def) in emulators.iter_mut() {
+            def.id = *id;
+        }
+        let mut players = BTreeMap::new();
+        for (platform, systems) in file.platforms {
+            let mut by_system = BTreeMap::new();
+            for (system, entry) in systems {
+                if !emulators.contains_key(&entry.emulator) {
+                    return Err(format!(
+                        "{system} plays in {:?}, which the catalog lacks",
+                        entry.emulator
+                    ));
+                }
+                let player = match (entry.emulator, entry.core) {
+                    (EmulatorId::Retroarch, Some(core)) => Player::Libretro {
+                        core: Box::leak(core.into_boxed_str()),
+                    },
+                    (EmulatorId::Retroarch, None) => {
+                        return Err(format!("{system} plays in RetroArch with no core"))
+                    }
+                    (id, None) => Player::Standalone(id),
+                    (_, Some(_)) => {
+                        return Err(format!("{system} names a core for a standalone emulator"))
+                    }
+                };
+                by_system.insert(system, player);
+            }
+            players.insert(platform, by_system);
+        }
+        Ok(Catalog { emulators, players })
+    }
+}
+
+fn catalog() -> &'static Catalog {
+    static CATALOG: OnceLock<Catalog> = OnceLock::new();
+    CATALOG.get_or_init(|| Catalog::parse(CATALOG_JSON).expect("emulators.json is valid"))
+}
+
+/// The emulator that plays `system` on `platform`, or `None` when the catalog has none.
+pub fn player(platform: Platform, system: &str) -> Option<Player> {
+    catalog().players.get(&platform)?.get(system).copied()
+}
+
+/// The systems a platform plays, each with its player.
+pub fn players(platform: Platform) -> impl Iterator<Item = (&'static str, Player)> {
+    catalog()
+        .players
+        .get(&platform)
+        .into_iter()
+        .flatten()
+        .map(|(system, player)| (system.as_str(), *player))
+}
+
+pub fn emulator(id: EmulatorId) -> &'static EmulatorDef {
+    catalog()
+        .emulators
+        .get(&id)
+        .unwrap_or_else(|| panic!("emulators.json has no entry for {}", id.as_str()))
 }
 
 /// Where RetroArch keeps libretro cores on a Mac, and where to download a missing one per CPU.
@@ -153,110 +237,76 @@ pub const STEAMOS_CORES: FlatpakCores = FlatpakCores {
     download: "https://buildbot.libretro.com/nightly/linux/x86_64/latest/{core}_libretro.so.zip",
 };
 
-pub const RETROARCH: EmulatorDef = EmulatorDef {
-    id: EmulatorId::Retroarch,
-    name: "RetroArch",
-    macos: Some(MacHost {
-        app_paths: &["/Applications/RetroArch.app", "~/Applications/RetroArch.app"],
-        binary: "Contents/MacOS/RetroArch",
-        // The latest stable release on 2026-12-06. A newer one lives at https://buildbot.libretro.com/stable/.
-        install: Some(InstallSource::Dmg {
-            url: "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg",
-        }),
-    }),
-    steamos: Some(FlatpakHost {
-        app_id: RETROARCH_FLATPAK,
-    }),
-};
-
-pub const PPSSPP: EmulatorDef = EmulatorDef {
-    id: EmulatorId::Ppsspp,
-    name: "PPSSPP",
-    macos: Some(MacHost {
-        app_paths: &[
-            "/Applications/PPSSPPSDL.app",
-            "~/Applications/PPSSPPSDL.app",
-        ],
-        binary: "Contents/MacOS/PPSSPPSDL",
-        // The latest stable release on 2026-12-06, a universal build. Newer ones are listed at
-        // https://www.ppsspp.org/download/.
-        install: Some(InstallSource::Dmg {
-            url: "https://www.ppsspp.org/files/1_20_4/PPSSPP_macOS.dmg",
-        }),
-    }),
-    steamos: Some(FlatpakHost {
-        app_id: PPSSPP_FLATPAK,
-    }),
-};
-
-pub const PCSX2: EmulatorDef = EmulatorDef {
-    id: EmulatorId::Pcsx2,
-    name: "PCSX2",
-    macos: Some(MacHost {
-        app_paths: &["/Applications/PCSX2.app", "~/Applications/PCSX2.app"],
-        binary: "Contents/MacOS/PCSX2",
-        // The latest stable release on 2026-12-06. Newer ones are listed at https://pcsx2.net/downloads.
-        install: Some(InstallSource::TarXz {
-            url: "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz",
-        }),
-    }),
-    steamos: Some(FlatpakHost {
-        app_id: PCSX2_FLATPAK,
-    }),
-};
-
-pub fn emulator(id: EmulatorId) -> &'static EmulatorDef {
-    match id {
-        EmulatorId::Retroarch => &RETROARCH,
-        EmulatorId::Ppsspp => &PPSSPP,
-        EmulatorId::Pcsx2 => &PCSX2,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const PLATFORMS: [Platform; 3] = [Platform::Macos, Platform::Linux, Platform::Android];
+
     #[test]
-    fn plays_psp_and_ps2_in_standalone_emulators_and_every_other_system_in_a_retroarch_core() {
-        assert_eq!(player("psp"), Some(Player::Standalone(Standalone::Ppsspp)));
-        assert_eq!(player("psp").unwrap().emulator(), EmulatorId::Ppsspp);
-        assert_eq!(player("ps2").unwrap().emulator(), EmulatorId::Pcsx2);
-        assert_eq!(player("snes"), Some(Player::Libretro { core: "snes9x" }));
-        assert_eq!(player("snes").unwrap().emulator(), EmulatorId::Retroarch);
-        assert_eq!(player("switch"), None);
-        let standalone: Vec<_> = PLAYERS
-            .iter()
-            .filter(|(_, player)| matches!(player, Player::Standalone(_)))
-            .map(|(system, _)| *system)
-            .collect();
-        assert_eq!(standalone, ["psp", "ps2"]);
+    fn picks_each_platforms_own_emulator_for_a_system() {
+        use EmulatorId::*;
+        let emulator_for = |platform, system| player(platform, system).map(Player::emulator);
+        assert_eq!(emulator_for(Platform::Macos, "ps2"), Some(Pcsx2));
+        assert_eq!(emulator_for(Platform::Android, "ps2"), Some(Aethersx2));
+        assert_eq!(emulator_for(Platform::Android, "switch"), Some(Eden));
+        assert_eq!(emulator_for(Platform::Macos, "switch"), None);
+        assert_eq!(emulator_for(Platform::Android, "gc"), Some(Dolphin));
+        assert_eq!(
+            player(Platform::Macos, "snes"),
+            Some(Player::Libretro { core: "snes9x" })
+        );
+        assert_eq!(
+            player(Platform::Macos, "psp"),
+            Some(Player::Standalone(Ppsspp))
+        );
     }
 
     #[test]
-    fn routes_only_known_systems_each_once_with_well_formed_core_names() {
-        for (index, (system, player)) in PLAYERS.iter().enumerate() {
-            assert!(crate::systems::get(system).is_some(), "{system}");
-            assert!(
-                PLAYERS[..index].iter().all(|(seen, _)| seen != system),
-                "{system} is routed twice"
-            );
-            if let Player::Libretro { core } = player {
+    fn routes_only_known_systems_with_well_formed_core_names() {
+        for platform in PLATFORMS {
+            for (system, player) in players(platform) {
                 assert!(
-                    core.chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
-                    "{system}"
+                    crate::systems::get(system).is_some(),
+                    "{platform:?} {system}"
+                );
+                if let Player::Libretro { core } = player {
+                    assert!(
+                        core.chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
+                        "{platform:?} {system}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_emulator_a_platform_plays_in_runs_on_that_platform() {
+        for platform in PLATFORMS {
+            for (system, player) in players(platform) {
+                let def = emulator(player.emulator());
+                let runs = match platform {
+                    Platform::Macos => def.macos.is_some(),
+                    Platform::Linux => def.linux.is_some(),
+                    Platform::Android => def.android.is_some(),
+                };
+                assert!(
+                    runs,
+                    "{} plays {system} on {platform:?} but has no build there",
+                    def.name
                 );
             }
         }
     }
 
     #[test]
-    fn every_emulator_a_system_plays_in_runs_on_macos_and_steamos() {
-        for (system, player) in PLAYERS {
-            let def = emulator(player.emulator());
-            assert!(def.macos.is_some(), "{system}");
-            assert!(def.steamos.is_some(), "{system}");
-        }
+    fn rejects_a_catalog_that_names_a_missing_emulator_or_core() {
+        let missing =
+            r#"{"emulators": {}, "platforms": {"macos": {"psp": {"emulator": "ppsspp"}}}}"#;
+        assert!(Catalog::parse(missing).is_err());
+        let no_core = r#"{"emulators": {"retroarch": {"name": "RetroArch"}},
+            "platforms": {"macos": {"nes": {"emulator": "retroarch"}}}}"#;
+        assert!(Catalog::parse(no_core).is_err());
     }
 }
