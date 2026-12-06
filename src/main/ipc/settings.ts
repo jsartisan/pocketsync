@@ -31,6 +31,7 @@ function getUiSettings() {
     systemOrder: parseSystemOrder(all.systemOrder),
     libraryLayout: isLibraryLayout(all.libraryLayout) ? all.libraryLayout : undefined,
     crashReporting: all[CRASH_REPORTING_SETTING_KEY] !== 'false',
+    libraryPath: all.libraryPath || undefined,
   };
 }
 

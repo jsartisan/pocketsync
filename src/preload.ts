@@ -10,6 +10,7 @@ import type {
   DatabaseApi,
   DiagnosticsApi,
   RetroAchievementsApi,
+  EmulatorApi,
   DarkModeApi,
   UtilApi,
   UpdateApi,
@@ -17,7 +18,10 @@ import type {
   SyncOptions,
   SyncStatus,
   ImportStatus,
+  MediaApi,
 } from '@/types/electron-api';
+import type { MediaDownloadStatus } from '@/types/media';
+import type { EmulatorId } from '@/types/emulator';
 import type { Rom } from '@/types/rom';
 import type { Device } from '@/types/device';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
@@ -53,6 +57,8 @@ const romApi: RomApi = {
 const deviceApi: DeviceApi = {
   list: () => ipcRenderer.invoke('device:list'),
   listStorage: () => ipcRenderer.invoke('device:listStorage'),
+  pickFolder: () => ipcRenderer.invoke('device:pickFolder'),
+  setupSteamDeck: (deviceId: string) => ipcRenderer.invoke('device:setupSteamDeck', deviceId),
   listProfiles: () => ipcRenderer.invoke('device:listProfiles'),
   create: (data: Device) => ipcRenderer.invoke('device:create', data),
   remove: (id: string) => ipcRenderer.invoke('device:remove', id),
@@ -100,6 +106,11 @@ const retroAchievementsApi: RetroAchievementsApi = {
     ipcRenderer.invoke('ra:getGameInfoAndUserProgress', romHash),
 };
 
+const emulatorApi: EmulatorApi = {
+  play: (romId: string) => ipcRenderer.invoke('emulator:play', romId),
+  install: (emulatorId: EmulatorId) => ipcRenderer.invoke('emulator:install', emulatorId),
+};
+
 const darkModeApi: DarkModeApi = {
   onChange: (callback: (value: boolean) => void) => {
     const handler = (_event: IpcRendererEvent, value: boolean) => callback(value);
@@ -132,6 +143,22 @@ const updateApi: UpdateApi = {
   quitAndInstall: () => ipcRenderer.invoke('update:quitAndInstall'),
 };
 
+const mediaApi: MediaApi = {
+  download: () => ipcRenderer.invoke('media:download'),
+  covers: () => ipcRenderer.invoke('media:covers'),
+  chooseLibraryPath: () => ipcRenderer.invoke('media:chooseLibraryPath'),
+  steamGridDbKeySource: () => ipcRenderer.invoke('media:steamGridDbKeySource'),
+  setSteamGridDbKey: (apiKey: string) => ipcRenderer.invoke('media:setSteamGridDbKey', apiKey),
+  removeSteamGridDbKey: () => ipcRenderer.invoke('media:removeSteamGridDbKey'),
+  onProgress: (callback: (status: MediaDownloadStatus) => void) => {
+    const handler = (_event: IpcRendererEvent, status: MediaDownloadStatus) => callback(status);
+    ipcRenderer.on('media:progress', handler);
+    return () => {
+      ipcRenderer.removeListener('media:progress', handler);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld('darkMode', darkModeApi);
 contextBridge.exposeInMainWorld('rom', romApi);
 contextBridge.exposeInMainWorld('device', deviceApi);
@@ -142,6 +169,8 @@ contextBridge.exposeInMainWorld('settings', settingsApi);
 contextBridge.exposeInMainWorld('db', dbApi);
 contextBridge.exposeInMainWorld('diagnostics', diagnosticsApi);
 contextBridge.exposeInMainWorld('ra', retroAchievementsApi);
+contextBridge.exposeInMainWorld('media', mediaApi);
+contextBridge.exposeInMainWorld('emulator', emulatorApi);
 contextBridge.exposeInMainWorld('crashReporting', { enabled: crashReportingEnabled });
 
 // Note: Global Window interface is declared in src/types/electron.d.ts

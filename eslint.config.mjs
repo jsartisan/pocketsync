@@ -14,6 +14,8 @@ export default [
       'node_modules/',
       'out/',
       'dist/',
+      'dist-tauri/',
+      'src-tauri/',
       '.vite/',
       'build/',
       'drizzle/',
@@ -44,6 +46,8 @@ export default [
         ...globals.node,
         structuredClone: 'readonly',
         NodeJS: 'readonly',
+        // Defined by vite.main.config.mjs
+        __STEAMGRIDDB_API_KEY__: 'readonly',
       },
     },
     plugins: {

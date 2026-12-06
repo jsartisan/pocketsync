@@ -4,6 +4,7 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { init, setUser } from '@sentry/electron/main';
 import { registerAllIpc } from '@main/ipc';
+import { registerMediaScheme } from '@main/ipc/media';
 import { SENTRY_DSN, SENTRY_SAMPLE_RATE, CRASH_REPORTING_ARG } from './sentry.config';
 import { getInstanceId } from '@main/analytics';
 import { readCrashReportingEnabled } from '@main/analytics/crashReporting';
@@ -26,6 +27,8 @@ if (crashReportingEnabled) {
     tracesSampleRate: SENTRY_SAMPLE_RATE,
   });
 }
+
+registerMediaScheme();
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {

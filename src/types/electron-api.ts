@@ -1,8 +1,10 @@
 import { SyncError } from '@/errors';
 import type { DeviceProfile } from '@romie/device-profiles';
+import type { EmulatorId } from './emulator';
 import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
+import type { MediaDownloadStatus, SteamGridDbKeySource } from './media';
 
 import type { UserProfile, GameInfoAndUserProgress } from '@retroachievements/api';
 
@@ -41,6 +43,12 @@ export interface RomApi {
   onImportProgress(callback: (progress: ImportStatus) => void): () => void;
 }
 
+export interface DeckSetupStepResult {
+  label: string;
+  status: 'done' | 'skipped' | 'failed';
+  detail?: string;
+}
+
 export interface DeviceMountStatus {
   accessible: boolean;
   freeSpace?: string;
@@ -52,12 +60,28 @@ export interface DeviceMountStatus {
 export interface DeviceApi {
   list(): Promise<Device[]>;
   listStorage(): Promise<StorageDevice[]>;
+  pickFolder(): Promise<StorageDevice | null>;
+  setupSteamDeck(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;
   listProfiles(): Promise<DeviceProfile[]>;
   create(data: Omit<Device, 'id' | 'createdAt' | 'updatedAt'>): Promise<Device>;
   update(id: string, deviceUpdate: Partial<Device>): Promise<Device>;
   remove(id: string): Promise<ApiResult<void>>;
   checkDeviceMount(deviceId: string): Promise<DeviceMountStatus>;
   uploadProfile(): Promise<ApiResult<DeviceProfile>>;
+}
+
+export interface MediaApi {
+  /** Downloads missing covers, screenshots and title screens for the whole library. */
+  download(): Promise<MediaDownloadStatus>;
+  /** ROM IDs that have a cover on disk, mapped to the cover's modified time. */
+  covers(): Promise<Record<string, number>>;
+  /** Asks for the library's Emulation folder. Null when the dialog was cancelled. */
+  chooseLibraryPath(): Promise<string | null>;
+  /** Which SteamGridDB key downloads use. The key itself never leaves the main process. */
+  steamGridDbKeySource(): Promise<SteamGridDbKeySource>;
+  setSteamGridDbKey(apiKey: string): Promise<void>;
+  removeSteamGridDbKey(): Promise<void>;
+  onProgress(callback: (status: MediaDownloadStatus) => void): () => void;
 }
 
 export interface SettingsApi {
@@ -77,6 +101,13 @@ export interface DatabaseApi {
 
 export interface DiagnosticsApi {
   exportLogs(): Promise<ApiResult<{ canceled: boolean }>>;
+}
+
+export interface EmulatorApi {
+  /** Launches the ROM in its emulator. Fails with a `userMessage` the renderer shows as is. */
+  play(romId: string): Promise<ApiResult<void>>;
+  /** Downloads the emulator's official build and installs it. Does nothing when it is installed. */
+  install(emulatorId: EmulatorId): Promise<ApiResult<void>>;
 }
 
 export interface RetroAchievementsApi {

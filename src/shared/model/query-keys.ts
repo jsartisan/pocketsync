@@ -18,5 +18,9 @@ export const queryKeys = {
     retroAchievements: () => [...queryKeys.settings.all, 'retroachievements'] as const,
     raProfile: () => [...queryKeys.settings.all, 'retroachievements', 'profile'] as const,
   },
+  media: {
+    covers: () => ['media', 'covers'] as const,
+    steamGridDbKey: () => ['media', 'steamgriddb-key'] as const,
+  },
   darkMode: ['dark-mode'] as const,
 };

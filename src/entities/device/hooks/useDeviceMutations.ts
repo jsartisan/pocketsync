@@ -52,3 +52,21 @@ export function useUploadDeviceProfileMutation() {
     meta: { errorMessage: 'Failed to upload device profile.' },
   });
 }
+
+/** Opens the folder dialog; resolves to null when the user cancels. */
+export function usePickFolderMutation() {
+  return useMutation({
+    mutationFn: () => window.device.pickFolder(),
+    meta: { errorMessage: 'Couldn’t read that folder.' },
+  });
+}
+
+export function useSetupSteamDeckMutation() {
+  return useMutation({
+    mutationFn: async (deviceId: string) => {
+      const result = await window.device.setupSteamDeck(deviceId);
+      if (!result.success) throw new Error(result.userMessage ?? result.error);
+      return result.data;
+    },
+  });
+}
