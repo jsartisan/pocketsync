@@ -217,6 +217,14 @@ export interface SyncStatus {
   saves?: SavesReport;
   /** Media and gamelists given to ES-DE, when the device's profile runs it */
   esde?: EsdeReport;
+  /** .m3u files written for multi-disc games, when the selection had any */
+  playlists?: PlaylistReport;
+}
+
+export interface PlaylistReport {
+  written: number;
+  /** The first playlist that couldn't be written */
+  error?: string;
 }
 
 export interface EsdeReport {

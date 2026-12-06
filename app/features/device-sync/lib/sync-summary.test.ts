@@ -81,4 +81,18 @@ describe('summarizeSync with saves', () => {
     const unchanged = { ...status(1), esde: { mediaCopied: 0, gamelistsWritten: 0, error: 'x' } };
     expect(texts(unchanged).slice(2)).toEqual(['ES-DE media was already up to date', 'x']);
   });
+
+  it('reports multi-disc playlists before ES-DE', () => {
+    const written = {
+      ...status(2),
+      playlists: { written: 1 },
+      esde: { mediaCopied: 0, gamelistsWritten: 0 },
+    };
+    expect(texts(written).slice(2)).toEqual([
+      'Wrote 1 multi-disc playlist',
+      'ES-DE media was already up to date',
+    ]);
+    const failed = { ...status(2), playlists: { written: 0, error: 'Disk full' } };
+    expect(texts(failed).slice(2)).toEqual(['Disk full']);
+  });
 });
