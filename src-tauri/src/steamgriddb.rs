@@ -71,6 +71,32 @@ pub fn steam_grid_art_paths(media_root: &Path, rom: &MediaRom) -> Vec<(&'static 
         .collect()
 }
 
+/// Copies the ROM's portrait Steam grid art to its cover when it has no cover. True when the ROM
+/// ends up with a cover. The bytes are kept as they are, so a JPEG grid stays a JPEG under the
+/// cover's `.png` name, which ES-DE and the webview both read by content.
+pub fn cover_from_grid(media_root: &Path, rom: &MediaRom) -> bool {
+    let cover = crate::media::media_file_path(media_root, rom, crate::libretro::MediaKind::Covers);
+    if cover.exists() {
+        return true;
+    }
+    let Some((_, grid)) = steam_grid_art_paths(media_root, rom)
+        .into_iter()
+        .find(|(kind, _)| *kind == "grid")
+    else {
+        return false;
+    };
+    match std::fs::read(&grid).and_then(|bytes| write_atomically(&cover, &bytes)) {
+        Ok(()) => true,
+        Err(err) => {
+            log::warn!(
+                "Could not save the Steam grid as the cover of {}: {err}",
+                rom.filename
+            );
+            false
+        }
+    }
+}
+
 /// The title SteamGridDB knows a game by: the display name without region or dump tags.
 pub fn search_term(display_name: &str) -> String {
     let mut out = String::new();
@@ -313,6 +339,27 @@ mod tests {
                 .count()
                 < roms.len()
         );
+    }
+
+    #[test]
+    fn a_game_libretro_lacks_takes_its_steam_grid_as_its_cover() {
+        let root = tempfile::tempdir().unwrap();
+        let game = MediaRom {
+            system: "switch".into(),
+            ..metroid("1", "Super Metroid [0100000000000000][v0].nsp")
+        };
+
+        let status = run(
+            &fake_steam_grid_db(),
+            std::slice::from_ref(&game),
+            root.path(),
+            "good-key",
+        );
+
+        assert_eq!((status.found, status.missing.len()), (1, 0));
+        let cover =
+            crate::media::media_file_path(root.path(), &game, crate::libretro::MediaKind::Covers);
+        assert_eq!(std::fs::read_to_string(cover).unwrap(), "a.png");
     }
 
     #[test]

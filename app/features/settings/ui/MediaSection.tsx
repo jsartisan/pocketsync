@@ -45,7 +45,7 @@ export function MediaSection() {
       <SteamGridDbKeyRow />
       <SettingRow
         title="Download covers"
-        description="Box art, screenshots and title screens from libretro-thumbnails, saved in media/<system>/ with the names ES-DE reads. Games that already have a cover are skipped."
+        description="Box art, screenshots and title screens from libretro-thumbnails, saved in media/<system>/ with the names ES-DE reads. Games it lacks, such as Switch games, get their cover from SteamGridDB. Games that already have a cover are skipped."
       >
         <Button size="sm" isPending={downloadMedia.isPending} onPress={handleDownload}>
           <Icon icon={IconDownload} size="sm" />

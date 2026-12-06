@@ -30,6 +30,9 @@ export function DownloadProgress({
       Found covers for {found} of {total} games.
       {steam && !steam.error ? ` Steam art for ${steam.found}.` : null}
       {steam?.error ? <span className="text-destructive"> {steam.error}</span> : null}
+      {!steam && found < total
+        ? ' Add a SteamGridDB key to find covers for the rest, such as Switch games.'
+        : null}
       {error ? (
         <span className="text-destructive"> Some covers couldn't be saved: {error}</span>
       ) : null}
