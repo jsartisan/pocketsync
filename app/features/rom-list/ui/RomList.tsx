@@ -20,7 +20,6 @@ import type { Rom } from '@/types/rom';
 import type { LibraryLayout } from '@/types/settings';
 import { RomGridTile } from '@/entities/rom/ui/RomGridTile';
 import { RomListItem } from '@/entities/rom/ui/RomListItem';
-import { usePlayRomMutation } from '@/entities/rom/hooks/useRomMutations';
 
 import { RomDetailsRow } from './RomDetailsRow';
 import { RomDetailsHeader } from './RomDetailsHeader';
@@ -59,13 +58,21 @@ export type RomListProps = {
   loading: boolean;
   selectedIds: string[];
   onSelectionChange: (ids: string[]) => void;
+  /** Opens a game's page: a double click or Enter, or a tap on a touch screen. */
+  onOpen: (id: string) => void;
 };
 
-export function RomList({ roms, layout, loading, selectedIds, onSelectionChange }: RomListProps) {
+export function RomList({
+  roms,
+  layout,
+  loading,
+  selectedIds,
+  onSelectionChange,
+  onOpen,
+}: RomListProps) {
   // react-aria's own Shift-click range drops its anchor when the detail pane
   // opens and resizes the list, so pointer clicks use the library's rules.
   const pointerClick = useRef<(ClickModifiers & { id: string; repeat?: boolean }) | null>(null);
-  const playRom = usePlayRomMutation();
   const isMobile = useIsMobile();
 
   if (loading) {
@@ -79,13 +86,17 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-key]');
+    // Touch keeps react-aria's own rules: a tap opens the game, a long press starts selecting.
+    const row =
+      event.pointerType === 'touch'
+        ? null
+        : (event.target as HTMLElement).closest<HTMLElement>('[data-key]');
     pointerClick.current = row?.dataset.key
       ? { id: row.dataset.key, toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }
       : null;
   };
 
-  // A double-click plays the ROM, so its second click must not deselect the row.
+  // A double-click opens the game, so its second click must not deselect the row.
   const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
     if (event.detail > 1 && pointerClick.current) pointerClick.current.repeat = true;
   };
@@ -106,7 +117,7 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
     onSelectionChange(keys === 'all' ? roms.map((rom) => rom.id) : [...keys].map(String));
   };
 
-  const handleAction = (key: Key) => playRom.mutate(String(key));
+  const handleAction = (key: Key) => onOpen(String(key));
 
   const { scroller, className, Item } = ITEMS[layout];
 

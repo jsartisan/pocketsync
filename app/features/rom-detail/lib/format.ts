@@ -51,5 +51,6 @@ export function formatAchievementDate(dateEarned: string | undefined): string {
   })}`;
 }
 
-export const raMediaUrl = (path: string) => `https://media.retroachievements.org/${path}`;
+export const raMediaUrl = (path: string) =>
+  `https://media.retroachievements.org/${path.replace(/^\//, '')}`;
 export const raBadgeUrl = (badgeName: string) => raMediaUrl(`Badge/${badgeName}.png`);
