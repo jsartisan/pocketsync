@@ -44,6 +44,24 @@ async function runStep(step: SetupStep, host: SetupHost): Promise<DeckSetupStepR
       }
       return 'done';
     }
+    case 'edit-bytes': {
+      const current = await host.readFile(step.file);
+      const next = step.apply(current);
+      if (current?.equals(next)) return 'skipped';
+      await host.writeFile(step.file, next);
+      return 'done';
+    }
+    case 'copy': {
+      let copied = 0;
+      for (const { from, to } of step.files) {
+        const data = await host.readFile(from);
+        if (!data) throw new Error(`Missing ${from}`);
+        if ((await host.readFile(to))?.equals(data)) continue;
+        await host.writeFile(to, data);
+        copied++;
+      }
+      return copied ? 'done' : 'skipped';
+    }
     case 'edit': {
       const current = (await host.readFile(step.file))?.toString('utf8') ?? null;
       const next = step.apply(current);

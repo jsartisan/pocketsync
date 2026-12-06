@@ -70,3 +70,13 @@ export function useSetupSteamDeckMutation() {
     },
   });
 }
+
+export function useAddGamesToSteamMutation() {
+  return useMutation({
+    mutationFn: async (deviceId: string) => {
+      const result = await window.device.addGamesToSteam(deviceId);
+      if (!result.success) throw new Error(result.userMessage ?? result.error);
+      return result.data;
+    },
+  });
+}
