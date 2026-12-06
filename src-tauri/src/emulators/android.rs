@@ -218,8 +218,31 @@ pub mod plugin {
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::EmulatorId;
+    use super::super::catalog::{EmulatorId, SystemFilesFolder};
     use super::*;
+
+    #[test]
+    fn copies_the_bios_files_retroarch_cores_read_into_its_system_folder() {
+        let spec = emulator(EmulatorId::Retroarch)
+            .android
+            .as_ref()
+            .unwrap()
+            .system_files
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            spec.into,
+            SystemFilesFolder::Folder("/storage/emulated/0/RetroArch/system".into())
+        );
+        let files = app_files(&spec.copy, |path| path == "gba_bios.bin", |_| None);
+        assert_eq!(
+            files,
+            [AppFile {
+                from: "gba_bios.bin".into(),
+                to: "gba_bios.bin".into()
+            }]
+        );
+    }
 
     #[test]
     fn copies_edens_keys_and_each_firmware_file_the_library_has() {
