@@ -159,6 +159,7 @@ export function installTauriBridge() {
 
   window.media = {
     download: () => invoke<MediaDownloadStatus>('media_download'),
+    downloadRom: (romId) => invoke<boolean>('media_download_rom', { romId }),
     covers: () => invoke<Record<string, number>>('media_covers'),
     chooseLibraryPath: () => invoke<string | null>('media_choose_library_path'),
     steamGridDbKeySource: () => invoke<SteamGridDbKeySource>('media_steam_grid_db_key_source'),
