@@ -18,8 +18,8 @@ export const inputStyles = tv({
         'border-transparent bg-muted shadow-inset-50 focus:bg-background dark:focus:bg-input/30 focus:shadow-none',
     },
     size: {
-      sm: 'h-7 px-2.5 py-1 text-sm',
-      default: 'h-8 px-3 py-1 text-base md:text-sm',
+      sm: 'h-7 pointer-coarse:h-9 px-2.5 py-1 text-sm',
+      default: 'h-8 pointer-coarse:h-10 px-3 py-1 text-base md:text-sm',
       lg: 'h-9 px-3.5 py-1.5 text-base',
     },
     isDisabled: {

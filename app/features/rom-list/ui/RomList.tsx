@@ -4,6 +4,7 @@ import type { Key, Selection } from 'react-aria-components';
 import { useRef } from 'react';
 
 import { cn } from 'ui/lib/utils';
+import { useIsMobile } from 'ui/hooks/useIsMobile';
 import { Skeleton } from 'ui/components/Skeleton';
 import { itemStyles } from 'ui/components/ListBox';
 import {
@@ -33,12 +34,17 @@ const GRID_OPTIONS = {
   minSpace: new Size(8, 8),
 };
 
-const ROW_HEIGHTS = { list: 24, details: 28 };
+// Phones get 44px rows, the touch target size, and the `max-md:h-11` class below.
+const ROW_HEIGHTS = { list: 24, details: 28, touch: 44 };
 
 // The virtualizer sizes rows and grid columns from the scroller's full width, padding included,
 // so layouts whose cells must fit use margin instead.
 const ITEMS = {
-  list: { scroller: 'px-5', className: 'h-6 gap-2 px-2 py-0', Item: RomListItem },
+  list: {
+    scroller: 'px-5 max-md:px-3',
+    className: 'h-6 gap-2 px-2 py-0 max-md:h-11',
+    Item: RomListItem,
+  },
   details: { scroller: 'mx-5', className: 'h-7 px-2 py-0', Item: RomDetailsRow },
   grid: {
     scroller: 'mx-3',
@@ -60,6 +66,7 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
   // opens and resizes the list, so pointer clicks use the library's rules.
   const pointerClick = useRef<(ClickModifiers & { id: string; repeat?: boolean }) | null>(null);
   const playRom = usePlayRomMutation();
+  const isMobile = useIsMobile();
 
   if (loading) {
     return (
@@ -146,7 +153,10 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
         <Virtualizer
           key={layout}
           layout={ListLayout}
-          layoutOptions={{ rowHeight: ROW_HEIGHTS[layout], padding: 0 }}
+          layoutOptions={{
+            rowHeight: isMobile ? ROW_HEIGHTS.touch : ROW_HEIGHTS[layout],
+            padding: 0,
+          }}
         >
           {listBox}
         </Virtualizer>

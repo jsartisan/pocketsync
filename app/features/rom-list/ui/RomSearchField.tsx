@@ -11,7 +11,12 @@ export type RomSearchFieldProps = {
 
 export function RomSearchField({ value, placeholder, onChange }: RomSearchFieldProps) {
   return (
-    <SearchField aria-label={placeholder} value={value} onChange={onChange} className="w-60">
+    <SearchField
+      aria-label={placeholder}
+      value={value}
+      onChange={onChange}
+      className="w-60 max-md:w-auto max-md:min-w-0 max-md:flex-1"
+    >
       <InputGroup size="sm">
         <InputGroupAddon align="inline-start">
           <Icon icon={IconSearch} size="xs" />

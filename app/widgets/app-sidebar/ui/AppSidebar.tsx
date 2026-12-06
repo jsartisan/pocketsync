@@ -24,41 +24,25 @@ import { SidebarCount } from '@/shared/ui/SidebarCount';
 import { SidebarNavLink, sidebarNavLinkStyles } from '@/shared/ui/SidebarNavLink';
 import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
 import { SidebarSectionHeader } from '@/shared/ui/SidebarSectionHeader';
-import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
-import { useRomStatsQuery } from '@/entities/rom/hooks/useRomStatsQuery';
-import { useDevicesQuery } from '@/entities/device/hooks/useDevicesQuery';
-import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 
 import { TagsSection } from './TagsSection';
 import { SystemsSection } from './SystemsSection';
-import { orderSystems } from '../lib/order-systems';
+import { useNavData } from '../model/nav-data';
 
 const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
 
 export function AppSidebar() {
-  const { stats } = useRomStatsQuery();
-  const { data: roms = [] } = useRomsQuery();
-  const { data: devices = [] } = useDevicesQuery();
-  const { data: settings } = useAppSettingsQuery();
+  const { totalRoms, favoriteCount, devices, systems, tags } = useNavData();
   const updateSettings = useUpdateAppSettingsMutation();
   const isDark = useIsDarkMode();
-
-  let favoriteCount = 0;
-  for (const rom of roms) {
-    if (rom.favorite) favoriteCount += 1;
-  }
-  const systems = orderSystems(stats.systemCounts, settings?.systemOrder);
-  const tags = Object.values(stats.tagStats)
-    .map(({ tag }) => tag)
-    .sort((a, b) => a.localeCompare(b));
 
   const handleReorder = (systemOrder: SystemCode[]) => updateSettings.mutate({ systemOrder });
   const handleOpenIssues = () => window.util.openExternalLink(ISSUES_URL);
   const handleToggleDarkMode = () => void toggleDarkMode();
 
   return (
-    <Sidebar collapsible="none" className="bg-sidebar shrink-0">
+    <Sidebar collapsible="none" className="bg-sidebar shrink-0 max-md:hidden">
       <SidebarHeader className="app-region-drag h-8 shrink-0 p-0" />
       <SidebarContent className="gap-4 py-1">
         <SidebarGroup className="flex flex-col gap-0.5">
@@ -73,7 +57,7 @@ export function AppSidebar() {
           <SidebarNavLink to="/library">
             <Icon icon={IconFolder} size="sm" />
             <span className="box-trim">Library</span>
-            <SidebarCount count={stats.totalRoms} />
+            <SidebarCount count={totalRoms} />
           </SidebarNavLink>
           <SidebarNavLink to="/favorites">
             <Icon icon={IconHeart} size="sm" />

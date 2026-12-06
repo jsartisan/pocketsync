@@ -45,15 +45,16 @@ export const buttonVariants = tv({
       dotted:
         'text-muted-foreground border border-dotted border-border bg-transparent hover:bg-accent hover:text-accent-foreground pressed:bg-foreground/3',
     },
+    // Touch screens get taller buttons (40px default) so each one is an easy tap.
     size: {
-      default: 'h-8 px-4 py-2.5 has-[>svg]:px-3 text-sm',
+      default: 'h-8 pointer-coarse:h-10 px-4 py-2.5 has-[>svg]:px-3 text-sm',
       xs: 'h-6 gap-1.5 text-xs rounded-sm px-2 has-[>svg]:px-2.5 has-[>svg]:pr-3',
-      sm: 'h-7 gap-1.5 rounded-md px-2.5 text-sm has-[>svg]:pr-2.5',
+      sm: 'h-7 pointer-coarse:h-9 gap-1.5 rounded-md px-2.5 text-sm has-[>svg]:pr-2.5',
       lg: 'h-11 rounded-lg px-6 has-[>svg]:px-4 has-[>svg]:pr-5',
-      icon: 'size-8',
+      icon: 'size-8 pointer-coarse:size-10',
       'icon-xxs': 'size-4 rounded',
       'icon-xs': 'size-6 rounded-md text-xs',
-      'icon-sm': 'size-7 rounded-md',
+      'icon-sm': 'size-7 pointer-coarse:size-9 rounded-md',
       'icon-lg': 'size-11',
     },
     isDisabled: {

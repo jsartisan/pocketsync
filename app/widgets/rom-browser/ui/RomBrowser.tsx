@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { toast } from 'ui/components/Toast';
+import { Modal } from 'ui/components/Modal';
+import { Dialog } from 'ui/components/Dialog';
+import { useIsMobile } from 'ui/hooks/useIsMobile';
 
 import type { Rom } from '@/types/rom';
 import type { SystemCode } from '@/types/system';
@@ -32,6 +35,9 @@ export type RomBrowserScope =
 export type RomBrowserProps = {
   scope: RomBrowserScope;
 };
+
+// The drawer is already the surface, so the panel drops its card chrome.
+const DRAWER_PANEL = 'rounded-none border-0 bg-transparent shadow-none';
 
 function romsInScope(roms: Rom[], scope: RomBrowserScope) {
   switch (scope.mode) {
@@ -73,7 +79,10 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const removeRoms = useRemoveRomsMutation();
   const { data: settings } = useAppSettingsQuery();
   const updateSettings = useUpdateAppSettingsMutation();
-  const layout = settings?.libraryLayout ?? 'list';
+  const isMobile = useIsMobile();
+  const savedLayout = settings?.libraryLayout ?? 'list';
+  // Details columns don't fit a phone, so it shows as the list there.
+  const layout = isMobile && savedLayout === 'details' ? 'list' : savedLayout;
   const [filters, setFilters] = useState<RomListFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -84,6 +93,9 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
   const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
   const handleClearSelection = () => setSelectedIds([]);
+  const handleDetailOpenChange = (open: boolean) => {
+    if (!open) handleClearSelection();
+  };
   const handleLayoutChange = (libraryLayout: LibraryLayout) =>
     updateSettings.mutate({ libraryLayout });
   const handleRemoveUnavailable = () =>
@@ -139,7 +151,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
           />
         </div>
       </div>
-      {selectedIds.length > 0 ? (
+      {selectedIds.length > 0 && !isMobile ? (
         <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2">
           {selectedIds.length === 1 ? (
             <RomDetailPanel romId={selectedIds[0]} onDeleted={handleClearSelection} />
@@ -148,6 +160,23 @@ export function RomBrowser({ scope }: RomBrowserProps) {
           )}
         </div>
       ) : null}
+      <Modal isOpen={isMobile && selectedIds.length > 0} onOpenChange={handleDetailOpenChange}>
+        <Dialog aria-label="Selected ROMs" className="p-0">
+          {selectedIds.length === 1 ? (
+            <RomDetailPanel
+              romId={selectedIds[0]}
+              onDeleted={handleClearSelection}
+              className={DRAWER_PANEL}
+            />
+          ) : selectedIds.length > 1 ? (
+            <RomActionPanel
+              romIds={selectedIds}
+              onDeleted={handleClearSelection}
+              className={DRAWER_PANEL}
+            />
+          ) : null}
+        </Dialog>
+      </Modal>
     </div>
   );
 }

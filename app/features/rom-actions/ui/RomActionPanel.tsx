@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cn } from 'ui/lib/utils';
 import { IconTrash } from '@tabler/icons-react';
 import { Button } from 'ui/components/Button';
 import { Card, CardContent, CardHeader, CardTitle } from 'ui/components/Card';
@@ -13,10 +14,10 @@ import { DeleteRomDialog } from '@/entities/rom/ui/DeleteRomDialog';
 import { commonTags, retag } from '@/features/rom-actions/model/common-tags';
 import { useRemoveRomsMutation, useUpdateRomMutation } from '@/entities/rom/hooks/useRomMutations';
 
-export type RomActionPanelProps = { romIds: string[]; onDeleted: () => void };
+export type RomActionPanelProps = { romIds: string[]; onDeleted: () => void; className?: string };
 
 /** Bulk tag editing and delete for a multi-ROM selection. */
-export function RomActionPanel({ romIds, onDeleted }: RomActionPanelProps) {
+export function RomActionPanel({ romIds, onDeleted, className }: RomActionPanelProps) {
   const { data: allRoms } = useRomsQuery();
   const updateRom = useUpdateRomMutation();
   const removeRoms = useRemoveRomsMutation();
@@ -66,7 +67,7 @@ export function RomActionPanel({ romIds, onDeleted }: RomActionPanelProps) {
     );
 
   return (
-    <Card className="h-full min-h-0 overflow-y-auto">
+    <Card className={cn('h-full min-h-0 overflow-y-auto', className)}>
       <CardHeader>
         <CardTitle>{count} games selected</CardTitle>
       </CardHeader>

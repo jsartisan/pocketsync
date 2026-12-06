@@ -64,11 +64,13 @@ export function AppToolbar({
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="app-region-drag flex items-center gap-2 py-2.5 pr-5 pl-2">
-        <div className="app-region-no-drag flex-1">{actions}</div>
-        <div className="app-region-no-drag flex items-center gap-2">{search}</div>
+      <div className="app-region-drag flex items-center gap-2 py-2.5 pr-5 pl-2 max-md:px-3">
+        <div className="app-region-no-drag max-md:empty:hidden md:flex-1">{actions}</div>
+        <div className="app-region-no-drag flex items-center gap-2 max-md:min-w-0 max-md:flex-1">
+          {search}
+        </div>
         <Button
-          className="app-region-no-drag"
+          className="app-region-no-drag max-md:hidden"
           variant="ghost"
           size="icon-sm"
           aria-label="Settings"
