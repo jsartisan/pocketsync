@@ -13,6 +13,7 @@ mod library;
 mod libretro;
 mod logs;
 mod media;
+mod organize;
 mod profiles;
 mod retroachievements;
 mod rhash;
@@ -448,6 +449,85 @@ async fn media_choose_library_path(app: AppHandle) -> CommandResult<Option<Strin
     Ok(Some(path))
 }
 
+/// The plan the user is looking at, so apply runs exactly what they confirmed.
+#[derive(Default)]
+struct OrganizeState(Mutex<Option<organize::OrganizePlan>>);
+
+fn library_folder(db: &Mutex<Connection>) -> CommandResult<PathBuf> {
+    let conn = db
+        .lock()
+        .map_err(|_| "The database lock is poisoned".to_string())?;
+    settings::get_value(&conn, "libraryPath")
+        .map_err(|err| err.to_string())?
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| "Choose your library folder first.".to_string())
+}
+
+#[tauri::command]
+async fn organize_plan(app: AppHandle, rename: bool) -> CommandResult<organize::OrganizePlan> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let root = library_folder(&db.0)?;
+        if !root.is_dir() {
+            return Err(format!("{} isn't connected.", root.display()));
+        }
+        let systems = with_db(&db, organize::db_systems)?;
+        let id = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis())
+            .to_string();
+        let plan = organize::plan(&root, &systems, rename, id);
+        let state = app.state::<OrganizeState>();
+        *state.0.lock().map_err(|err| err.to_string())? = Some(plan.clone());
+        Ok(plan)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn organize_apply(
+    app: AppHandle,
+    plan_id: String,
+) -> CommandResult<organize::OrganizeResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let plan = app
+            .state::<OrganizeState>()
+            .0
+            .lock()
+            .map_err(|err| err.to_string())?
+            .take()
+            .filter(|plan| plan.id == plan_id)
+            .ok_or_else(|| "This preview is out of date. Preview the changes again.".to_string())?;
+        let db = app.state::<Db>();
+        let root = PathBuf::from(&plan.root);
+        let conn = lock(&db)?;
+        organize::apply(&root, &plan, &conn).map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn organize_undo(app: AppHandle) -> CommandResult<organize::UndoResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let root = library_folder(&db.0)?;
+        let conn = lock(&db)?;
+        organize::undo(&root, &conn).map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+fn organize_last(db: State<Db>) -> CommandResult<Option<organize::LastOrganize>> {
+    Ok(library_folder(&db.0)
+        .ok()
+        .and_then(|root| organize::last(&root)))
+}
+
 #[tauri::command]
 fn media_steam_grid_db_key_source(secrets: State<Secrets>) -> integrations::SteamGridDbKeySource {
     integrations::steam_grid_db_key(secrets.0.as_ref(), integrations::BUILT_IN_STEAMGRIDDB_KEY).0
@@ -710,6 +790,7 @@ pub fn run() {
             ))));
             app.manage(http::client());
             app.manage(MediaDownload::default());
+            app.manage(OrganizeState::default());
 
             let window = app
                 .config()
@@ -751,6 +832,10 @@ pub fn run() {
             media_download_rom,
             media_covers,
             media_choose_library_path,
+            organize_plan,
+            organize_apply,
+            organize_undo,
+            organize_last,
             media_steam_grid_db_key_source,
             media_set_steam_grid_db_key,
             media_remove_steam_grid_db_key,
