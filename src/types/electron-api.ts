@@ -3,6 +3,7 @@ import type { DeviceProfile } from '@romie/device-profiles';
 import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
+import type { MediaDownloadStatus, SteamGridDbKeySource } from './media';
 
 import type { UserProfile, GameInfoAndUserProgress } from '@retroachievements/api';
 
@@ -58,6 +59,20 @@ export interface DeviceApi {
   remove(id: string): Promise<ApiResult<void>>;
   checkDeviceMount(deviceId: string): Promise<DeviceMountStatus>;
   uploadProfile(): Promise<ApiResult<DeviceProfile>>;
+}
+
+export interface MediaApi {
+  /** Downloads missing covers, screenshots and title screens for the whole library. */
+  download(): Promise<MediaDownloadStatus>;
+  /** ROM IDs that have a cover on disk, mapped to the cover's modified time. */
+  covers(): Promise<Record<string, number>>;
+  /** Asks for the library's Emulation folder. Null when the dialog was cancelled. */
+  chooseLibraryPath(): Promise<string | null>;
+  /** Which SteamGridDB key downloads use. The key itself never leaves the main process. */
+  steamGridDbKeySource(): Promise<SteamGridDbKeySource>;
+  setSteamGridDbKey(apiKey: string): Promise<void>;
+  removeSteamGridDbKey(): Promise<void>;
+  onProgress(callback: (status: MediaDownloadStatus) => void): () => void;
 }
 
 export interface SettingsApi {
