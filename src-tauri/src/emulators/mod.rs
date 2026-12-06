@@ -358,7 +358,19 @@ fn give_system_files(
             to: file.to,
         });
     }
-    android::plugin::push_to_app(&spec.provider, staged)
+    match &spec.into {
+        catalog::SystemFilesFolder::Provider(authority) => {
+            android::plugin::push_to_app(authority, staged)
+        }
+        catalog::SystemFilesFolder::Folder(folder) => {
+            for file in staged {
+                installs::copy_if_changed(Path::new(&file.from), &Path::new(folder).join(&file.to))
+                    .map_err(|err| err.to_string())?;
+            }
+            Ok(())
+        }
+        catalog::SystemFilesFolder::PickInApp(_) => Ok(()),
+    }
 }
 
 /// Checks the ROM and builds its launch command, for the local copy when the game is installed.
@@ -733,6 +745,16 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Op
             cores.join(", ")
         ));
     }
+    if let Some(catalog::AppSystemFiles {
+        into: catalog::SystemFilesFolder::PickInApp(setting),
+        ..
+    }) = &app.system_files
+    {
+        return Some(format!(
+            "Pocketsync puts your BIOS in the Pocketsync/bios folder on this phone. In {name}, set {setting} to that folder once.",
+            name = emulator(id).name
+        ));
+    }
     None
 }
 
@@ -825,6 +847,7 @@ mod tests {
                 .unwrap_or_default()
         };
         assert!(note(EmulatorId::Retroarch).contains("snes9x, mgba"));
+        assert!(note(EmulatorId::Armsx2).contains("Pocketsync/bios"));
         let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None);
         assert!(elsewhere
             .emulators
