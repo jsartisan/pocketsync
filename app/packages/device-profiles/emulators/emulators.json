@@ -69,6 +69,16 @@
     "dolphin": {
       "name": "Dolphin",
       "homepage": "https://dolphin-emu.org",
+      "macos": {
+        "appPaths": [
+          "/Applications/Dolphin.app",
+          "~/Applications/Dolphin.app"
+        ],
+        "binary": "Contents/MacOS/Dolphin",
+        "install": {
+          "dmg": "https://dl.dolphin-emu.org/releases/2609b/dolphin-2609b-universal.dmg"
+        }
+      },
       "linux": {
         "flatpak": "org.DolphinEmu.dolphin-emu"
       },
@@ -80,6 +90,16 @@
     "duckstation": {
       "name": "DuckStation",
       "homepage": "https://www.duckstation.org",
+      "macos": {
+        "appPaths": [
+          "/Applications/DuckStation.app",
+          "~/Applications/DuckStation.app"
+        ],
+        "binary": "Contents/MacOS/DuckStation",
+        "install": {
+          "zip": "https://github.com/stenzek/duckstation/releases/download/latest/duckstation-mac-release.zip"
+        }
+      },
       "windows": {},
       "android": {
         "package": "com.github.stenzek.duckstation"
@@ -88,6 +108,16 @@
     "azahar": {
       "name": "Azahar",
       "homepage": "https://azahar-emu.org",
+      "macos": {
+        "appPaths": [
+          "/Applications/Azahar.app",
+          "~/Applications/Azahar.app"
+        ],
+        "binary": "Contents/MacOS/azahar",
+        "install": {
+          "zip": "https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar-macos-universal-2127.1.zip"
+        }
+      },
       "linux": {
         "flatpak": "org.azahar_emu.Azahar"
       },
@@ -124,12 +154,10 @@
         "core": "mupen64plus_next"
       },
       "gc": {
-        "emulator": "retroarch",
-        "core": "dolphin"
+        "emulator": "dolphin"
       },
       "wii": {
-        "emulator": "retroarch",
-        "core": "dolphin"
+        "emulator": "dolphin"
       },
       "gb": {
         "emulator": "retroarch",
@@ -152,8 +180,7 @@
         "core": "melonds"
       },
       "n3ds": {
-        "emulator": "retroarch",
-        "core": "azahar"
+        "emulator": "azahar"
       },
       "ngp": {
         "emulator": "retroarch",
@@ -172,8 +199,7 @@
         "core": "genesis_plus_gx"
       },
       "psx": {
-        "emulator": "retroarch",
-        "core": "pcsx_rearmed"
+        "emulator": "duckstation"
       },
       "psp": {
         "emulator": "ppsspp"

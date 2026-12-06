@@ -6,8 +6,10 @@ use super::launch::{basename, expand_home};
 pub enum Archive {
     /// A disk image holding the bundle at its root under its installed name.
     Dmg,
-    /// A tarball holding one bundle at its root under any name.
+    /// A tarball holding one bundle under any name.
     TarXz,
+    /// A zip holding one bundle under any name.
+    Zip,
 }
 
 /// Copy the app bundle out of a download into the first install location that accepts it.
@@ -56,6 +58,7 @@ pub fn plan_install(emulator: &EmulatorDef, home_dir: &str) -> Result<AppInstall
     let (url, archive) = match &spec.install {
         Some(InstallSource::Dmg(url)) => (url, Archive::Dmg),
         Some(InstallSource::TarXz(url)) => (url, Archive::TarXz),
+        Some(InstallSource::Zip(url)) => (url, Archive::Zip),
         None => return Err(InstallError::NoInstallSource),
     };
     let destinations: Vec<String> = spec
@@ -121,6 +124,26 @@ mod tests {
                     "/Users/pawan/Applications/PCSX2.app".into()
                 ],
             })
+        );
+    }
+
+    #[test]
+    fn installs_dolphin_duckstation_and_azahar_from_their_official_universal_builds() {
+        let plan = |id| plan_install(emulator(id), "/Users/pawan").unwrap();
+        let dolphin = plan(EmulatorId::Dolphin);
+        assert_eq!(
+            (dolphin.archive, dolphin.bundle_name.as_str()),
+            (Archive::Dmg, "Dolphin.app")
+        );
+        let duckstation = plan(EmulatorId::Duckstation);
+        assert_eq!(
+            (duckstation.archive, duckstation.bundle_name.as_str()),
+            (Archive::Zip, "DuckStation.app")
+        );
+        let azahar = plan(EmulatorId::Azahar);
+        assert_eq!(
+            (azahar.archive, azahar.destinations[0].as_str()),
+            (Archive::Zip, "/Applications/Azahar.app")
         );
     }
 
