@@ -670,11 +670,28 @@ fn library_folder(db: &Mutex<Connection>) -> CommandResult<PathBuf> {
         .ok_or_else(|| "Choose your library folder first.".to_string())
 }
 
+/// Why the library folder can't be organized on this device, or `None` when it can.
+fn organize_blocker(root: &Path) -> Option<String> {
+    storage::reached_through_picker(root).then(|| {
+        "Organizing a USB drive from the phone isn't supported yet. Plug the drive into your computer and organize it there.".to_string()
+    })
+}
+
+#[tauri::command]
+fn organize_unavailable_reason(db: State<Db>) -> Option<String> {
+    library_folder(&db.0)
+        .ok()
+        .and_then(|root| organize_blocker(&root))
+}
+
 #[tauri::command]
 async fn organize_plan(app: AppHandle, rename: bool) -> CommandResult<organize::OrganizePlan> {
     tauri::async_runtime::spawn_blocking(move || {
         let db = app.state::<Db>();
         let root = library_folder(&db.0)?;
+        if let Some(reason) = organize_blocker(&root) {
+            return Err(reason);
+        }
         if !root.is_dir() {
             return Err(format!("{} isn't connected.", root.display()));
         }
@@ -1056,6 +1073,7 @@ pub fn run() {
             organize_apply,
             organize_undo,
             organize_last,
+            organize_unavailable_reason,
             media_steam_grid_db_key_source,
             media_set_steam_grid_db_key,
             media_remove_steam_grid_db_key,

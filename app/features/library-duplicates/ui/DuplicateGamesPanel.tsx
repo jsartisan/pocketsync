@@ -5,6 +5,7 @@ import { toast } from 'ui/components/Toast';
 import { Button } from 'ui/components/Button';
 import { IconTrash } from '@tabler/icons-react';
 import { Select, SelectItem } from 'ui/components/Select';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from 'ui/components/Card';
 
 import { ROM_REGIONS, type RomRegion } from '@/types/rom';
 import { formatBytes } from '@/utils/number.utils';
@@ -102,69 +103,73 @@ export function DuplicateGamesPanel() {
     );
 
   return (
-    <section className="mt-10 max-w-3xl border-t pt-6">
-      <h2 className="text-lg font-semibold">Duplicate games</h2>
-      <p className="text-muted-foreground mt-1 text-sm">
-        Finds games you have more than one copy of, such as a USA and a Japan release or two
-        revisions, and keeps one by your region and language. Pick a different copy to keep for any
-        game. Nothing is removed until you confirm.
-      </p>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <Select
-          label="Preferred region"
-          size="sm"
-          className="w-44"
-          items={REGION_OPTIONS}
-          selectedKey={preference.region}
-          onSelectionChange={handleRegionChange}
-        >
-          {(option) => <SelectItem id={option.id}>{option.label}</SelectItem>}
-        </Select>
-        <Select
-          label="Preferred language"
-          size="sm"
-          className="w-44"
-          items={LANGUAGE_OPTIONS}
-          selectedKey={preference.language}
-          onSelectionChange={handleLanguageChange}
-        >
-          {(option) => <SelectItem id={option.id}>{option.label}</SelectItem>}
-        </Select>
-      </div>
-      {groups.length === 0 ? (
-        <p className="text-muted-foreground mt-4 text-sm">No game has more than one copy.</p>
-      ) : (
-        <>
-          <p className="mt-4 text-sm">
-            {plural(groups.length, 'game has', 'games have')} more than one copy.{' '}
-            {plural(extraCount, 'extra copy uses', 'extra copies use')} {formatBytes(extraBytes)}.
-          </p>
-          <ul className="bg-card mt-3 max-h-96 divide-y overflow-auto rounded-md border p-3">
-            {groups.map((group) => (
-              <DuplicateGroupItem
-                key={group.key}
-                group={group}
-                isDisabled={removeRoms.isPending}
-                onKeepChange={handleKeepChange}
-              />
-            ))}
-          </ul>
-          <div className="mt-4">
-            <Button variant="secondary" onPress={handleReview}>
-              <Icon icon={IconTrash} size="sm" />
-              Remove {plural(extraCount, 'extra copy', 'extra copies')}
-            </Button>
-          </div>
-        </>
-      )}
-      <DeleteRomDialog
-        isOpen={isConfirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={`Remove ${plural(extraCount, 'extra copy', 'extra copies')}?`}
-        message={`The ${plural(groups.length, 'game', 'games')} keep the copy selected above. The extras leave the library. Their files stay on disk unless you also delete them.`}
-        loading={removeRoms.isPending}
-        onConfirm={handleConfirm}
-      />
-    </section>
+    <Card>
+      <CardHeader>
+        <CardTitle>Duplicate games</CardTitle>
+        <CardDescription>
+          Finds games you have more than one copy of, such as a USA and a Japan release or two
+          revisions, and keeps one by your region and language. Pick a different copy to keep for
+          any game. Nothing is removed until you confirm.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-wrap gap-3">
+          <Select
+            label="Preferred region"
+            size="sm"
+            className="w-44"
+            items={REGION_OPTIONS}
+            selectedKey={preference.region}
+            onSelectionChange={handleRegionChange}
+          >
+            {(option) => <SelectItem id={option.id}>{option.label}</SelectItem>}
+          </Select>
+          <Select
+            label="Preferred language"
+            size="sm"
+            className="w-44"
+            items={LANGUAGE_OPTIONS}
+            selectedKey={preference.language}
+            onSelectionChange={handleLanguageChange}
+          >
+            {(option) => <SelectItem id={option.id}>{option.label}</SelectItem>}
+          </Select>
+        </div>
+        {groups.length === 0 ? (
+          <p className="text-muted-foreground mt-4 text-sm">No game has more than one copy.</p>
+        ) : (
+          <>
+            <p className="mt-4 text-sm">
+              {plural(groups.length, 'game has', 'games have')} more than one copy.{' '}
+              {plural(extraCount, 'extra copy uses', 'extra copies use')} {formatBytes(extraBytes)}.
+            </p>
+            <ul className="bg-card mt-3 max-h-96 divide-y overflow-auto rounded-md border p-3">
+              {groups.map((group) => (
+                <DuplicateGroupItem
+                  key={group.key}
+                  group={group}
+                  isDisabled={removeRoms.isPending}
+                  onKeepChange={handleKeepChange}
+                />
+              ))}
+            </ul>
+            <div className="mt-4">
+              <Button variant="secondary" onPress={handleReview}>
+                <Icon icon={IconTrash} size="sm" />
+                Remove {plural(extraCount, 'extra copy', 'extra copies')}
+              </Button>
+            </div>
+          </>
+        )}
+        <DeleteRomDialog
+          isOpen={isConfirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={`Remove ${plural(extraCount, 'extra copy', 'extra copies')}?`}
+          message={`The ${plural(groups.length, 'game', 'games')} keep the copy selected above. The extras leave the library. Their files stay on disk unless you also delete them.`}
+          loading={removeRoms.isPending}
+          onConfirm={handleConfirm}
+        />
+      </CardContent>
+    </Card>
   );
 }

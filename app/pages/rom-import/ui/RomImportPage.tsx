@@ -5,10 +5,12 @@ import { DuplicateGamesPanel } from '@/features/library-duplicates/ui/DuplicateG
 
 export function RomImportPage() {
   return (
-    <PageLayout title="ROM Import" subtitle="Add ROM files to your library">
-      <RomImportPanel />
-      <OrganizeLibraryPanel />
-      <DuplicateGamesPanel />
+    <PageLayout title="Import" subtitle="Add games to your library and keep its folder tidy.">
+      <div className="flex max-w-2xl flex-col gap-4">
+        <RomImportPanel />
+        <OrganizeLibraryPanel />
+        <DuplicateGamesPanel />
+      </div>
     </PageLayout>
   );
 }

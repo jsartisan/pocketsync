@@ -6,11 +6,17 @@ export function useLastOrganizeQuery() {
   return useQuery({ queryKey: queryKeys.organize.last(), queryFn: () => window.organize.last() });
 }
 
-export function usePlanOrganizeMutation() {
-  return useMutation({
-    mutationFn: (rename: boolean) => window.organize.plan(rename),
-    meta: { errorMessage: 'Failed to read the library folder.' },
+/** Why the library folder at `libraryPath` can't be organized here, or null when it can. */
+export function useOrganizeUnavailableQuery(libraryPath: string) {
+  return useQuery({
+    queryKey: queryKeys.organize.unavailableReason(libraryPath),
+    queryFn: () => window.organize.unavailableReason(),
+    enabled: libraryPath !== '',
   });
+}
+
+export function usePlanOrganizeMutation() {
+  return useMutation({ mutationFn: (rename: boolean) => window.organize.plan(rename) });
 }
 
 function useInvalidateAfterMoves() {
