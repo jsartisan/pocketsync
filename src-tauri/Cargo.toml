@@ -21,6 +21,14 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+tauri-plugin-dialog = "2"
+sysinfo = "0.36.1"
+crc32fast = "1.5.6"
+md-5 = "0.11.0"
+zip = { version = "7.3.0", default-features = false, features = ["deflate"] }
+uuid = { version = "1.26.1", features = ["v4"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "rustls"] }
+fs4 = { version = "1.1.1", features = ["sync"] }
 
 [dev-dependencies]
 tempfile = "3"

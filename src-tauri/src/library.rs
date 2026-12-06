@@ -6,28 +6,28 @@ use serde::Serialize;
 use serde_json::Value;
 
 /// A `roms` row as the renderer's `Rom` type expects it. Dates are epoch milliseconds.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rom {
-    id: String,
-    created_at: i64,
-    updated_at: i64,
-    system: String,
-    display_name: String,
-    region: String,
-    file_path: String,
-    filename: String,
-    rom_filename: String,
-    size: i64,
+    pub(crate) id: String,
+    pub(crate) created_at: i64,
+    pub(crate) updated_at: i64,
+    pub(crate) system: String,
+    pub(crate) display_name: String,
+    pub(crate) region: String,
+    pub(crate) file_path: String,
+    pub(crate) filename: String,
+    pub(crate) rom_filename: String,
+    pub(crate) size: i64,
     md5: String,
-    file_crc32: String,
+    pub(crate) file_crc32: String,
     ramd5: Option<String>,
-    verified: bool,
-    tags: Option<Vec<String>>,
-    favorite: Option<bool>,
-    notes: Option<String>,
-    file_path_exists: bool,
-    volume_disconnected: bool,
+    pub(crate) verified: bool,
+    pub(crate) tags: Option<Vec<String>>,
+    pub(crate) favorite: Option<bool>,
+    pub(crate) notes: Option<String>,
+    pub(crate) file_path_exists: bool,
+    pub(crate) volume_disconnected: bool,
 }
 
 fn json_column<T: serde::de::DeserializeOwned>(
@@ -72,9 +72,9 @@ pub fn list_roms(conn: &Connection) -> rusqlite::Result<Vec<Rom>> {
     rows.collect()
 }
 
-struct Availability {
-    exists: bool,
-    volume_disconnected: bool,
+pub(crate) struct Availability {
+    pub(crate) exists: bool,
+    pub(crate) volume_disconnected: bool,
 }
 
 /// The external volume a path lives on, matching the Electron build's `getVolumeRoot`.
@@ -118,7 +118,7 @@ fn is_unmounted_mount_point(_dir: &Path) -> bool {
     false
 }
 
-fn availability(path: &Path) -> Availability {
+pub(crate) fn availability(path: &Path) -> Availability {
     let volume_ok = volume_root(path)
         .map(|root| root.exists() && !is_unmounted_mount_point(&root))
         .unwrap_or(true);
@@ -185,12 +185,12 @@ pub fn rom_stats(conn: &Connection) -> rusqlite::Result<RomStats> {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
-    id: String,
-    created_at: i64,
-    updated_at: i64,
-    name: String,
-    profile_id: String,
-    device_info: Value,
+    pub(crate) id: String,
+    pub(crate) created_at: i64,
+    pub(crate) updated_at: i64,
+    pub(crate) name: String,
+    pub(crate) profile_id: String,
+    pub(crate) device_info: Value,
 }
 
 pub fn list_devices(conn: &Connection) -> rusqlite::Result<Vec<Device>> {

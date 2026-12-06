@@ -16,12 +16,12 @@ const BUILT_IN: &[&str] = &[
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemMapping {
-    folder_name: String,
-    supported_formats: Vec<String>,
+    pub(crate) folder_name: String,
+    pub(crate) supported_formats: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    emulators: Option<Vec<String>>,
+    pub(crate) emulators: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    special_requirements: Option<String>,
+    pub(crate) special_requirements: Option<String>,
 }
 
 /// A device profile as the renderer's `DeviceProfile` type expects it. Built-in files carry ISO
@@ -31,20 +31,20 @@ pub struct SystemMapping {
 pub struct DeviceProfile {
     pub id: String,
     pub name: String,
-    rom_base_path: String,
+    pub(crate) rom_base_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    bios_base_path: Option<String>,
+    pub(crate) bios_base_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
+    pub(crate) description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    artwork_config: Option<Value>,
-    system_mappings: BTreeMap<String, SystemMapping>,
+    pub(crate) artwork_config: Option<Value>,
+    pub(crate) system_mappings: BTreeMap<String, SystemMapping>,
     #[serde(default)]
-    is_built_in: bool,
+    pub(crate) is_built_in: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    version: Option<i64>,
-    created_at: Value,
-    updated_at: Value,
+    pub(crate) version: Option<i64>,
+    pub(crate) created_at: Value,
+    pub(crate) updated_at: Value,
 }
 
 pub fn built_in() -> Vec<DeviceProfile> {
