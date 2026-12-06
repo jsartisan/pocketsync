@@ -1,0 +1,90 @@
+{
+  "switch": [
+    {
+      "label": "prod.keys",
+      "description": "Decrypts Switch games. Dump it from your own Switch.",
+      "required": true,
+      "anyOf": [
+        "switch/prod.keys"
+      ]
+    },
+    {
+      "label": "title.keys",
+      "description": "Needed for some games and updates.",
+      "required": false,
+      "anyOf": [
+        "switch/title.keys"
+      ]
+    },
+    {
+      "label": "Firmware",
+      "description": "The firmware .zip or its .nca files, from your own Switch. Many games need it.",
+      "required": false,
+      "folder": "switch/firmware"
+    }
+  ],
+  "ps2": [
+    {
+      "label": "PS2 BIOS",
+      "description": "Any PS2 BIOS dumped from your own console.",
+      "required": true,
+      "anyOf": [
+        "scph10000.bin",
+        "scph30004r.bin",
+        "scph39001.bin",
+        "scph50003.bin",
+        "scph70012.bin",
+        "scph77001.bin",
+        "scph90001.bin",
+        "ps2-*.bin"
+      ]
+    }
+  ],
+  "psx": [
+    {
+      "label": "PS1 BIOS",
+      "description": "scph5501.bin (US), scph5500.bin (Japan) or scph5502.bin (Europe).",
+      "required": true,
+      "anyOf": [
+        "scph5501.bin",
+        "scph5500.bin",
+        "scph5502.bin",
+        "scph1001.bin",
+        "scph7001.bin",
+        "scph101.bin"
+      ]
+    }
+  ],
+  "gba": [
+    {
+      "label": "GBA BIOS",
+      "description": "gba_bios.bin. Most games run without it.",
+      "required": false,
+      "anyOf": [
+        "gba_bios.bin"
+      ]
+    }
+  ],
+  "nds": [
+    {
+      "label": "DS BIOS and firmware",
+      "description": "bios7.bin, bios9.bin and firmware.bin. Most games run without them.",
+      "required": false,
+      "allOf": [
+        "bios7.bin",
+        "bios9.bin",
+        "firmware.bin"
+      ]
+    }
+  ],
+  "lynx": [
+    {
+      "label": "Lynx boot ROM",
+      "description": "lynxboot.img.",
+      "required": true,
+      "anyOf": [
+        "lynxboot.img"
+      ]
+    }
+  ]
+}
