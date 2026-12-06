@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 pub const PCSX2_MACOS_INI: &str = "~/Library/Application Support/PCSX2/inis/PCSX2.ini";
 /// PPSSPP's macOS bundle identifier, the `defaults` domain that holds its memory stick setting.
 pub const PPSSPP_BUNDLE_ID: &str = "org.ppsspp.ppsspp";
+/// DuckStation's settings on a Mac, where it reads its BIOS, memory card and save state folders.
+pub const DUCKSTATION_MACOS_INI: &str = "~/Library/Application Support/DuckStation/settings.ini";
+/// Azahar's Qt settings on a Mac. Its custom storage keys move the NAND and SD card folders.
+pub const AZAHAR_MACOS_INI: &str = "~/Library/Application Support/Azahar/config/qt-config.ini";
 
 /// The renderer's `EmulatorId`. Every emulator the catalog names must be one Pocketsync knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -82,12 +86,14 @@ impl Player {
 }
 
 /// Where to get the emulator itself. A `Dmg` holds the app bundle at its root, named like
-/// `app_paths`. A `TarXz` holds one app bundle at its root under any name, such as a versioned one.
+/// `app_paths`. A `TarXz` or `Zip` holds one app bundle under any name, such as a versioned one, at
+/// its root or one folder down.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InstallSource {
     Dmg(String),
     TarXz(String),
+    Zip(String),
 }
 
 /// How the emulator runs on a Mac. `~` stands for the user's home folder.
