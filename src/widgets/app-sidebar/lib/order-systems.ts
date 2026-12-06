@@ -3,8 +3,9 @@ import type { SystemCode } from '@/types/system';
 // prettier-ignore
 export const SYSTEM_SORT_ORDER: SystemCode[] = [
   'nes', 'snes', 'gb', 'gbc', 'gba', 'n64', 'nds', 'vb',  // Nintendo
+  'gc', 'wii', 'wiiu', 'n3ds', 'switch',                  // Nintendo
   'genesis', 'sms', 'gg',                                 // Sega
-  'psp',                                                  // Sony
+  'psx', 'ps2', 'psp',                                    // Sony
   'arcade',                                               // Arcade
   'atari2600', 'lynx',                                    // Atari
   'pce',                                                  // NEC
