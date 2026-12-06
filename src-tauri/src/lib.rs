@@ -505,7 +505,10 @@ async fn media_choose_library_path(app: AppHandle) -> CommandResult<Option<Strin
     let Some(path) = storage::pick_folder(&app, "Choose your library folder")? else {
         return Ok(None);
     };
-    let path = path.to_string_lossy().into_owned();
+    let path = settings::library_folder_of(&path)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned();
     with_db(&app.state::<Db>(), |conn| {
         settings::set_value(conn, "libraryPath", &path)
     })?;
@@ -841,9 +844,7 @@ pub fn run() {
                 Err(err) => log::error!("Failed to prune text rows: {err}"),
             }
             match settings::adopt_library_path_from_roms(&conn) {
-                Ok(Some(folder)) => log::info!(
-                    "Using {folder} as the library folder, found from the imported games"
-                ),
+                Ok(Some(folder)) => log::info!("Using {folder} as the library folder"),
                 Ok(None) => {}
                 Err(err) => log::error!("Failed to find the library folder: {err}"),
             }

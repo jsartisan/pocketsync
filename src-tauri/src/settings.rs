@@ -132,13 +132,22 @@ pub fn library_folder_of(path: &Path) -> Option<PathBuf> {
 }
 
 /// Saves the library folder most of `paths` sit in, unless one is saved already, so covers, saves
-/// and the scan cache go to the master library rather than the app data folder.
+/// and the scan cache go to the master library rather than the app data folder. A saved folder
+/// inside the library, such as its `roms` folder, is moved up to the library folder.
 pub fn adopt_library_path<'a>(
     conn: &Connection,
     paths: impl IntoIterator<Item = &'a Path>,
 ) -> rusqlite::Result<Option<String>> {
-    if get_value(conn, "libraryPath")?.is_some_and(|path| !path.is_empty()) {
-        return Ok(None);
+    if let Some(saved) = get_value(conn, "libraryPath")?.filter(|path| !path.is_empty()) {
+        let Some(folder) = library_folder_of(Path::new(&saved)) else {
+            return Ok(None);
+        };
+        let folder = folder.to_string_lossy().into_owned();
+        if folder == saved {
+            return Ok(None);
+        }
+        set_value(conn, "libraryPath", &folder)?;
+        return Ok(Some(folder));
     }
     let mut counts: BTreeMap<PathBuf, usize> = BTreeMap::new();
     for path in paths {
@@ -227,6 +236,14 @@ mod tests {
         assert_eq!(
             adopt_library_path(&conn, [elsewhere.as_path()]).unwrap(),
             None
+        );
+        assert_eq!(get(&conn).unwrap().library_path, Some(expected.clone()));
+
+        let roms = library.join("roms").to_string_lossy().into_owned();
+        set_value(&conn, "libraryPath", &roms).unwrap();
+        assert_eq!(
+            adopt_library_path(&conn, []).unwrap(),
+            Some(expected.clone())
         );
         assert_eq!(get(&conn).unwrap().library_path, Some(expected));
     }
