@@ -1,5 +1,5 @@
-import type { PointerEvent } from 'react';
-import type { Selection } from 'react-aria-components';
+import type { MouseEvent, PointerEvent } from 'react';
+import type { Key, Selection } from 'react-aria-components';
 
 import { useRef } from 'react';
 
@@ -19,6 +19,7 @@ import type { Rom } from '@/types/rom';
 import type { LibraryLayout } from '@/types/settings';
 import { RomGridTile } from '@/entities/rom/ui/RomGridTile';
 import { RomListItem } from '@/entities/rom/ui/RomListItem';
+import { usePlayRomMutation } from '@/entities/rom/hooks/useRomMutations';
 
 import { RomDetailsRow } from './RomDetailsRow';
 import { RomDetailsHeader } from './RomDetailsHeader';
@@ -57,7 +58,8 @@ export type RomListProps = {
 export function RomList({ roms, layout, loading, selectedIds, onSelectionChange }: RomListProps) {
   // react-aria's own Shift-click range drops its anchor when the detail pane
   // opens and resizes the list, so pointer clicks use the library's rules.
-  const pointerClick = useRef<(ClickModifiers & { id: string }) | null>(null);
+  const pointerClick = useRef<(ClickModifiers & { id: string; repeat?: boolean }) | null>(null);
+  const playRom = usePlayRomMutation();
 
   if (loading) {
     return (
@@ -76,12 +78,19 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
       : null;
   };
 
+  // A double-click plays the ROM, so its second click must not deselect the row.
+  const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.detail > 1 && pointerClick.current) pointerClick.current.repeat = true;
+  };
+
   const applyPointerClick = () => {
     const click = pointerClick.current;
     pointerClick.current = null;
     if (!click) return false;
     const ids = roms.map((rom) => rom.id);
-    onSelectionChange(selectionAfterClick(selectedIds, ids, click.id, click));
+    onSelectionChange(
+      click.repeat ? [click.id] : selectionAfterClick(selectedIds, ids, click.id, click)
+    );
     return true;
   };
 
@@ -89,6 +98,8 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
     if (applyPointerClick()) return;
     onSelectionChange(keys === 'all' ? roms.map((rom) => rom.id) : [...keys].map(String));
   };
+
+  const handleAction = (key: Key) => playRom.mutate(String(key));
 
   const { scroller, className, Item } = ITEMS[layout];
 
@@ -101,6 +112,7 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
       selectionBehavior="replace"
       selectedKeys={selectedIds}
       onSelectionChange={handleSelectionChange}
+      onAction={handleAction}
       className={cn(
         'min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4 outline-none [scrollbar-gutter:stable]',
         scroller
@@ -122,6 +134,7 @@ export function RomList({ roms, layout, loading, selectedIds, onSelectionChange 
     <div
       className="flex h-full flex-col"
       onPointerDownCapture={handlePointerDown}
+      onMouseDownCapture={handleMouseDown}
       onClickCapture={applyPointerClick}
     >
       {layout === 'details' ? <RomDetailsHeader /> : null}
