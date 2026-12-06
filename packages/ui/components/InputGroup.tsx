@@ -31,8 +31,8 @@ const inputGroupVariants = tv({
   ],
   variants: {
     size: {
-      sm: 'h-7',
-      default: 'h-8',
+      sm: 'h-7 pointer-coarse:h-9',
+      default: 'h-8 pointer-coarse:h-10',
       lg: 'h-9',
     },
     variant: {

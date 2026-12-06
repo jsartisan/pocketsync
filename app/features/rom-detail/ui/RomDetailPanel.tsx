@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cn } from 'ui/lib/utils';
 import { Focusable } from 'react-aria-components';
 import {
   IconAlertTriangle,
@@ -33,10 +34,10 @@ import { RomHashRow } from './RomHashRow';
 import { RomDetailCover } from './RomDetailCover';
 import { RomAchievements } from './RomAchievements';
 
-export type RomDetailPanelProps = { romId: string; onDeleted: () => void };
+export type RomDetailPanelProps = { romId: string; onDeleted: () => void; className?: string };
 
 /** The selected ROM's file details, RetroAchievements progress, tags, and delete action. */
-export function RomDetailPanel({ romId, onDeleted }: RomDetailPanelProps) {
+export function RomDetailPanel({ romId, onDeleted, className }: RomDetailPanelProps) {
   const { data: roms } = useRomsQuery();
   const rom = roms?.find((r) => r.id === romId);
   const raEnabled = useRetroAchievementsEnabled();
@@ -85,7 +86,7 @@ export function RomDetailPanel({ romId, onDeleted }: RomDetailPanelProps) {
   };
 
   return (
-    <Card className="h-full min-h-0 overflow-y-auto">
+    <Card className={cn('h-full min-h-0 overflow-y-auto', className)}>
       <CardHeader>
         <CardTitle>
           <RomTitle
