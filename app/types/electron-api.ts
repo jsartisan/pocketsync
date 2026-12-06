@@ -2,7 +2,7 @@ import { SyncError } from '@/errors';
 import type { DeviceProfile } from '@romie/device-profiles';
 import type { EmulatorId } from './emulator';
 import type { Rom, RomDatabaseStats } from './rom';
-import type { Device, StorageDevice } from '@/types/device';
+import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
 import type { MediaDownloadStatus, SteamGridDbKeySource } from './media';
 import type { LastOrganize, OrganizePlan, OrganizeResult, OrganizeUndoResult } from './organize';
@@ -61,6 +61,7 @@ export interface DeviceMountStatus {
 export interface DeviceApi {
   list(): Promise<Device[]>;
   listStorage(): Promise<StorageDevice[]>;
+  listUsbPhones(): Promise<UsbPhone[]>;
   pickFolder(): Promise<StorageDevice | null>;
   setupSteamDeck(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;
   addGamesToSteam(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;

@@ -10,6 +10,7 @@ export const queryKeys = {
     list: () => [...queryKeys.devices.all, 'list'] as const,
     profiles: () => [...queryKeys.devices.all, 'profiles'] as const,
     storage: () => [...queryKeys.devices.all, 'storage'] as const,
+    usbPhones: () => [...queryKeys.devices.all, 'usb-phones'] as const,
     mount: (deviceId: string) => [...queryKeys.devices.all, 'mount', deviceId] as const,
   },
   settings: {
