@@ -49,6 +49,7 @@ async function migrateToVersion_3_0_0(data: RomDatabase) {
   data.integrations ??= {};
   data.settings ??= {
     theme: 'system',
+    style: 'default',
   };
 
   for (const rom of data.roms) {

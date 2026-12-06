@@ -5,7 +5,7 @@ import { RouterProvider } from '@tanstack/react-router';
 
 import { router } from './router';
 import { initAppUpdates } from './shared/lib/app-update';
-import { initDarkMode } from './shared/lib/dark-mode';
+import { initAppearance } from './shared/lib/appearance';
 import { SENTRY_DSN, SENTRY_SAMPLE_RATE } from './sentry.config';
 
 import './app/globals.css';
@@ -20,7 +20,7 @@ if (window.crashReporting?.enabled) {
   });
 }
 
-initDarkMode();
+initAppearance();
 initAppUpdates();
 
 const container = document.getElementById('app');
