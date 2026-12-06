@@ -170,7 +170,7 @@ fn device_create(db: State<Db>, data: devices::NewDevice) -> CommandResult<libra
     devices::create(&conn, data).map_err(|err| format!("Failed to create device: {err}"))
 }
 
-/// The Electron build never implemented device updates and resolves without a value; this matches it.
+/// Device updates were never implemented, so this resolves without a value.
 #[tauri::command]
 fn device_update(id: String, update: serde_json::Value) {
     let _ = (id, update);
@@ -574,7 +574,7 @@ fn save_zip_dialog(
     dialog.blocking_save_file().and_then(|p| p.into_path().ok())
 }
 
-/// Electron relaunches after the library changes underneath it, so the renderer starts clean.
+/// Relaunches after the library changes underneath the app, so the renderer starts clean.
 fn restart_soon(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {

@@ -36,7 +36,7 @@ fn main() {
 }
 
 /// Compiles the vendored rcheevos hashing sources, so RetroAchievements hashes come from the
-/// same C code RetroArch and the Electron build use.
+/// same C code RetroArch uses.
 fn build_rcheevos() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/rcheevos");
     println!("cargo:rerun-if-changed={}", root.display());

@@ -86,7 +86,7 @@ pub struct Availability {
     pub volume_disconnected: bool,
 }
 
-/// The external volume a path lives on, matching the Electron build's `getVolumeRoot`.
+/// The external volume a path lives on.
 fn volume_root(path: &Path) -> Option<std::path::PathBuf> {
     let parts: Vec<_> = path
         .components()

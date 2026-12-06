@@ -12,7 +12,7 @@ pub struct Migration {
 
 include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
 
-/// Opens the library database with the same pragmas as the Electron build and brings its schema up to date.
+/// Opens the library database with its pragmas and brings its schema up to date.
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|err| {

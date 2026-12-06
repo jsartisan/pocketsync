@@ -41,7 +41,7 @@ pub fn get_retro_achievements(
         .map(|api_key| RetroAchievementsConfig { username, api_key }))
 }
 
-/// Validates and saves the credentials, with the same checks and messages as the Electron build.
+/// Validates and saves the credentials.
 pub fn set_retro_achievements(
     conn: &Connection,
     secrets: &dyn SecretStore,
@@ -150,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_malformed_ra_keys_with_the_electron_messages() {
+    fn rejects_malformed_ra_keys() {
         let (_dir, conn) = conn();
         let secrets = MemoryStore::default();
         assert_eq!(

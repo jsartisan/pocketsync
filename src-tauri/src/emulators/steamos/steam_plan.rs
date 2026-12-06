@@ -224,7 +224,7 @@ mod tests {
     /// `tests/fixtures/shortcuts.vdf` was written by the Electron build's TypeScript writer, which
     /// is gone. The fixture is frozen, and the Rust writer must keep matching it byte for byte.
     #[test]
-    fn writes_the_same_shortcuts_vdf_bytes_as_the_electron_build() {
+    fn writes_the_same_shortcuts_vdf_bytes_as_the_fixture() {
         let existing = vdf::serialize(&vec![(
             "shortcuts".into(),
             VdfValue::Map(vec![(

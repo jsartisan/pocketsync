@@ -14,8 +14,8 @@ use crate::{gamedb, library, rhash, rom_names};
 const TEXT_SNIFF_LENGTH: usize = 1024;
 const HASH_CHUNK_SIZE: usize = 4 * 1024 * 1024;
 
-/// What `rom.scan` resolves with, matching the renderer's `RomImportResult`. Like the Electron
-/// build, `imported` stays empty; the renderer refetches the library after a scan.
+/// What `rom.scan` resolves with, matching the renderer's `RomImportResult`. `imported` stays
+/// empty; the renderer refetches the library after a scan.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RomImportResult {
@@ -263,7 +263,7 @@ fn is_plain_text(data: &[u8]) -> bool {
             .all(|&byte| byte >= 0x20 || matches!(byte, 0x09 | 0x0a | 0x0d))
 }
 
-/// The library row for one ROM, as the Electron build's `processRomFile` builds it.
+/// The library row for one ROM.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RomDraft {
     pub system: String,
@@ -768,7 +768,7 @@ mod tests {
         .map(|(path, system)| (path.to_string(), system.to_string()))
         .collect();
         assert_eq!(imported, expected);
-        // A disc image small enough to buffer can't get a GameCube RA hash, in Electron too.
+        // A disc image small enough to buffer can't get a GameCube RA hash.
         assert_eq!(result.failed.len(), 1);
         assert!(result.failed[0].file.ends_with("Some Game (USA).nkit.iso"));
     }
