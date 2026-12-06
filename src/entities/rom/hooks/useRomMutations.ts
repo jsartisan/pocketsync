@@ -46,3 +46,13 @@ export function useRefreshRomsMutation() {
     meta: { errorMessage: 'Failed to refresh ROM availability.' },
   });
 }
+
+/** Launches the ROM in its emulator. A failure toasts the main process's reason, such as a missing emulator. */
+export function usePlayRomMutation() {
+  return useMutation({
+    mutationFn: async (romId: string) => {
+      const result = await window.emulator.play(romId);
+      if (!result.success) throw new Error(result.userMessage ?? result.error);
+    },
+  });
+}

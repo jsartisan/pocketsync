@@ -95,6 +95,11 @@ export interface DiagnosticsApi {
   exportLogs(): Promise<ApiResult<{ canceled: boolean }>>;
 }
 
+export interface EmulatorApi {
+  /** Launches the ROM in its emulator. Fails with a `userMessage` the renderer shows as is. */
+  play(romId: string): Promise<ApiResult<void>>;
+}
+
 export interface RetroAchievementsApi {
   setConfig(config: RetroAchievementsConfig): Promise<void>;
   getConfig(): Promise<RetroAchievementsConfig | null>;

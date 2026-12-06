@@ -10,6 +10,7 @@ import type {
   DiagnosticsApi,
   RetroAchievementsApi,
   MediaApi,
+  EmulatorApi,
 } from './electron-api';
 
 declare global {
@@ -22,6 +23,7 @@ declare global {
     diagnostics: DiagnosticsApi;
     ra: RetroAchievementsApi;
     media: MediaApi;
+    emulator: EmulatorApi;
     darkMode: DarkModeApi;
     util: UtilApi;
     update: UpdateApi;
