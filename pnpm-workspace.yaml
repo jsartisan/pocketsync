@@ -1,0 +1,11 @@
+packages:
+  - 'packages/*'
+
+engineStrict: true
+
+onlyBuiltDependencies:
+  - better-sqlite3
+  - electron
+  - electron-winstaller
+  - esbuild
+  - node-rcheevos

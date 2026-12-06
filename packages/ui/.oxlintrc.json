@@ -1,0 +1,17 @@
+{
+  "extends": [
+    "./node_modules/@picca.so/oxlint-config/oxlintrc.json",
+    "./oxlint-max-lines-baseline.json",
+    "./oxlint-max-lines-per-function-baseline.json",
+    "./oxlint-one-component-per-file-baseline.json"
+  ],
+  "ignorePatterns": ["**/dist", "**/coverage"],
+  "overrides": [
+    {
+      "files": ["hooks/*.ts"],
+      "rules": {
+        "piccaso/no-effect": "off"
+      }
+    }
+  ]
+}

@@ -1,0 +1,359 @@
+:root,
+.light-scheme {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: #303030;
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.9 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.94 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.53 0.21 24.5);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(1 0 0);
+  --ring: oklch(0.5631 0 0);
+  /* Editor selection chrome. Deliberately outside the neutral palette: it is
+     drawn over arbitrary photography, where a near-black or near-white
+     outline disappears into the picture. */
+  --editor-selection: oklch(0.55 0.19 258);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.7rem;
+  --sidebar: oklch(0.944 0.0013 286.38);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  --success: #0d8951;
+  --success-foreground: oklch(0.985 0 0);
+  --info: oklch(0.58 0.14 250);
+  --info-foreground: oklch(0.23 0.05 237.1);
+  --warning: oklch(0.72 0.16 65);
+  --warning-foreground: oklch(0.145 0 0);
+  --brand: #32e4bb;
+  --brand-foreground: oklch(0.145 0 0);
+
+  --shadow-50-value: 0rem 0rem 0rem 0.0625rem var(--border);
+
+  /* Elevation shadows — light */
+  --shadow-100-value:
+    0rem 0.3125rem 0.3125rem -0.15625rem #00000008,
+    0rem 0.1875rem 0.1875rem -0.09375rem #00000005,
+    0rem 0.125rem 0.125rem -0.0625rem #00000005,
+    0rem 0.0625rem 0.0625rem -0.03125rem #00000008,
+    0rem 0.03125rem 0.03125rem 0rem #0000000a,
+    0rem 0rem 0rem 0.0625rem var(--border);
+  --shadow-200-value:
+    0rem 0.5rem 0.625rem -0.3125rem #00000014,
+    0rem 0.3125rem 0.3125rem -0.15625rem #00000008,
+    0rem 0.1875rem 0.1875rem -0.09375rem #00000005,
+    0rem 0.125rem 0.125rem -0.0625rem #00000005,
+    0rem 0.0625rem 0.0625rem -0.03125rem #00000008,
+    0rem 0.03125rem 0.03125rem 0rem #0000000a,
+    0rem 0rem 0rem 0.0625rem #0000000f;
+  --shadow-300-value:
+    0rem 0.5rem 1.5rem -0.5rem #00000047, 0rem 0.5rem 1rem -0.25rem #0000000d,
+    0rem 0.1875rem 0.375rem 0rem #0000000d,
+    0rem 0.125rem 0.25rem 0rem #0000000d,
+    0rem 0.0625rem 0.125rem 0rem #0000000d, 0rem 0rem 0rem 0.0625rem #0000000f;
+  --shadow-400-value:
+    0rem 1.25rem 2rem -0.75rem #00000033,
+    0rem 0.625rem 1rem -0.375rem #00000014,
+    0rem 0.1875rem 0.375rem 0rem #00000014,
+    0rem 0.125rem 0.25rem 0rem #00000014,
+    0rem 0.0625rem 0.125rem 0rem #0000000d, 0rem 0rem 0rem 0.0625rem #0000000f;
+  --shadow-500-value:
+    0rem 1.5rem 2.25rem -0.75rem #0000001f,
+    0rem 1.5rem 1.5rem -0.75rem #00000014, 0rem 0.5rem 1rem -0.375rem #00000014,
+    0rem 0.1875rem 0.375rem 0rem #00000014,
+    0rem 0.125rem 0.25rem 0rem #00000014,
+    0rem 0.0625rem 0.125rem 0rem #0000000d, 0rem 0rem 0rem 0.0625rem #0000000f;
+  --shadow-600-value:
+    0rem 1.5rem 3.5rem -0.75rem #0000003d,
+    0rem 1.5rem 1.5rem -0.75rem #0000001f,
+    0rem 0.1875rem 0.375rem 0rem #0000000d,
+    0rem 0.125rem 0.25rem 0rem #0000000d,
+    0rem 0.0625rem 0.125rem 0rem #0000000d, 0rem 0rem 0rem 0.0625rem #00000012;
+
+  /* Bevel & inset shadows — light */
+  --shadow-inset-50-value:
+    0rem 0.0625rem 0.25rem 0rem #1a1a1a26 inset,
+    0rem 0.0625rem 0.0225rem 0rem #1a1a1a26 inset;
+  --shadow-bevel-100-value:
+    0.0625rem 0rem 0rem 0rem #00000021 inset,
+    -0.0625rem 0rem 0rem 0rem #00000021 inset,
+    0rem -0.0625rem 0rem 0rem #0000002b inset,
+    0rem 0.0625rem 0rem 0rem #cccccc80 inset;
+  --shadow-inset-100-value:
+    0rem 0.0625rem 0.125rem 0rem #1a1a1a26 inset,
+    0rem 0.0625rem 0.0625rem 0rem #1a1a1a26 inset;
+  --shadow-inset-200-value:
+    0rem 0.125rem 0.0625rem 0rem #1a1a1a33 inset,
+    0.0625rem 0rem 0.0625rem 0rem #1a1a1a1f inset,
+    -0.0625rem 0rem 0.0625rem 0rem #1a1a1a1f inset;
+
+  /* Button shadows — light */
+  --shadow-button-value:
+    0rem -0.0625rem 0rem 0rem #b5b5b5 inset,
+    0rem 0rem 0rem 0.0625rem #0000001a inset,
+    0rem 0.03125rem 0rem 0.09375rem #fff inset;
+  --shadow-button-hover-value:
+    0rem 0.0625rem 0rem 0rem #ebebeb inset,
+    -0.0625rem 0rem 0rem 0rem #ebebeb inset,
+    0.0625rem 0rem 0rem 0rem #ebebeb inset, 0rem -0.0625rem 0rem 0rem #ccc inset;
+  --shadow-button-inset-value:
+    -0.0625rem 0rem 0.0625rem 0rem #1a1a1a1f inset,
+    0.0625rem 0rem 0.0625rem 0rem #1a1a1a1f inset,
+    0rem 0.125rem 0.0625rem 0rem #1a1a1a33 inset;
+  --shadow-button-default-value:
+    0rem 0.0625rem 0rem 0rem #ffffff33 inset,
+    0rem -0.0625rem 0rem 0rem #aaf0d74d inset,
+    0rem 0rem 0rem 0.0625rem #ffffff29 inset,
+    0rem 0rem 0rem 0.0625rem #000000cc, 0rem 0.0625rem 0.125rem 0rem #00000038,
+    0rem 0.25rem 0.625rem -0.25rem #00000066;
+  --shadow-button-default-inset-value:
+    0rem 0.125rem 0.25rem 0rem #00000099 inset,
+    0rem 0rem 0rem 0.0625rem #ffffff1a inset, 0rem 0rem 0rem 0.0625rem #000000cc;
+  --button-default-sheen:
+    radial-gradient(75% 60% at 50% 120%, #8cebcd38, #8cebcd00 72%),
+    radial-gradient(
+      120% 85% at 50% -30%,
+      #ffffff42,
+      #ffffff0f 60%,
+      #ffffff00 72%
+    );
+  --shadow-button-outline-value:
+    0rem 0.0625rem 0rem 0rem #ffffff inset,
+    0rem 0rem 0rem 0.0625rem #ffffff80 inset,
+    0rem 0rem 0rem 0.0625rem #0000001a, 0rem 0.0625rem 0.0625rem 0rem #00000008;
+  --shadow-button-outline-inset-value:
+    0rem 0.0625rem 0.125rem 0rem #0000001a inset,
+    0rem 0rem 0rem 0.0625rem #0000001a;
+  --button-outline-bg: oklch(1 0 0 / 65%);
+  --button-outline-sheen: linear-gradient(180deg, #ffffffcc, #ffffff00 60%);
+  --shadow-card-value:
+    0rem 0.0625rem 0rem 0rem #6fdcbc4d, 0rem 0rem 0rem 0.0625rem #0000001a,
+    0rem 0.0625rem 0.125rem 0rem #0000000a,
+    0rem 0.375rem 1rem -0.375rem #00000014;
+  --shadow-button-destructive-value:
+    0rem -0.0625rem 0rem 0.0625rem #8e0b21cc inset,
+    0rem 0rem 0rem 0.0625rem #a30a24cc inset,
+    0rem 0.03125rem 0rem 0.09375rem #f78086a3 inset;
+  --shadow-button-destructive-hover-value:
+    0rem -0.0625rem 0rem 0.0625rem #8e0b21cc inset,
+    0rem 0rem 0rem 0.0625rem #a30a24cc inset,
+    0rem 0.03125rem 0rem 0.09375rem #f7808670 inset;
+  --shadow-button-destructive-inset-value:
+    -0.0625rem 0rem 0.0625rem 0rem #00000033 inset,
+    0.0625rem 0rem 0.0625rem 0rem #00000033 inset,
+    0rem 0.125rem 0rem 0rem #00000099 inset;
+  --shadow-button-primary-success-value:
+    0rem -0.0625rem 0rem 0.0625rem #0c5132cc inset,
+    0rem 0rem 0rem 0.0625rem #136f45cc inset,
+    0rem 0.03125rem 0rem 0.09375rem #ffffff40 inset;
+  --shadow-button-primary-success-hover-value:
+    0rem 0.0625rem 0rem 0rem #ffffff7a inset,
+    0.0625rem 0rem 0rem 0rem #ffffff33 inset,
+    -0.0625rem 0rem 0rem 0rem #ffffff33 inset,
+    0rem -0.09375rem 0rem 0rem #00000040 inset;
+  --shadow-button-primary-success-inset-value:
+    -0.0625rem 0rem 0.0625rem 0rem #00000033 inset,
+    0.0625rem 0rem 0.0625rem 0rem #00000033 inset,
+    0rem 0.125rem 0rem 0rem #00000099 inset;
+  --shadow-border-inset-value: 0rem 0rem 0rem 0.0625rem #00000014 inset;
+
+  --gradient-1: oklch(0.5235 0.1493 172.48);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.3 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.54 0.22 26.42);
+  --info: oklch(0.83 0.09 241.5);
+  --info-foreground: oklch(0.93 0.03 237.1);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(0.205 0 0);
+  /* Restated so a .dark island inside a light page rings in its own border
+     colour: a custom property resolves var() where it is declared. */
+  --shadow-50-value: 0rem 0rem 0rem 0.0625rem var(--border);
+  --ring: oklch(0.756 0 0);
+  --editor-selection: oklch(0.7 0.16 258);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.2 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  /* Elevation shadows — dark (higher opacity, white edge ring) */
+  --shadow-100-value:
+    0rem 0.3125rem 0.3125rem -0.15625rem #00000024,
+    0rem 0.1875rem 0.1875rem -0.09375rem #00000017,
+    0rem 0.125rem 0.125rem -0.0625rem #00000017,
+    0rem 0.0625rem 0.0625rem -0.03125rem #00000024,
+    0rem 0.03125rem 0.03125rem 0rem #0000002e,
+    0rem 0rem 0rem 0.0625rem var(--border);
+  --shadow-200-value:
+    0rem 0.5rem 0.625rem -0.3125rem #0000003d,
+    0rem 0.3125rem 0.3125rem -0.15625rem #00000024,
+    0rem 0.1875rem 0.1875rem -0.09375rem #00000017,
+    0rem 0.125rem 0.125rem -0.0625rem #00000017,
+    0rem 0.0625rem 0.0625rem -0.03125rem #00000024,
+    0rem 0.03125rem 0.03125rem 0rem #0000002e,
+    0rem 0rem 0rem 0.0625rem #ffffff0f;
+  --shadow-300-value:
+    0rem 0.5rem 1.5rem -0.5rem #000000a3, 0rem 0.5rem 1rem -0.25rem #00000033,
+    0rem 0.1875rem 0.375rem 0rem #00000033,
+    0rem 0.125rem 0.25rem 0rem #00000033,
+    0rem 0.0625rem 0.125rem 0rem #00000033, 0rem 0rem 0rem 0.0625rem #ffffff0f;
+  --shadow-400-value:
+    0rem 1.25rem 2rem -0.75rem #00000080,
+    0rem 0.625rem 1rem -0.375rem #0000003d,
+    0rem 0.1875rem 0.375rem 0rem #0000003d,
+    0rem 0.125rem 0.25rem 0rem #0000003d,
+    0rem 0.0625rem 0.125rem 0rem #00000033, 0rem 0rem 0rem 0.0625rem #ffffff0f;
+  --shadow-500-value:
+    0rem 1.5rem 2.25rem -0.75rem #00000066,
+    0rem 1.5rem 1.5rem -0.75rem #0000003d, 0rem 0.5rem 1rem -0.375rem #0000003d,
+    0rem 0.1875rem 0.375rem 0rem #0000003d,
+    0rem 0.125rem 0.25rem 0rem #0000003d,
+    0rem 0.0625rem 0.125rem 0rem #00000033, 0rem 0rem 0rem 0.0625rem #ffffff0f;
+  --shadow-600-value:
+    0rem 1.5rem 3.5rem -0.75rem #000000a3,
+    0rem 1.5rem 1.5rem -0.75rem #00000066,
+    0rem 0.1875rem 0.375rem 0rem #00000033,
+    0rem 0.125rem 0.25rem 0rem #00000033,
+    0rem 0.0625rem 0.125rem 0rem #00000033, 0rem 0rem 0rem 0.0625rem #ffffff14;
+
+  /* Bevel & inset shadows — dark
+     Bevel = raised 3D look: white top-highlight, dark bottom-shadow.
+     Inset = pressed/recessed: dark shadow from top, faint light on bottom lip. */
+  --shadow-bevel-100-value:
+    0.0625rem 0rem 0rem 0rem #ffffff0a inset,
+    -0.0625rem 0rem 0rem 0rem #ffffff0a inset,
+    0rem -0.0625rem 0rem 0rem #00000040 inset,
+    0rem 0.0625rem 0rem 0rem #ffffff12 inset;
+  --shadow-inset-100-value:
+    0rem 0.0625rem 0.125rem 0rem #1a1a1a26 inset,
+    0rem 0.0625rem 0.0625rem 0rem #1a1a1a26 inset;
+  --shadow-inset-200-value:
+    0rem 0.125rem 0.0625rem 0rem #1a1a1a33 inset,
+    0.0625rem 0rem 0.0625rem 0rem #1a1a1a1f inset,
+    -0.0625rem 0rem 0.0625rem 0rem #1a1a1a1f inset;
+
+  /* Button shadows — dark */
+  --shadow-button-value:
+    0rem -0.0625rem 0rem 0rem #00000066 inset,
+    0rem 0rem 0rem 0.0625rem #ffffff17 inset,
+    0rem 0.03125rem 0rem 0.09375rem #ffffff0a inset;
+  --shadow-button-hover-value:
+    0rem 0.0625rem 0rem 0rem #ffffff12 inset,
+    -0.0625rem 0rem 0rem 0rem #ffffff0d inset,
+    0.0625rem 0rem 0rem 0rem #ffffff0d inset,
+    0rem -0.0625rem 0rem 0rem #00000052 inset;
+  --shadow-button-inset-value:
+    -0.0625rem 0rem 0.0625rem 0rem #00000052 inset,
+    0.0625rem 0rem 0.0625rem 0rem #00000052 inset,
+    0rem 0.125rem 0.0625rem 0rem #000000a3 inset;
+  --shadow-button-default-value:
+    0rem 0.0625rem 0rem 0rem #ffffff inset,
+    0rem -0.0625rem 0rem 0rem #c8faebe6 inset,
+    0rem -0.125rem 0rem 0rem #003c281f inset,
+    0rem 0rem 0rem 0.0625rem #ffffff73 inset,
+    0rem 0rem 0rem 0.0625rem #ffffff33, 0rem 0.0625rem 0.125rem 0rem #00000099,
+    0rem 0.25rem 0.625rem -0.25rem #000000a6;
+  --shadow-button-default-inset-value:
+    0rem 0.125rem 0.25rem 0rem #00000047 inset,
+    0rem 0rem 0rem 0.0625rem #ffffff24;
+  --button-default-sheen:
+    radial-gradient(75% 60% at 50% 120%, #78e1c34d, #78e1c300 72%),
+    radial-gradient(
+      120% 85% at 50% -30%,
+      #ffffffcc,
+      #ffffff26 60%,
+      #ffffff00 72%
+    );
+  --shadow-button-outline-value:
+    0rem 0.0625rem 0rem 0rem #ffffff26 inset,
+    0rem -0.0625rem 0rem 0rem #78e1c333 inset,
+    0rem 0rem 0rem 0.0625rem #ffffff0a inset,
+    0rem 0rem 0rem 0.0625rem #ffffff1a, 0rem 0.0625rem 0.125rem 0rem #00000080,
+    0rem 0.1875rem 0.5rem -0.1875rem #00000099;
+  --shadow-button-outline-inset-value:
+    0rem 0.125rem 0.25rem 0rem #00000099 inset,
+    0rem 0rem 0rem 0.0625rem #ffffff14;
+  --button-outline-bg: var(--card);
+  --button-outline-sheen:
+    radial-gradient(75% 60% at 50% 120%, #78e1c31a, #78e1c300 72%),
+    radial-gradient(
+      120% 85% at 50% -30%,
+      #ffffff1a,
+      #ffffff05 60%,
+      #ffffff00 72%
+    );
+  --shadow-card-value:
+    0rem -0.0625rem 0rem 0rem #ffffff1f, 0rem 0.0625rem 0rem 0rem #78e1c33d,
+    -0.0625rem 0rem 0rem 0rem #78e1c312, 0.0625rem 0rem 0rem 0rem #78e1c317,
+    0rem 0rem 0rem 0.0625rem #ffffff12, 0rem 0.0625rem 0.125rem 0rem #00000066,
+    0rem 0.5rem 1.25rem -0.5rem #00000099;
+  --shadow-button-destructive-value:
+    0rem -0.0625rem 0rem 0.0625rem #6b0818cc inset,
+    0rem 0rem 0rem 0.0625rem #7a0a1e99 inset,
+    0rem 0.03125rem 0rem 0.09375rem #f7808040 inset;
+  --shadow-button-destructive-hover-value:
+    0rem -0.0625rem 0rem 0.0625rem #6b0818cc inset,
+    0rem 0rem 0rem 0.0625rem #7a0a1e99 inset,
+    0rem 0.03125rem 0rem 0.09375rem #f7808029 inset;
+  --shadow-button-destructive-inset-value:
+    -0.0625rem 0rem 0.0625rem 0rem #00000066 inset,
+    0.0625rem 0rem 0.0625rem 0rem #00000066 inset,
+    0rem 0.125rem 0rem 0rem #000000cc inset;
+  --shadow-button-primary-success-value:
+    0rem -0.0625rem 0rem 0.0625rem #083d24cc inset,
+    0rem 0rem 0rem 0.0625rem #0e5a3899 inset,
+    0rem 0.03125rem 0rem 0.09375rem #ffffff1a inset;
+  --shadow-button-primary-success-hover-value:
+    0rem 0.0625rem 0rem 0rem #ffffff33 inset,
+    0.0625rem 0rem 0rem 0rem #ffffff14 inset,
+    -0.0625rem 0rem 0rem 0rem #ffffff14 inset,
+    0rem -0.09375rem 0rem 0rem #00000066 inset;
+  --shadow-button-primary-success-inset-value:
+    -0.0625rem 0rem 0.0625rem 0rem #00000066 inset,
+    0.0625rem 0rem 0.0625rem 0rem #00000066 inset,
+    0rem 0.125rem 0rem 0rem #000000cc inset;
+  --shadow-border-inset-value: 0rem 0rem 0rem 0.0625rem #ffffff0f inset;
+
+  --gradient-1: oklch(0.8235 0.1493 172.48);
+}

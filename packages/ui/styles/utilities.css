@@ -1,0 +1,58 @@
+@utility box-trim {
+  text-box: trim-both cap alphabetic;
+}
+
+@utility border-shadow {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+@utility border-overlay {
+  outline: 1px solid rgba(0, 0, 0, 0.1);
+  outline-offset: -1px;
+}
+
+.dark .border-overlay {
+  outline-color: rgba(255, 255, 255, 0.1);
+}
+
+@utility rounded-inherit {
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+
+/* Scales only the element that sets it, so a squircle card does not enlarge
+   the corners of the round elements inside it. */
+@property --radius-scale {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+/* A squircle corner reads tighter than a circular one at the same radius, so
+   it takes a larger radius. Browsers without corner-shape keep round corners. */
+@utility squircle {
+  @supports (corner-shape: squircle) {
+    --radius-scale: 1.5;
+    corner-shape: squircle;
+
+    &.rounded-full {
+      corner-shape: round;
+    }
+
+    /* Chrome clips a squircle scroller with a mask the size of the scroller,
+       one for every composited element inside it, such as each tile's
+       blurred badge. A long grid then runs the GPU out of memory and the
+       panel paints blank. A round corner clips without a mask. */
+    &:is(
+      .overflow-auto,
+      .overflow-scroll,
+      .overflow-x-auto,
+      .overflow-x-scroll,
+      .overflow-y-auto,
+      .overflow-y-scroll
+    ) {
+      --radius-scale: 1;
+      corner-shape: round;
+    }
+  }
+}

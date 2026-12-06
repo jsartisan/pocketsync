@@ -1,4 +1,6 @@
 {
-  "*.{js,cjs,mjs,ts,vue}": ["eslint --fix", "prettier --write"],
-  "*.{json,md,yml,yaml}": ["prettier --write"]
+  "*.{js,cjs,mjs,ts,tsx}": ["oxlint --fix", "prettier --write"],
+  "{src/main,scripts}/**/*.ts": ["eslint --fix"],
+  "src/preload.ts": ["eslint --fix"],
+  "*.{json,md,yml,yaml,css}": ["prettier --write"]
 }

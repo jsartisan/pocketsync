@@ -24,3 +24,9 @@ src/data/ra/*.json
 
 # OS files
 .DS_Store
+
+# Copied from Piccaso as is, formatted with its own config
+packages/
+
+# Lockfile
+pnpm-lock.yaml

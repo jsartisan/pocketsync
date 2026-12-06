@@ -1,0 +1,92 @@
+{
+  "overrides": [
+    {
+      "files": ["components/Command.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 6
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/Loader.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 2
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/MediaTile.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 9
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/Message.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 3
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/NumberField.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 3
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/PromptInput/PromptInput.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 2
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/PromptInput/PromptInputAttachments.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 3
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/PromptInput/PromptInputFooter.tsx"],
+      "rules": {
+        "piccaso/one-component-per-file": [
+          "error",
+          {
+            "max": 3
+          }
+        ]
+      }
+    }
+  ]
+}

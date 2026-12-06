@@ -1,0 +1,16 @@
+/* An app imports Tailwind before the kit's globals.css, and Storybook is
+   an app of its own, so it does the same. */
+@import 'tailwindcss';
+
+@import '../styles/globals.css';
+
+@source '../components';
+
+html {
+  font-weight: 500;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}

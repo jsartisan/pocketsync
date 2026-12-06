@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath, URL } from 'node:url';
 import { sentryPlugins } from './vite.sentry.mjs';
 
@@ -14,8 +15,11 @@ export default defineConfig({
       '@romie/ra-hasher': fileURLToPath(new URL('./src/packages/ra-hasher/src', import.meta.url)),
     },
   },
+  optimizeDeps: {
+    include: ['@tabler/icons-react'],
+  },
   build: {
     sourcemap: true,
   },
-  plugins: [vue(), ...sentryPlugins()],
+  plugins: [tailwindcss(), react(), ...sentryPlugins()],
 });
