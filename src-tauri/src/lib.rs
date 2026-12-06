@@ -17,6 +17,7 @@ mod logs;
 mod media;
 mod organize;
 mod patch;
+mod playlists;
 mod profiles;
 mod retroachievements;
 mod rhash;
