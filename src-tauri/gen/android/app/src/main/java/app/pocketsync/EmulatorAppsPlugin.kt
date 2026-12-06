@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -45,6 +46,18 @@ class LaunchArgs {
 }
 
 @InvokeArg
+class AppFileArg {
+  lateinit var from: String
+  lateinit var to: String
+}
+
+@InvokeArg
+class PushArgs {
+  lateinit var authority: String
+  lateinit var files: Array<AppFileArg>
+}
+
+@InvokeArg
 class PackageArgs {
   lateinit var packageName: String
 }
@@ -56,6 +69,7 @@ class PackageArgs {
 @TauriPlugin
 class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
   private var pendingApk: String? = null
+  private var pendingPush: PushArgs? = null
 
   private fun isInstalled(packageName: String): Boolean =
     try {
@@ -169,6 +183,133 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (error: SecurityException) {
       invoke.reject(error.message ?: "Android didn't let Pocketsync start the emulator.")
     }
+  }
+
+  private fun grantedTree(authority: String): Uri? =
+    activity.contentResolver.persistedUriPermissions
+      .firstOrNull { it.isWritePermission && it.uri.authority == authority }
+      ?.uri
+
+  /**
+   * Copies files into an app's own folder through the documents provider it shares it with. The
+   * first time, Android's folder picker opens on that folder and the user allows Pocketsync in.
+   */
+  @Command
+  fun pushToApp(invoke: Invoke) {
+    val args = invoke.parseArgs(PushArgs::class.java)
+    val tree = grantedTree(args.authority)
+    if (tree != null) {
+      push(invoke, tree, args)
+      return
+    }
+    pendingPush = args
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+      putExtra(
+        DocumentsContract.EXTRA_INITIAL_URI,
+        DocumentsContract.buildDocumentUri(args.authority, "root/")
+      )
+      addFlags(
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+          Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+          Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+      )
+    }
+    startActivityForResult(invoke, intent, "appFolderResult")
+  }
+
+  @ActivityCallback
+  fun appFolderResult(invoke: Invoke, result: ActivityResult) {
+    val args = pendingPush
+    pendingPush = null
+    val tree = result.data?.data
+    if (args == null || result.resultCode != Activity.RESULT_OK || tree == null) {
+      invoke.reject("Pocketsync needs the emulator's folder to give it your system files.")
+      return
+    }
+    if (tree.authority != args.authority) {
+      invoke.reject("That's another app's folder. Pick the emulator's own folder.")
+      return
+    }
+    activity.contentResolver.takePersistableUriPermission(
+      tree,
+      Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    )
+    push(invoke, tree, args)
+  }
+
+  private data class Child(val docId: String, val isDir: Boolean, val size: Long)
+
+  private fun children(tree: Uri, docId: String): MutableMap<String, Child> {
+    val found = mutableMapOf<String, Child>()
+    val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+    val columns = arrayOf(
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_MIME_TYPE,
+      DocumentsContract.Document.COLUMN_SIZE
+    )
+    activity.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+      while (cursor.moveToNext()) {
+        val isDir = cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+        found[cursor.getString(1)] = Child(cursor.getString(0), isDir, cursor.getLong(3))
+      }
+    }
+    return found
+  }
+
+  private fun push(invoke: Invoke, tree: Uri, args: PushArgs) {
+    Thread {
+      try {
+        val listings = mutableMapOf<String, MutableMap<String, Child>>()
+        val listing = { docId: String -> listings.getOrPut(docId) { children(tree, docId) } }
+        val resolver = activity.contentResolver
+        var written = 0
+        for (file in args.files) {
+          val parts = file.to.split('/').filter { it.isNotEmpty() }
+          var parent = DocumentsContract.getTreeDocumentId(tree)
+          for (dir in parts.dropLast(1)) {
+            val existing = listing(parent)[dir]
+            parent = if (existing != null && existing.isDir) {
+              existing.docId
+            } else {
+              val created = DocumentsContract.createDocument(
+                resolver,
+                DocumentsContract.buildDocumentUriUsingTree(tree, parent),
+                DocumentsContract.Document.MIME_TYPE_DIR,
+                dir
+              ) ?: throw IllegalStateException("Couldn't create $dir")
+              val id = DocumentsContract.getDocumentId(created)
+              listing(parent)[dir] = Child(id, true, 0)
+              id
+            }
+          }
+          val name = parts.last()
+          val source = File(file.from)
+          val existing = listing(parent)[name]
+          if (existing != null && !existing.isDir && existing.size == source.length()) continue
+          val target = if (existing != null && !existing.isDir) {
+            DocumentsContract.buildDocumentUriUsingTree(tree, existing.docId)
+          } else {
+            DocumentsContract.createDocument(
+              resolver,
+              DocumentsContract.buildDocumentUriUsingTree(tree, parent),
+              "application/octet-stream",
+              name
+            ) ?: throw IllegalStateException("Couldn't create $name")
+          }
+          resolver.openOutputStream(target, "wt").use { output ->
+            source.inputStream().use { input -> input.copyTo(output!!) }
+          }
+          listing(parent)[name] = Child(DocumentsContract.getDocumentId(target), false, source.length())
+          written++
+        }
+        val done = JSObject()
+        done.put("written", written)
+        invoke.resolve(done)
+      } catch (error: Exception) {
+        invoke.reject(error.message ?: "Couldn't copy into the emulator's folder.")
+      }
+    }.start()
   }
 
   @Command

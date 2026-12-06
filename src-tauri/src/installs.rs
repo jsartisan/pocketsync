@@ -179,15 +179,20 @@ pub fn sync_saves(folders: &[SaveFolder], library_root: &str) -> std::io::Result
     Ok(())
 }
 
-pub fn run_install(plan: &InstallPlan, library_root: &str) -> std::io::Result<()> {
-    let (from, to) = (Path::new(&plan.rom.0), Path::new(&plan.rom.1));
+/// Copies `from` over `to` unless `to` already has the same size.
+pub fn copy_if_changed(from: &Path, to: &Path) -> std::io::Result<()> {
     let same_size = match (storage::metadata(from), fs::metadata(to)) {
         (Ok(source), Ok(copy)) => source.len == copy.len(),
         _ => false,
     };
-    if !same_size {
-        copy_file(from, to)?;
+    if same_size {
+        return Ok(());
     }
+    copy_file(from, to)
+}
+
+pub fn run_install(plan: &InstallPlan, library_root: &str) -> std::io::Result<()> {
+    copy_if_changed(Path::new(&plan.rom.0), Path::new(&plan.rom.1))?;
     copy_newer(Path::new(&plan.bios.0), Path::new(&plan.bios.1))?;
     for (from, to) in &plan.media {
         if Path::new(from).exists() {
