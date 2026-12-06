@@ -12,6 +12,7 @@ import {
 import { SettingRow } from './SettingRow';
 import { SettingsSection } from './SettingsSection';
 import { DownloadProgress } from './DownloadProgress';
+import { SteamGridDbKeyRow } from './SteamGridDbKeyRow';
 
 export function MediaSection() {
   const { data: settings } = useAppSettingsQuery();
@@ -41,6 +42,7 @@ export function MediaSection() {
           Choose
         </Button>
       </SettingRow>
+      <SteamGridDbKeyRow />
       <SettingRow
         title="Download covers"
         description="Box art, screenshots and title screens from libretro-thumbnails, saved in media/<system>/ with the names ES-DE reads. Games that already have a cover are skipped."

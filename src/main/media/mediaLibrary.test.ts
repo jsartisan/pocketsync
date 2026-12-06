@@ -56,7 +56,7 @@ describe('downloadLibraryMedia', () => {
     );
     const roms = [rom('1', 'smw.zip', 'Super Mario World'), rom('2', 'homebrew.sfc', 'Homebrew')];
 
-    const result = await downloadLibraryMedia(roms, dirs(), () => {}, fetchImpl);
+    const result = await downloadLibraryMedia(roms, dirs(), () => {}, { fetchImpl });
 
     expect(result).toMatchObject({ total: 2, processed: 2, found: 1, missing: ['2'] });
     const snes = path.join(dir, 'media', 'snes');
@@ -69,15 +69,14 @@ describe('downloadLibraryMedia', () => {
   it('fetches nothing for a game that already has a cover, and reuses the cached index', async () => {
     const files = { 'Named_Boxarts/Super Mario World (USA).png': 'box' };
     const roms = [rom('1', 'smw.zip', 'Super Mario World')];
-    await downloadLibraryMedia(
-      roms,
-      dirs(),
-      () => {},
-      fakeGitHub(files, ['Super Mario World (USA)']).fetchImpl
-    );
+    await downloadLibraryMedia(roms, dirs(), () => {}, {
+      fetchImpl: fakeGitHub(files, ['Super Mario World (USA)']).fetchImpl,
+    });
 
     const second = fakeGitHub(files, ['Super Mario World (USA)']);
-    const result = await downloadLibraryMedia(roms, dirs(), () => {}, second.fetchImpl);
+    const result = await downloadLibraryMedia(roms, dirs(), () => {}, {
+      fetchImpl: second.fetchImpl,
+    });
 
     expect(result.found).toBe(1);
     expect(second.calls).toEqual([]);
@@ -93,7 +92,7 @@ describe('downloadLibraryMedia', () => {
       [rom('1', 'Super Mario World (USA).sfc', 'Super Mario World')],
       dirs(),
       () => {},
-      limited
+      { fetchImpl: limited }
     );
 
     expect(result.found).toBe(1);

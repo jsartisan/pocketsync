@@ -68,6 +68,10 @@ export interface MediaApi {
   covers(): Promise<Record<string, number>>;
   /** Asks for the library's Emulation folder. Null when the dialog was cancelled. */
   chooseLibraryPath(): Promise<string | null>;
+  /** Whether a SteamGridDB API key is saved. The key itself never leaves the main process. */
+  hasSteamGridDbKey(): Promise<boolean>;
+  setSteamGridDbKey(apiKey: string): Promise<void>;
+  removeSteamGridDbKey(): Promise<void>;
   onProgress(callback: (status: MediaDownloadStatus) => void): () => void;
 }
 

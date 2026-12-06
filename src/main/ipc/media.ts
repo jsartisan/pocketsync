@@ -4,39 +4,39 @@ import { BrowserWindow, dialog, ipcMain, net, protocol } from 'electron';
 import type { IpcMainInvokeEvent, OpenDialogOptions } from 'electron';
 
 import { getDatabaseBaseDir } from '@main/db';
-import { roms, settings } from '@main/db/queries';
+import { integrations, roms, settings } from '@main/db/queries';
 import { listRoms } from '@main/roms/romDatabase';
 import { downloadLibraryMedia, listCovers, mediaFilePath } from '@main/media/mediaLibrary';
+import { createSteamGridDbClient } from '@main/media/steamgriddb';
+import { getMediaRoot } from '@main/media/mediaRoot';
 import type { Rom } from '@/types/rom';
 
 export const MEDIA_SCHEME = 'pocketsync-media';
-
-/** The Emulation folder the user picked in Preferences, or the app data folder until then. */
-const getMediaRoot = () =>
-  path.join(settings.get('libraryPath') ?? path.join(getDatabaseBaseDir(), 'library'), 'media');
 
 const getCacheDir = () => path.join(getDatabaseBaseDir(), 'cache', 'libretro-thumbnails');
 
 let running: Promise<unknown> | null = null;
 
-async function downloadMedia(event: IpcMainInvokeEvent) {
+/** Chromium's network stack, so downloads follow the system proxy settings. */
+const netFetch: typeof fetch = (input, init) =>
+  net.fetch(input instanceof URL ? input.toString() : input, init);
+
+function downloadMedia(event: IpcMainInvokeEvent) {
   if (running) return running;
   const sender = event.sender;
-  running = listRoms()
-    .then((all) =>
-      downloadLibraryMedia(
-        all,
-        { mediaRoot: getMediaRoot(), cacheDir: getCacheDir() },
-        (status) => {
-          if (!sender.isDestroyed()) sender.send('media:progress', status);
-        },
-        // Chromium's network stack, so downloads follow the system proxy settings.
-        (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init)
-      )
-    )
-    .finally(() => {
-      running = null;
-    });
+  running = (async () => {
+    const apiKey = await integrations.getSteamGridDbApiKey();
+    return downloadLibraryMedia(
+      await listRoms(),
+      { mediaRoot: getMediaRoot(), cacheDir: getCacheDir() },
+      (status) => {
+        if (!sender.isDestroyed()) sender.send('media:progress', status);
+      },
+      { fetchImpl: netFetch, steam: apiKey ? createSteamGridDbClient(apiKey, netFetch) : undefined }
+    );
+  })().finally(() => {
+    running = null;
+  });
   return running;
 }
 
@@ -76,4 +76,15 @@ export function registerMediaIpc() {
   ipcMain.handle('media:download', downloadMedia);
   ipcMain.handle('media:covers', async () => listCovers(await listRoms(), getMediaRoot()));
   ipcMain.handle('media:chooseLibraryPath', chooseLibraryPath);
+  ipcMain.handle(
+    'media:hasSteamGridDbKey',
+    async () => (await integrations.getSteamGridDbApiKey()) !== null
+  );
+  ipcMain.handle('media:setSteamGridDbKey', (_, apiKey: unknown) => {
+    if (typeof apiKey !== 'string' || !/^[A-Za-z0-9]{16,}$/.test(apiKey.trim())) {
+      throw new Error('That does not look like a SteamGridDB API key.');
+    }
+    return integrations.setSteamGridDbApiKey(apiKey.trim());
+  });
+  ipcMain.handle('media:removeSteamGridDbKey', () => integrations.removeSteamGridDbApiKey());
 }

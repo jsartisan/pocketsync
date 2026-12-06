@@ -20,6 +20,7 @@ import {
   type MediaKind,
   type ThumbnailIndex,
 } from './libretro';
+import { SteamGridDbAuthError, downloadSteamArt, type SteamGridDbClient } from './steamgriddb';
 
 const log = logger.scope('media');
 
@@ -144,17 +145,25 @@ async function downloadRomMedia(
 }
 
 /**
- * Fills the library's media folder from libretro-thumbnails. Images already on disk are kept,
+ * Fills the library's media folder from libretro-thumbnails, plus Steam library art from
+ * SteamGridDB when a client is given. Images already on disk are kept,
  * so a second run only fetches what is still missing.
  */
 export async function downloadLibraryMedia(
   roms: Rom[],
   dirs: MediaDirs,
   onProgress: (status: MediaDownloadStatus) => void,
-  fetchImpl: Fetch = fetch
+  { fetchImpl = fetch, steam }: { fetchImpl?: Fetch; steam?: SteamGridDbClient } = {}
 ): Promise<MediaDownloadStatus> {
-  const status: MediaDownloadStatus = { total: roms.length, processed: 0, found: 0, missing: [] };
-  onProgress({ ...status });
+  const status: MediaDownloadStatus = {
+    total: roms.length,
+    processed: 0,
+    found: 0,
+    missing: [],
+    steam: steam ? { found: 0 } : null,
+  };
+  let steamClient = steam;
+  onProgress(structuredClone(status));
 
   const playlists = new Set<string>();
   for (const rom of roms) {
@@ -172,10 +181,24 @@ export async function downloadLibraryMedia(
         log.warn(`Media download failed for ${rom.filename}:`, error);
         return false;
       });
+      if (steamClient && status.steam) {
+        const kinds = await downloadSteamArt(rom, dirs.mediaRoot, steamClient, fetchImpl).catch(
+          (error: unknown) => {
+            if (error instanceof SteamGridDbAuthError) {
+              steamClient = undefined;
+              if (status.steam) status.steam.error = error.message;
+            } else {
+              log.warn(`Steam art download failed for ${rom.filename}:`, error);
+            }
+            return 0;
+          }
+        );
+        if (kinds > 0) status.steam.found++;
+      }
       status.processed++;
       if (found) status.found++;
       else status.missing.push(rom.id);
-      onProgress({ ...status, missing: [...status.missing] });
+      onProgress(structuredClone(status));
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));

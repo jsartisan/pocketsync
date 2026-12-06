@@ -6,7 +6,13 @@ export type DownloadProgressProps = MediaDownloadStatus & {
   running: boolean;
 };
 
-export function DownloadProgress({ total, processed, found, running }: DownloadProgressProps) {
+export function DownloadProgress({
+  total,
+  processed,
+  found,
+  steam,
+  running,
+}: DownloadProgressProps) {
   if (running) {
     return (
       <ProgressBar
@@ -21,6 +27,8 @@ export function DownloadProgress({ total, processed, found, running }: DownloadP
   return (
     <p className="text-muted-foreground text-sm">
       Found covers for {found} of {total} games.
+      {steam && !steam.error ? ` Steam art for ${steam.found}.` : null}
+      {steam?.error ? <span className="text-destructive"> {steam.error}</span> : null}
     </p>
   );
 }

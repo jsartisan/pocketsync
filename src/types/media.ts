@@ -4,4 +4,6 @@ export interface MediaDownloadStatus {
   processed: number;
   found: number;
   missing: string[];
+  /** Games that got any Steam art. Null when no SteamGridDB key is saved. */
+  steam: { found: number; error?: string } | null;
 }
