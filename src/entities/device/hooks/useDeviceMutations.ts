@@ -52,3 +52,11 @@ export function useUploadDeviceProfileMutation() {
     meta: { errorMessage: 'Failed to upload device profile.' },
   });
 }
+
+/** Opens the folder dialog; resolves to null when the user cancels. */
+export function usePickFolderMutation() {
+  return useMutation({
+    mutationFn: () => window.device.pickFolder(),
+    meta: { errorMessage: 'Couldn’t read that folder.' },
+  });
+}
