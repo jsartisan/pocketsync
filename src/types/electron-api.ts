@@ -53,6 +53,7 @@ export interface DeviceMountStatus {
 export interface DeviceApi {
   list(): Promise<Device[]>;
   listStorage(): Promise<StorageDevice[]>;
+  pickFolder(): Promise<StorageDevice | null>;
   listProfiles(): Promise<DeviceProfile[]>;
   create(data: Omit<Device, 'id' | 'createdAt' | 'updatedAt'>): Promise<Device>;
   update(id: string, deviceUpdate: Partial<Device>): Promise<Device>;

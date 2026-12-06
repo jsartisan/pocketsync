@@ -2,6 +2,7 @@ import { dialog } from 'electron';
 import logger from 'electron-log/main';
 import si from 'systeminformation';
 import fs from 'fs/promises';
+import path from 'path';
 import { addDevice, addDeviceProfile } from '@main/roms/romDatabase';
 import { devices } from '@main/db/queries';
 import { isDeviceSyncing } from '@main/ipc/sync';
@@ -48,6 +49,36 @@ export async function listStorage(): Promise<StorageDevice[]> {
   log.info(`[STORAGE] Found ${validDevices.length} valid removable storage devices`);
 
   return validDevices;
+}
+
+/**
+ * Lets the user sync into any folder, such as the Steam Deck's internal storage
+ * when Pocketsync runs on the Deck. Returns null when the dialog is cancelled.
+ */
+export async function pickFolder(): Promise<StorageDevice | null> {
+  const { filePaths, canceled } = await dialog.showOpenDialog({
+    properties: ['openDirectory', 'createDirectory'],
+    title: 'Choose the folder to sync into',
+  });
+  if (canceled || filePaths.length === 0) return null;
+
+  const folder = filePaths[0];
+  const { totalBytes } = await folderSpace(folder);
+  return {
+    type: 'folder',
+    fsType: '',
+    mount: folder,
+    size: totalBytes,
+    uuid: `folder:${folder}`,
+    label: path.basename(folder) || folder,
+    removable: false,
+    protocol: 'local',
+  };
+}
+
+async function folderSpace(folder: string) {
+  const stats = await fs.statfs(folder);
+  return { freeBytes: stats.bavail * stats.bsize, totalBytes: stats.blocks * stats.bsize };
 }
 
 export async function createDevice(data: Device): Promise<Device> {
@@ -104,23 +135,9 @@ export async function checkDeviceMount(deviceId: string): Promise<DeviceMountSta
       return { accessible: false };
     }
 
-    // Get storage info for this mount path
     try {
-      const fileSystems = await si.fsSize();
-      const fsInfo = fileSystems.find((fs) => fs.mount === mountPath);
-
-      if (fsInfo) {
-        const freeGB = (fsInfo.available / (1000 * 1000 * 1000)).toFixed(1);
-        const totalGB = (fsInfo.size / (1000 * 1000 * 1000)).toFixed(1);
-
-        return {
-          accessible: true,
-          freeSpace: `${freeGB} GB`,
-          totalSpace: `${totalGB} GB`,
-          freeBytes: fsInfo.available,
-          totalBytes: fsInfo.size,
-        };
-      }
+      const { freeBytes, totalBytes } = await folderSpace(mountPath);
+      return spaceStatus(freeBytes, totalBytes);
     } catch (error) {
       log.warn(`Failed to get storage info for ${mountPath}:`, error);
     }
@@ -131,6 +148,17 @@ export async function checkDeviceMount(deviceId: string): Promise<DeviceMountSta
     log.error(`Failed to check device mount for ${deviceId}:`, error);
     return { accessible: false };
   }
+}
+
+function spaceStatus(freeBytes: number, totalBytes: number): DeviceMountStatus {
+  const toGB = (bytes: number) => `${(bytes / (1000 * 1000 * 1000)).toFixed(1)} GB`;
+  return {
+    accessible: true,
+    freeSpace: toGB(freeBytes),
+    totalSpace: toGB(totalBytes),
+    freeBytes,
+    totalBytes,
+  };
 }
 
 export async function uploadProfile(): Promise<ApiResult<DeviceProfile | null>> {

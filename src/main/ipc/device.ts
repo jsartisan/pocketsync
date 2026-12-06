@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron';
 import {
   listStorage,
+  pickFolder,
   updateDevice,
   removeDevice,
   checkDeviceMount,
@@ -13,6 +14,7 @@ import { devices } from '@main/db/queries';
 export function registerDeviceIpc() {
   ipcMain.handle('device:list', () => devices.list());
   ipcMain.handle('device:listStorage', listStorage);
+  ipcMain.handle('device:pickFolder', pickFolder);
   ipcMain.handle('device:listProfiles', listDeviceProfiles);
   ipcMain.handle('device:create', (_, data) => addDevice(data));
   ipcMain.handle('device:remove', (_, id) => removeDevice(id));

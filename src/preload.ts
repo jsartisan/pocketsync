@@ -55,6 +55,7 @@ const romApi: RomApi = {
 const deviceApi: DeviceApi = {
   list: () => ipcRenderer.invoke('device:list'),
   listStorage: () => ipcRenderer.invoke('device:listStorage'),
+  pickFolder: () => ipcRenderer.invoke('device:pickFolder'),
   listProfiles: () => ipcRenderer.invoke('device:listProfiles'),
   create: (data: Device) => ipcRenderer.invoke('device:create', data),
   remove: (id: string) => ipcRenderer.invoke('device:remove', id),
