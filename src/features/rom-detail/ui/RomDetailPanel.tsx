@@ -30,6 +30,7 @@ import {
 
 import { RomTitle } from './RomTitle';
 import { RomHashRow } from './RomHashRow';
+import { RomDetailCover } from './RomDetailCover';
 import { RomAchievements } from './RomAchievements';
 
 export type RomDetailPanelProps = { romId: string; onDeleted: () => void };
@@ -115,6 +116,7 @@ export function RomDetailPanel({ romId, onDeleted }: RomDetailPanelProps) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        <RomDetailCover rom={rom} />
         <Button
           className="w-full"
           isDisabled={!rom.filePathExists || deleting}
