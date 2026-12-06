@@ -9,7 +9,8 @@ export type EmulatorId = 'retroarch';
 export type CpuArch = 'arm64' | 'x64';
 
 /** Where to get the emulator itself. Unused until emulator installs land. */
-export type InstallSource = { kind: 'dmg'; url: string };
+export type InstallSource =
+  { kind: 'dmg'; url: string } | { kind: 'flatpak'; appId: string; scope: 'user' | 'system' };
 
 export interface HostSpec {
   /** The installed app bundle, whose presence means the emulator is installed. */
