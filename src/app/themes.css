@@ -1,0 +1,239 @@
+/* Gamer themes. Each one restyles the ui kit through its own tokens, so
+   packages/ui keeps Piccaso's look as the default. The root element carries
+   data-theme; a theme with a dark palette also gets the .dark class. */
+
+@import '@fontsource-variable/pixelify-sans';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/chakra-petch/400.css';
+@import '@fontsource/chakra-petch/600.css';
+
+/* Every gamer theme drops the kit's glossy sheens and soft elevation for
+   flat fills and its own hard edges. */
+:root[data-theme]:not([data-theme='default']) {
+  --button-default-sheen: none;
+  --button-outline-sheen: none;
+  --button-outline-bg: var(--card);
+  --edge: 0 0 0 1px var(--border);
+  --lift: 0 0 0 0 transparent;
+  --shadow-50-value: var(--edge);
+  --shadow-100-value: var(--edge);
+  --shadow-200-value: var(--edge), var(--lift);
+  --shadow-300-value: var(--edge), var(--lift);
+  --shadow-400-value: var(--edge), var(--lift);
+  --shadow-500-value: var(--edge), var(--lift);
+  --shadow-600-value: var(--edge), var(--lift);
+  --shadow-card-value: var(--edge), var(--lift);
+  --shadow-bevel-100-value: var(--edge);
+  --shadow-button-value: var(--edge);
+  --shadow-button-hover-value: var(--edge);
+  --shadow-button-inset-value: var(--edge);
+  --shadow-button-default-value: var(--edge-strong, var(--edge)), var(--lift);
+  --shadow-button-default-inset-value: var(--edge-strong, var(--edge));
+  --shadow-button-outline-value: var(--edge), var(--lift);
+  --shadow-button-outline-inset-value: var(--edge);
+  --shadow-button-destructive-value: var(--edge-strong, var(--edge)), var(--lift);
+  --shadow-button-destructive-hover-value: var(--edge-strong, var(--edge)), var(--lift);
+  --shadow-button-destructive-inset-value: var(--edge-strong, var(--edge));
+  --shadow-button-primary-success-value: var(--edge-strong, var(--edge)), var(--lift);
+  --shadow-button-primary-success-hover-value: var(--edge-strong, var(--edge)), var(--lift);
+  --shadow-button-primary-success-inset-value: var(--edge-strong, var(--edge));
+  --shadow-inset-50-value: none;
+  --shadow-inset-100-value: none;
+  --shadow-inset-200-value: none;
+  --shadow-border-inset-value: inset 0 0 0 1px var(--border);
+}
+
+/* Pixel: chunky 8-bit panels, black outlines, hard drop shadows. */
+:root[data-theme='pixel'] {
+  --font-inter: 'Pixelify Sans Variable', monospace;
+  --radius: 0rem;
+  --background: oklch(0.96 0.02 95);
+  --foreground: oklch(0.2 0.02 270);
+  --card: oklch(0.99 0.01 95);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.58 0.2 265);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.88 0.04 95);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.92 0.03 95);
+  --muted-foreground: oklch(0.45 0.03 270);
+  --accent: oklch(0.86 0.12 95);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.58 0.22 27);
+  --border: oklch(0.2 0.02 270);
+  --input: oklch(0.99 0.01 95);
+  --ring: oklch(0.58 0.2 265);
+  --sidebar: oklch(0.9 0.05 95);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: oklch(0.58 0.2 265);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.82 0.12 95);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.2 0.02 270);
+  --brand: oklch(0.8 0.17 150);
+  --edge: 0 0 0 2px var(--border);
+  --lift: 3px 3px 0 0 var(--border);
+}
+
+/* Flat: solid colour blocks, no outlines or shadows, one bold accent. */
+:root[data-theme='flat'] {
+  --radius: 0.25rem;
+  --background: oklch(0.97 0.005 250);
+  --foreground: oklch(0.25 0.03 260);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.62 0.19 255);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.92 0.01 250);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.94 0.01 250);
+  --muted-foreground: oklch(0.52 0.03 260);
+  --accent: oklch(0.92 0.03 255);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.91 0.01 250);
+  --input: oklch(0.95 0.01 250);
+  --ring: oklch(0.62 0.19 255);
+  --sidebar: oklch(0.92 0.02 255);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: oklch(0.62 0.19 255);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.86 0.05 255);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.88 0.02 255);
+  --edge: 0 0 0 0 transparent;
+}
+
+/* CRT terminal: phosphor green on black, monospace, glowing text and scanlines. */
+:root[data-theme='crt'] {
+  --font-inter: 'JetBrains Mono Variable', monospace;
+  --radius: 0.125rem;
+  --background: oklch(0.13 0.02 150);
+  --foreground: oklch(0.88 0.2 145);
+  --card: oklch(0.16 0.03 150);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.16 0.03 150);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.85 0.22 145);
+  --primary-foreground: oklch(0.13 0.02 150);
+  --secondary: oklch(0.24 0.05 150);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.2 0.04 150);
+  --muted-foreground: oklch(0.65 0.12 145);
+  --accent: oklch(0.26 0.07 150);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.65 0.2 30);
+  --warning: oklch(0.82 0.16 85);
+  --success: oklch(0.8 0.2 145);
+  --border: oklch(0.45 0.12 145 / 55%);
+  --input: oklch(0.16 0.03 150);
+  --ring: oklch(0.85 0.22 145);
+  --sidebar: oklch(0.11 0.02 150);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: oklch(0.85 0.22 145);
+  --sidebar-primary-foreground: oklch(0.13 0.02 150);
+  --sidebar-accent: oklch(0.24 0.06 150);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.45 0.12 145 / 40%);
+  --brand: oklch(0.85 0.22 145);
+  --lift: 0 0 12px -2px oklch(0.85 0.22 145 / 35%);
+}
+
+:root[data-theme='crt'] body {
+  text-shadow: 0 0 6px oklch(0.85 0.22 145 / 45%);
+}
+
+:root[data-theme='crt'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, oklch(0 0 0 / 18%) 2px 3px);
+}
+
+/* Synthwave: midnight purple, hot pink and cyan neon glow. */
+:root[data-theme='synthwave'] {
+  --font-inter: 'Chakra Petch', sans-serif;
+  --radius: 0.5rem;
+  --background: oklch(0.17 0.06 295);
+  --foreground: oklch(0.95 0.03 320);
+  --card: oklch(0.22 0.08 295);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.22 0.08 295);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.7 0.27 350);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.3 0.1 295);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.26 0.08 295);
+  --muted-foreground: oklch(0.75 0.08 300);
+  --accent: oklch(0.32 0.12 300);
+  --accent-foreground: oklch(0.9 0.14 200);
+  --border: oklch(0.85 0.15 200 / 30%);
+  --input: oklch(0.2 0.07 295);
+  --ring: oklch(0.85 0.15 200);
+  --sidebar: oklch(0.14 0.05 295);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: oklch(0.7 0.27 350);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.28 0.11 300);
+  --sidebar-accent-foreground: oklch(0.9 0.14 200);
+  --sidebar-border: oklch(0.85 0.15 200 / 22%);
+  --brand: oklch(0.85 0.15 200);
+  --edge-strong: 0 0 0 1px oklch(0.8 0.2 350);
+  --lift: 0 0 16px -4px oklch(0.7 0.27 350 / 70%);
+}
+
+/* Pocket LCD: four shades of olive green, like an early monochrome handheld. */
+:root[data-theme='lcd'] {
+  --font-inter: 'Pixelify Sans Variable', monospace;
+  --radius: 0.125rem;
+  --background: oklch(0.83 0.12 125);
+  --foreground: oklch(0.27 0.05 145);
+  --card: oklch(0.87 0.11 125);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.87 0.11 125);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.27 0.05 145);
+  --primary-foreground: oklch(0.87 0.11 125);
+  --secondary: oklch(0.7 0.1 130);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.78 0.11 127);
+  --muted-foreground: oklch(0.45 0.07 140);
+  --accent: oklch(0.7 0.1 130);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.45 0.07 140);
+  --destructive-foreground: oklch(0.87 0.11 125);
+  --success: oklch(0.45 0.07 140);
+  --success-foreground: oklch(0.87 0.11 125);
+  --warning: oklch(0.45 0.07 140);
+  --info: oklch(0.45 0.07 140);
+  --border: oklch(0.45 0.07 140);
+  --input: oklch(0.87 0.11 125);
+  --ring: oklch(0.27 0.05 145);
+  --sidebar: oklch(0.75 0.11 128);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: oklch(0.27 0.05 145);
+  --sidebar-primary-foreground: oklch(0.87 0.11 125);
+  --sidebar-accent: oklch(0.65 0.1 132);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.45 0.07 140);
+  --brand: oklch(0.27 0.05 145);
+  --edge: 0 0 0 2px var(--border);
+}
+
+/* Pixelify Sans draws no glyph for the fi and fl ligatures. */
+:root[data-theme='pixel'],
+:root[data-theme='lcd'] {
+  font-variant-ligatures: none;
+}
+
+/* Pixel art has no round corners, pills included. */
+:root[data-theme='pixel'] .rounded-full,
+:root[data-theme='lcd'] .rounded-full {
+  border-radius: 0;
+}
