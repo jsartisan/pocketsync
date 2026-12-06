@@ -1,5 +1,6 @@
-//! The hashes an import worked out, kept in the master library at `<library>/pocketsync/scan-cache.json`
-//! so another machine opening the same drive does not hash its files again. Entries are keyed by
+//! The hashes an import worked out, kept in the master library at `<library>/.cache/scan-cache.json`
+//! so another machine opening the same drive does not hash its files again. The folder is hidden,
+//! and import and organize skip dot folders, so it never counts as library content. Entries are keyed by
 //! the path relative to the library and trusted only while the file's size and mtime match.
 
 use std::collections::BTreeMap;
@@ -58,12 +59,25 @@ fn same_mtime(cached: i64, current: i64) -> bool {
 
 impl ScanCache {
     pub fn file_path(root: &Path) -> PathBuf {
+        root.join(".cache").join("scan-cache.json")
+    }
+
+    /// Where the cache lived before it moved to the hidden folder.
+    fn legacy_file_path(root: &Path) -> PathBuf {
         root.join("pocketsync").join("scan-cache.json")
     }
 
-    /// A missing, unreadable or older cache starts empty.
+    /// A missing, unreadable or older cache starts empty. A cache only at the old location is
+    /// read from there and moves on the next save.
     pub fn load(root: &Path) -> Self {
-        let entries = crate::storage::read(&Self::file_path(root))
+        let legacy = !crate::storage::exists(&Self::file_path(root))
+            && crate::storage::exists(&Self::legacy_file_path(root));
+        let source = if legacy {
+            Self::legacy_file_path(root)
+        } else {
+            Self::file_path(root)
+        };
+        let entries = crate::storage::read(&source)
             .ok()
             .and_then(|data| serde_json::from_slice::<CacheFile>(&data).ok())
             .filter(|file| file.version == VERSION)
@@ -72,7 +86,7 @@ impl ScanCache {
         Self {
             root: root.to_path_buf(),
             entries,
-            dirty: false,
+            dirty: legacy,
         }
     }
 
@@ -117,6 +131,15 @@ impl ScanCache {
         self.entries = file.entries;
         crate::storage::write_atomically(&path, &json)?;
         self.dirty = false;
+        let legacy = Self::legacy_file_path(&self.root);
+        if crate::storage::exists(&legacy) {
+            if let Err(err) = crate::storage::remove_file(&legacy) {
+                log::warn!(
+                    "Could not remove the old scan cache {}: {err}",
+                    legacy.display()
+                );
+            }
+        }
         Ok(())
     }
 }
@@ -125,6 +148,25 @@ impl ScanCache {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn moves_a_cache_from_the_old_folder_into_the_hidden_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("roms/gb/Tetris.gb");
+        let mut old = ScanCache::load(dir.path());
+        old.record(&game, hashes(10, 5));
+        old.save().unwrap();
+        let legacy = ScanCache::legacy_file_path(dir.path());
+        fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        fs::rename(ScanCache::file_path(dir.path()), &legacy).unwrap();
+
+        let mut cache = ScanCache::load(dir.path());
+        assert_eq!(cache.lookup(&game, 10, 5), Some(&hashes(10, 5)));
+        cache.save().unwrap();
+        assert!(ScanCache::file_path(dir.path()).ends_with(".cache/scan-cache.json"));
+        assert!(ScanCache::file_path(dir.path()).exists());
+        assert!(!legacy.exists());
+    }
 
     #[test]
     fn treats_exfat_rounding_and_time_zone_shifts_as_the_same_mtime() {
