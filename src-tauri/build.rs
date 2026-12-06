@@ -31,5 +31,34 @@ fn main() {
         out,
     )
     .expect("write migrations.rs");
+    build_rcheevos();
     tauri_build::build()
+}
+
+/// Compiles the vendored rcheevos hashing sources, so RetroAchievements hashes come from the
+/// same C code RetroArch and the Electron build use.
+fn build_rcheevos() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("vendor/rcheevos");
+    println!("cargo:rerun-if-changed={}", root.display());
+    let sources = [
+        "src/rc_compat.c",
+        "src/rc_util.c",
+        "src/rhash/aes.c",
+        "src/rhash/cdreader.c",
+        "src/rhash/hash.c",
+        "src/rhash/hash_disc.c",
+        "src/rhash/hash_encrypted.c",
+        "src/rhash/hash_rom.c",
+        "src/rhash/hash_zip.c",
+        "src/rhash/md5.c",
+    ];
+    let shim = Path::new(env!("CARGO_MANIFEST_DIR")).join("native/rhash.c");
+    println!("cargo:rerun-if-changed={}", shim.display());
+    cc::Build::new()
+        .file(shim)
+        .include(root.join("include"))
+        .include(root.join("src"))
+        .files(sources.iter().map(|file| root.join(file)))
+        .warnings(false)
+        .compile("rcheevos");
 }

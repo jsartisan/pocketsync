@@ -1,21 +1,32 @@
 import type { DeviceProfile, DeviceProfileDraft } from './types';
-import { ONION_OS_PROFILE } from './profiles/onion';
-import { KNULLI_PROFILE } from './profiles/knulli';
-import { MUOS_PROFILE } from './profiles/muos';
-import { RETROARCH_PROFILE } from './profiles/retroarch';
-import { STEAM_DECK_PROFILE } from './profiles/steamdeck';
+import knulli from '../profiles/knulli.json';
+import muos from '../profiles/muos.json';
+import onion from '../profiles/onion-os.json';
+import retroarch from '../profiles/retroarch.json';
+import steamdeck from '../profiles/steamdeck.json';
 
-// Export types
 export type * from './types';
 
-// Registry of all device profiles
-const profiles: Record<string, DeviceProfile> = {
-  [ONION_OS_PROFILE.id]: ONION_OS_PROFILE,
-  [KNULLI_PROFILE.id]: KNULLI_PROFILE,
-  [MUOS_PROFILE.id]: MUOS_PROFILE,
-  [RETROARCH_PROFILE.id]: RETROARCH_PROFILE,
-  [STEAM_DECK_PROFILE.id]: STEAM_DECK_PROFILE,
+type ProfileFile = Omit<DeviceProfile, 'createdAt' | 'updatedAt'> & {
+  createdAt: string;
+  updatedAt: string;
 };
+
+/**
+ * Built-in profiles are data files in `../profiles/`, shared with the Rust backend, so they can
+ * be edited without code changes.
+ */
+const fromFile = (file: ProfileFile): DeviceProfile => ({
+  ...file,
+  createdAt: new Date(file.createdAt),
+  updatedAt: new Date(file.updatedAt),
+});
+
+const files: ProfileFile[] = [onion, knulli, muos, retroarch, steamdeck] as ProfileFile[];
+
+const profiles: Record<string, DeviceProfile> = Object.fromEntries(
+  files.map((file) => [file.id, fromFile(file)])
+);
 
 // API functions
 export const getDeviceProfile = (id: string): DeviceProfile | null => {

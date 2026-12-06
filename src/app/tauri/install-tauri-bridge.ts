@@ -1,12 +1,29 @@
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
-import type { Device } from '@/types/device';
-import type { RomDatabaseStats, Rom } from '@/types/rom';
-import type { AppSettings } from '@/types/settings';
+import type { DeviceProfile } from '@romie/device-profiles';
 
-type WireDates<T> = Omit<T, 'createdAt' | 'updatedAt'> & { createdAt: number; updatedAt: number };
+import { setMediaOrigin } from '@/shared/lib/media-url';
+import type { Device, StorageDevice } from '@/types/device';
+import type {
+  ApiResult,
+  DatabaseBackupDialogResult,
+  DeckSetupStepResult,
+  DeviceMountStatus,
+  ImportStatus,
+  RomImportResult,
+  SyncStatus,
+} from '@/types/electron-api';
+import type { MediaDownloadStatus, SteamGridDbKeySource } from '@/types/media';
+import type { RomDatabaseStats, Rom } from '@/types/rom';
+import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
+
+type WireDates<T> = Omit<T, 'createdAt' | 'updatedAt'> & {
+  createdAt: number | string;
+  updatedAt: number | string;
+};
 
 const withDates = <T extends { createdAt: Date; updatedAt: Date }>(row: WireDates<T>) =>
   ({ ...row, createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt) }) as T;
@@ -15,6 +32,21 @@ const notPortedYet = (name: string) => () =>
   Promise.reject(new Error(`${name} is not available in the Tauri build yet.`));
 
 const noSubscription = () => () => undefined;
+
+/** Wraps a command in the `ApiResult` shape Electron's handlers return. */
+async function apiResult<T>(command: Promise<T>, userMessage: string): Promise<ApiResult<T>> {
+  try {
+    return { success: true, data: await command };
+  } catch (error) {
+    return { success: false, error: String(error), userMessage };
+  }
+}
+
+/** Subscribes to a Rust event and hands back an unsubscribe function synchronously. */
+function subscribe<T>(event: string, callback: (payload: T) => void) {
+  const unlisten = listen<T>(event, ({ payload }) => callback(payload));
+  return () => void unlisten.then((stop) => stop());
+}
 
 const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 
@@ -25,7 +57,9 @@ const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 export function installTauriBridge() {
   const appWindow = getCurrentWindow();
 
-  window.crashReporting = { enabled: false };
+  // Rust's initialization script sets window.crashReporting from the setting before this runs.
+  window.crashReporting ??= { enabled: false };
+  setMediaOrigin(convertFileSrc('', 'pocketsync-media'));
 
   window.util = {
     openExternalLink: (url) => openUrl(url),
@@ -58,63 +92,92 @@ export function installTauriBridge() {
   window.rom = {
     list: async () => (await invoke<WireDates<Rom>[]>('rom_list')).map(withDates<Rom>),
     stats: () => invoke<RomDatabaseStats>('rom_stats'),
-    remove: notPortedYet('Removing games'),
-    update: notPortedYet('Editing games'),
-    scan: notPortedYet('Importing games'),
+    remove: (ids, deleteFile) =>
+      invoke<void>('rom_remove', {
+        ids: Array.isArray(ids) ? ids : [ids],
+        deleteFile: deleteFile === true,
+      }),
+    update: (id, update) => invoke<void>('rom_update', { id, update }),
+    scan: () => invoke<RomImportResult>('rom_scan'),
+    // `rom_list` checks every file on each call, so there is no cached availability to clear.
     refresh: () => Promise.resolve(),
-    onImportProgress: noSubscription,
+    onImportProgress: (callback) => subscribe<ImportStatus>('rom:import-progress', callback),
   };
 
   window.device = {
     list: async () => (await invoke<WireDates<Device>[]>('device_list')).map(withDates<Device>),
-    listStorage: () => Promise.resolve([]),
-    pickFolder: notPortedYet('Choosing a folder'),
-    setupSteamDeck: notPortedYet('Setting up the Steam Deck'),
-    addGamesToSteam: notPortedYet('Adding games to Steam'),
-    listProfiles: () => Promise.resolve([]),
-    create: notPortedYet('Adding devices'),
-    update: notPortedYet('Editing devices'),
-    remove: notPortedYet('Removing devices'),
-    checkDeviceMount: () => Promise.resolve({ accessible: false }),
-    uploadProfile: notPortedYet('Uploading profiles'),
+    listStorage: () => invoke<StorageDevice[]>('device_list_storage'),
+    pickFolder: () => invoke<StorageDevice | null>('device_pick_folder'),
+    setupSteamDeck: (deviceId) =>
+      invoke<ApiResult<DeckSetupStepResult[]>>('device_setup_steam_deck', { deviceId }),
+    addGamesToSteam: (deviceId) =>
+      invoke<ApiResult<DeckSetupStepResult[]>>('device_add_games_to_steam', { deviceId }),
+    listProfiles: async () =>
+      (await invoke<WireDates<DeviceProfile>[]>('device_list_profiles')).map(
+        withDates<DeviceProfile>
+      ),
+    create: async (data) =>
+      withDates<Device>(await invoke<WireDates<Device>>('device_create', { data })),
+    update: (id, update) => invoke<Device>('device_update', { id, update }),
+    remove: (id) => invoke<ApiResult<void>>('device_remove', { id }),
+    checkDeviceMount: (deviceId) => invoke<DeviceMountStatus>('device_check_mount', { deviceId }),
+    uploadProfile: async () => {
+      const result =
+        await invoke<ApiResult<WireDates<DeviceProfile> | null>>('device_upload_profile');
+      if (!result.success || !result.data) return result as ApiResult<DeviceProfile>;
+      return { success: true, data: withDates<DeviceProfile>(result.data) };
+    },
   };
 
   window.sync = {
-    start: notPortedYet('Syncing'),
-    cancel: () => Promise.resolve(),
-    onProgress: noSubscription,
+    start: (tagIds, deviceId, options) =>
+      invoke<SyncStatus>('sync_start', { tagIds, deviceId, options }).catch((message) => {
+        throw new Error(String(message));
+      }),
+    cancel: () => invoke('sync_cancel'),
+    onProgress: (callback) => subscribe<SyncStatus>('sync:progress', callback),
   };
 
   window.db = {
-    exportBackup: notPortedYet('Backups'),
-    importBackup: notPortedYet('Backups'),
-    reset: notPortedYet('Resetting the library'),
+    exportBackup: () =>
+      apiResult(
+        invoke<DatabaseBackupDialogResult>('db_export_backup'),
+        'Failed to export database backup.'
+      ),
+    importBackup: () =>
+      apiResult(
+        invoke<DatabaseBackupDialogResult>('db_import_backup'),
+        'Failed to restore database from backup zip.'
+      ),
+    reset: () => apiResult(invoke<void>('db_reset'), 'Failed to reset database.'),
   };
 
   window.diagnostics = {
-    exportLogs: notPortedYet('Exporting logs'),
+    exportLogs: () =>
+      apiResult(invoke<{ canceled: boolean }>('diagnostics_export_logs'), 'Failed to export logs.'),
   };
 
   window.media = {
-    download: notPortedYet('Downloading covers'),
-    covers: () => Promise.resolve({}),
-    chooseLibraryPath: notPortedYet('Choosing the library folder'),
-    steamGridDbKeySource: () => Promise.resolve('none'),
-    setSteamGridDbKey: notPortedYet('SteamGridDB keys'),
-    removeSteamGridDbKey: notPortedYet('SteamGridDB keys'),
-    onProgress: noSubscription,
+    download: () => invoke<MediaDownloadStatus>('media_download'),
+    covers: () => invoke<Record<string, number>>('media_covers'),
+    chooseLibraryPath: () => invoke<string | null>('media_choose_library_path'),
+    steamGridDbKeySource: () => invoke<SteamGridDbKeySource>('media_steam_grid_db_key_source'),
+    setSteamGridDbKey: (apiKey) => invoke<void>('media_set_steam_grid_db_key', { apiKey }),
+    removeSteamGridDbKey: () => invoke<void>('media_remove_steam_grid_db_key'),
+    onProgress: (callback) => subscribe<MediaDownloadStatus>('media:progress', callback),
   };
 
   window.emulator = {
-    play: notPortedYet('Playing games'),
-    install: notPortedYet('Installing emulators'),
+    play: (romId) => invoke<ApiResult<void>>('emulator_play', { romId }),
+    install: (emulatorId) => invoke<ApiResult<void>>('emulator_install', { emulatorId }),
   };
 
   window.ra = {
-    getConfig: () => Promise.resolve(null),
-    setConfig: notPortedYet('RetroAchievements'),
-    removeConfig: notPortedYet('RetroAchievements'),
-    getUserProfile: notPortedYet('RetroAchievements'),
-    getGameInfoAndUserProgress: () => Promise.resolve(null),
+    getConfig: () => invoke<RetroAchievementsConfig | null>('ra_get_config'),
+    setConfig: (config) => invoke<void>('ra_set_config', { config }),
+    removeConfig: () => invoke<void>('ra_remove_config'),
+    getUserProfile: () => invoke('ra_get_user_profile'),
+    getGameInfoAndUserProgress: (romHash) =>
+      invoke('ra_get_game_info_and_user_progress', { romHash }),
   };
 }

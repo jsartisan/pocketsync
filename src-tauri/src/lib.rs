@@ -1,14 +1,64 @@
+mod api;
+mod archive;
+mod backup;
+mod crash;
 mod db;
+mod devices;
+mod emulators;
+mod gamedb;
+mod http;
+mod import;
+mod integrations;
 mod library;
+mod libretro;
+mod logs;
+mod media;
+mod profiles;
+mod retroachievements;
+mod rhash;
+mod rom_names;
+mod secrets;
 mod settings;
+mod steamgriddb;
+mod sync;
+mod systems;
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
+use futures_util::future::{BoxFuture, FutureExt, Shared};
 use rusqlite::Connection;
-use tauri::{Manager, State};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 struct Db(Mutex<Connection>);
+
+/// Where the library database lives; media and caches default to the same folder.
+struct DataPaths {
+    db_path: PathBuf,
+}
+
+impl DataPaths {
+    fn data_dir(&self) -> &Path {
+        self.db_path
+            .parent()
+            .expect("the database sits in a folder")
+    }
+}
+
+struct Secrets(Box<dyn secrets::SecretStore>);
+
+type MediaRun = Shared<BoxFuture<'static, CommandResult<media::MediaDownloadStatus>>>;
+
+/// The running cover download, so a second request joins it instead of starting another.
+#[derive(Default)]
+struct MediaDownload(Mutex<Option<MediaRun>>);
+
+/// Holds Sentry's guard so reports keep flowing until the app exits.
+struct CrashReporting(#[allow(dead_code)] Option<sentry::ClientInitGuard>);
 
 type CommandResult<T> = Result<T, String>;
 
@@ -16,10 +66,13 @@ fn with_db<T>(
     db: &State<Db>,
     query: impl FnOnce(&Connection) -> rusqlite::Result<T>,
 ) -> CommandResult<T> {
-    let conn =
-        db.0.lock()
-            .map_err(|_| "The database lock is poisoned".to_string())?;
+    let conn = lock(db)?;
     query(&conn).map_err(|err| err.to_string())
+}
+
+fn lock<'a>(db: &'a State<Db>) -> CommandResult<std::sync::MutexGuard<'a, Connection>> {
+    db.0.lock()
+        .map_err(|_| "The database lock is poisoned".to_string())
 }
 
 #[tauri::command]
@@ -41,6 +94,39 @@ fn rom_list(db: State<Db>) -> CommandResult<Vec<library::Rom>> {
 }
 
 #[tauri::command]
+fn rom_remove(db: State<Db>, ids: Vec<String>, delete_file: bool) -> CommandResult<()> {
+    with_db(&db, |conn| library::remove_roms(conn, &ids, delete_file))
+}
+
+#[tauri::command]
+fn rom_update(db: State<Db>, id: String, update: library::RomUpdate) -> CommandResult<()> {
+    with_db(&db, |conn| library::update_rom(conn, &id, update))
+}
+
+/// Asks for a folder and imports it on a worker thread, emitting `rom:import-progress` for each
+/// file. The database lock is held only while a row is read or written, so the library stays
+/// readable during a long import.
+#[tauri::command]
+async fn rom_scan(app: AppHandle) -> CommandResult<import::RomImportResult> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+            return Ok(import::RomImportResult::canceled());
+        };
+        let dir = folder.into_path().map_err(|err| err.to_string())?;
+        let db = app.state::<Db>();
+        let progress = |file: &str| {
+            let status = import::ImportStatus {
+                current_file: file.to_string(),
+            };
+            let _ = app.emit("rom:import-progress", status);
+        };
+        Ok(import::import_folder(&db.0, &dir, &progress))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 fn rom_stats(db: State<Db>) -> CommandResult<library::RomStats> {
     with_db(&db, library::rom_stats)
 }
@@ -48,6 +134,515 @@ fn rom_stats(db: State<Db>) -> CommandResult<library::RomStats> {
 #[tauri::command]
 fn device_list(db: State<Db>) -> CommandResult<Vec<library::Device>> {
     with_db(&db, library::list_devices)
+}
+
+#[tauri::command]
+fn device_list_profiles(db: State<Db>) -> CommandResult<Vec<profiles::DeviceProfile>> {
+    with_db(&db, profiles::list)
+}
+
+#[tauri::command]
+async fn device_list_storage() -> Vec<devices::StorageDevice> {
+    devices::list_storage()
+}
+
+#[tauri::command]
+async fn device_pick_folder(app: AppHandle) -> CommandResult<Option<devices::StorageDevice>> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Choose the folder to sync into")
+        .blocking_pick_folder()
+    else {
+        return Ok(None);
+    };
+    let folder = picked.into_path().map_err(|err| err.to_string())?;
+    devices::folder_device(&folder)
+        .map(Some)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn device_create(db: State<Db>, data: devices::NewDevice) -> CommandResult<library::Device> {
+    let conn =
+        db.0.lock()
+            .map_err(|_| "The database lock is poisoned".to_string())?;
+    devices::create(&conn, data).map_err(|err| format!("Failed to create device: {err}"))
+}
+
+/// The Electron build never implemented device updates and resolves without a value; this matches it.
+#[tauri::command]
+fn device_update(id: String, update: serde_json::Value) {
+    let _ = (id, update);
+}
+
+#[tauri::command]
+fn device_remove(
+    db: State<Db>,
+    sync: State<sync::SyncState>,
+    id: String,
+) -> CommandResult<api::ApiResult<()>> {
+    with_db(&db, |conn| devices::remove(conn, &id, sync.is_syncing(&id)))
+}
+
+#[tauri::command]
+fn device_check_mount(
+    db: State<Db>,
+    device_id: String,
+) -> CommandResult<devices::DeviceMountStatus> {
+    with_db(&db, |conn| devices::check_mount(conn, &device_id))
+}
+
+#[tauri::command]
+async fn device_upload_profile(
+    app: AppHandle,
+) -> CommandResult<api::ApiResult<Option<profiles::DeviceProfile>>> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .add_filter("JSON Files", &["json"])
+        .add_filter("All Files", &["*"])
+        .set_title("Select Device Profile JSON File")
+        .blocking_pick_file()
+    else {
+        return Ok(api::ApiResult::ok(None));
+    };
+    let text = match picked
+        .into_path()
+        .map_err(|err| err.to_string())
+        .and_then(|path| std::fs::read_to_string(path).map_err(|err| err.to_string()))
+    {
+        Ok(text) => text,
+        Err(err) => {
+            return Ok(api::ApiResult::fail(
+                err,
+                "An unexpected error occurred while uploading the profile.",
+            ))
+        }
+    };
+    let db = app.state::<Db>();
+    with_db(&db, |conn| devices::add_profile(conn, &text)).map(|result| match result {
+        api::ApiResult::Success { data, .. } => api::ApiResult::ok(Some(data)),
+        api::ApiResult::Failure {
+            error,
+            user_message,
+            ..
+        } => api::ApiResult::fail(error, user_message),
+    })
+}
+
+fn home_dir(app: &AppHandle) -> CommandResult<String> {
+    app.path()
+        .home_dir()
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .map_err(|err| err.to_string())
+}
+
+/// Runs blocking work (copies, downloads, processes) off the main thread.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+async fn device_setup_steam_deck(
+    app: AppHandle,
+    device_id: String,
+) -> CommandResult<emulators::steamos::deck::DeckResult> {
+    let home = home_dir(&app)?;
+    let (mount, systems) = with_db(&app.state::<Db>(), |conn| {
+        let mount = devices::find(conn, &device_id)?
+            .as_ref()
+            .and_then(devices::mount_of)
+            .map(String::from);
+        let mut systems: Vec<String> = library::list_roms(conn)?
+            .into_iter()
+            .map(|rom| rom.system)
+            .collect();
+        systems.sort();
+        systems.dedup();
+        Ok((mount, systems))
+    })?;
+    blocking(move || emulators::steamos::deck::setup_steam_deck(mount.as_deref(), &systems, &home))
+        .await
+}
+
+#[tauri::command]
+async fn device_add_games_to_steam(
+    app: AppHandle,
+    device_id: String,
+) -> CommandResult<emulators::steamos::deck::DeckResult> {
+    let home = home_dir(&app)?;
+    let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+    let (target, media_root) = with_db(&app.state::<Db>(), |conn| {
+        let media_root =
+            emulators::launch::join(&emulators::library_root(conn, &data_dir)?, "media");
+        let Some(device) = devices::find(conn, &device_id)? else {
+            return Ok((None, media_root));
+        };
+        let profile = profiles::list(conn)?
+            .into_iter()
+            .find(|profile| profile.id == device.profile_id);
+        let target = match (devices::mount_of(&device), profile) {
+            (Some(mount), Some(profile)) => {
+                Some((mount.to_string(), profile, library::list_roms(conn)?))
+            }
+            _ => None,
+        };
+        Ok((target, media_root))
+    })?;
+    blocking(move || {
+        let target =
+            target.as_ref().map(
+                |(mount, profile, roms)| emulators::steamos::deck::SteamTarget {
+                    mount,
+                    profile,
+                    roms,
+                },
+            );
+        emulators::steamos::deck::add_games_to_steam(target, &home, &media_root)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn sync_start(
+    app: AppHandle,
+    tag_ids: Vec<String>,
+    device_id: String,
+    options: sync::SyncOptions,
+) -> CommandResult<sync::SyncStatus> {
+    blocking(move || {
+        let state = app.state::<sync::SyncState>();
+        let db = app.state::<Db>();
+        let load = || {
+            let conn = db
+                .0
+                .lock()
+                .map_err(|_| sync::SyncError::new("Sync failed: The database lock is poisoned"))?;
+            sync::load_source(&conn, &device_id)
+        };
+        let mut emit = |status: &sync::SyncStatus| {
+            let _ = app.emit("sync:progress", status);
+        };
+        sync::run(&state, &device_id, &tag_ids, options, load, &mut emit)
+    })
+    .await?
+    .map_err(|error| error.message)
+}
+
+#[tauri::command]
+fn sync_cancel(sync: State<sync::SyncState>) {
+    sync.cancel();
+}
+
+fn emulator_host(app: &AppHandle) -> CommandResult<emulators::Host> {
+    Ok(emulators::Host {
+        home_dir: home_dir(app)?,
+        app_data_dir: app
+            .path()
+            .app_data_dir()
+            .map_err(|err| err.to_string())?
+            .to_string_lossy()
+            .into_owned(),
+        data_dir: app.state::<DataPaths>().data_dir().to_path_buf(),
+    })
+}
+
+#[tauri::command]
+async fn emulator_play(app: AppHandle, rom_id: String) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    let ready = match with_db(&app.state::<Db>(), |conn| {
+        Ok(emulators::prepare_play(conn, &rom_id, &host))
+    })? {
+        Ok(ready) => ready,
+        Err(refused) => return Ok(refused),
+    };
+    blocking(move || emulators::play(ready)).await
+}
+
+#[tauri::command]
+async fn emulator_install(
+    app: AppHandle,
+    emulator_id: emulators::catalog::EmulatorId,
+) -> CommandResult<api::ApiResult<()>> {
+    let home = home_dir(&app)?;
+    blocking(move || emulators::install(emulator_id, &home)).await
+}
+
+fn media_root(db: &State<Db>, paths: &DataPaths) -> CommandResult<PathBuf> {
+    let library_path = with_db(db, |conn| settings::get_value(conn, "libraryPath"))?;
+    Ok(media::media_root(library_path, paths.data_dir()))
+}
+
+async fn run_media_download(app: AppHandle) -> CommandResult<media::MediaDownloadStatus> {
+    let (roms, dirs, key) = {
+        let db = app.state::<Db>();
+        let paths = app.state::<DataPaths>();
+        let roms = with_db(&db, media::list_roms)?;
+        let dirs = media::MediaDirs {
+            media_root: media_root(&db, &paths)?,
+            cache_dir: media::cache_dir(paths.data_dir()),
+        };
+        let secrets = app.state::<Secrets>();
+        let (_, key) = integrations::steam_grid_db_key(
+            secrets.0.as_ref(),
+            integrations::BUILT_IN_STEAMGRIDDB_KEY,
+        );
+        (roms, dirs, key)
+    };
+    let client = app.state::<reqwest::Client>().inner().clone();
+    let status = media::download_library_media(&client, &roms, &dirs, key.as_deref(), |status| {
+        if let Err(err) = app.emit("media:progress", status) {
+            log::warn!("Could not send media progress: {err}");
+        }
+    })
+    .await;
+    Ok(status)
+}
+
+#[tauri::command]
+async fn media_download(app: AppHandle) -> CommandResult<media::MediaDownloadStatus> {
+    let run = {
+        let state = app.state::<MediaDownload>();
+        let mut running = state.0.lock().map_err(|err| err.to_string())?;
+        running
+            .get_or_insert_with(|| run_media_download(app.clone()).boxed().shared())
+            .clone()
+    };
+    let result = run.await;
+    if let Ok(mut running) = app.state::<MediaDownload>().0.lock() {
+        running.take();
+    }
+    result
+}
+
+#[tauri::command]
+fn media_covers(db: State<Db>, paths: State<DataPaths>) -> CommandResult<HashMap<String, i64>> {
+    let roms = with_db(&db, media::list_roms)?;
+    Ok(media::list_covers(&roms, &media_root(&db, &paths)?))
+}
+
+#[tauri::command]
+async fn media_choose_library_path(app: AppHandle) -> CommandResult<Option<String>> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose your library folder")
+        .blocking_pick_folder();
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    let path = path.to_string_lossy().into_owned();
+    with_db(&app.state::<Db>(), |conn| {
+        settings::set_value(conn, "libraryPath", &path)
+    })?;
+    Ok(Some(path))
+}
+
+#[tauri::command]
+fn media_steam_grid_db_key_source(secrets: State<Secrets>) -> integrations::SteamGridDbKeySource {
+    integrations::steam_grid_db_key(secrets.0.as_ref(), integrations::BUILT_IN_STEAMGRIDDB_KEY).0
+}
+
+#[tauri::command]
+fn media_set_steam_grid_db_key(secrets: State<Secrets>, api_key: String) -> CommandResult<()> {
+    integrations::set_steam_grid_db_key(secrets.0.as_ref(), &api_key)
+}
+
+#[tauri::command]
+fn media_remove_steam_grid_db_key(db: State<Db>, secrets: State<Secrets>) -> CommandResult<()> {
+    let conn = lock(&db)?;
+    integrations::remove_steam_grid_db_key(&conn, secrets.0.as_ref())
+}
+
+/// Serves `pocketsync-media://localhost/cover/<rom id>` (`http://pocketsync-media.localhost/...`
+/// on Windows and Android) from the library's media folder, so the renderer never sees a path.
+fn cover_response(app: &AppHandle, request_path: &str) -> tauri::http::Response<Vec<u8>> {
+    let not_found = || {
+        tauri::http::Response::builder()
+            .status(404)
+            .body(Vec::new())
+            .expect("a static response builds")
+    };
+    let Some(id) = request_path.strip_prefix("/cover/") else {
+        return not_found();
+    };
+    let id = percent_encoding::percent_decode_str(id).decode_utf8_lossy();
+    let db = app.state::<Db>();
+    let paths = app.state::<DataPaths>();
+    let file = with_db(&db, |conn| media::find_rom(conn, &id))
+        .ok()
+        .flatten()
+        .and_then(|rom| {
+            let root = media_root(&db, &paths).ok()?;
+            Some(media::media_file_path(
+                &root,
+                &rom,
+                libretro::MediaKind::Covers,
+            ))
+        });
+    match file.and_then(|file| std::fs::read(file).ok()) {
+        Some(bytes) => tauri::http::Response::builder()
+            .header("Content-Type", "image/png")
+            .header("Cache-Control", "max-age=31536000, immutable")
+            .body(bytes)
+            .expect("an image response builds"),
+        None => not_found(),
+    }
+}
+
+fn ra_config(
+    db: &State<Db>,
+    secrets: &State<Secrets>,
+) -> CommandResult<integrations::RetroAchievementsConfig> {
+    let conn = lock(db)?;
+    integrations::get_retro_achievements(&conn, secrets.0.as_ref())?
+        .ok_or_else(|| "RetroAchievements config not set".to_string())
+}
+
+#[tauri::command]
+fn ra_set_config(
+    db: State<Db>,
+    secrets: State<Secrets>,
+    config: integrations::RetroAchievementsConfig,
+) -> CommandResult<()> {
+    let conn = lock(&db)?;
+    integrations::set_retro_achievements(&conn, secrets.0.as_ref(), &config)
+}
+
+#[tauri::command]
+fn ra_get_config(
+    db: State<Db>,
+    secrets: State<Secrets>,
+) -> CommandResult<Option<integrations::RetroAchievementsConfig>> {
+    let conn = lock(&db)?;
+    integrations::get_retro_achievements(&conn, secrets.0.as_ref())
+}
+
+#[tauri::command]
+fn ra_remove_config(db: State<Db>, secrets: State<Secrets>) -> CommandResult<()> {
+    let conn = lock(&db)?;
+    integrations::remove_retro_achievements(&conn, secrets.0.as_ref())
+}
+
+#[tauri::command]
+async fn ra_get_user_profile(
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+    client: State<'_, reqwest::Client>,
+) -> CommandResult<serde_json::Value> {
+    let auth = ra_config(&db, &secrets)?;
+    retroachievements::get_user_profile(client.inner(), &auth).await
+}
+
+#[tauri::command]
+async fn ra_get_game_info_and_user_progress(
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+    client: State<'_, reqwest::Client>,
+    rom_hash: String,
+) -> CommandResult<Option<serde_json::Value>> {
+    let auth = ra_config(&db, &secrets)?;
+    retroachievements::get_game_info_and_user_progress(client.inner(), &auth, &rom_hash).await
+}
+
+#[derive(Serialize)]
+struct DialogResult {
+    canceled: bool,
+}
+
+fn save_zip_dialog(
+    app: &AppHandle,
+    title: &str,
+    filter: &str,
+    file_name: String,
+) -> Option<PathBuf> {
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(file_name)
+        .add_filter(filter, &["zip"])
+        .add_filter("All Files", &["*"]);
+    if let Ok(downloads) = app.path().download_dir() {
+        dialog = dialog.set_directory(downloads);
+    }
+    dialog.blocking_save_file().and_then(|p| p.into_path().ok())
+}
+
+/// Electron relaunches after the library changes underneath it, so the renderer starts clean.
+fn restart_soon(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        app.restart();
+    });
+}
+
+#[tauri::command]
+async fn db_export_backup(app: AppHandle) -> CommandResult<DialogResult> {
+    let name = format!("romie-backup-{}.zip", backup::today());
+    let Some(zip_path) = save_zip_dialog(&app, "Export Database Backup", "ROMie Backup", name)
+    else {
+        return Ok(DialogResult { canceled: true });
+    };
+    let db = app.state::<Db>();
+    let conn = lock(&db)?;
+    backup::create_backup_zip(&conn, &zip_path).inspect_err(|err| {
+        log::error!("Failed to export database backup: {err}");
+    })?;
+    Ok(DialogResult { canceled: false })
+}
+
+#[tauri::command]
+async fn db_import_backup(app: AppHandle) -> CommandResult<DialogResult> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Restore Database Backup")
+        .add_filter("ROMie Backup", &["zip"])
+        .add_filter("All Files", &["*"])
+        .blocking_pick_file();
+    let Some(zip_path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(DialogResult { canceled: true });
+    };
+    {
+        let db = app.state::<Db>();
+        let mut conn = lock(&db)?;
+        backup::restore_from_zip(&mut conn, &app.state::<DataPaths>().db_path, &zip_path)
+            .inspect_err(|err| log::error!("Failed to restore database from zip: {err}"))?;
+    }
+    restart_soon(&app);
+    Ok(DialogResult { canceled: false })
+}
+
+#[tauri::command]
+async fn db_reset(app: AppHandle) -> CommandResult<()> {
+    {
+        let db = app.state::<Db>();
+        let mut conn = lock(&db)?;
+        backup::reset(&mut conn, &app.state::<DataPaths>().db_path)
+            .inspect_err(|err| log::error!("Failed to reset database: {err}"))?;
+    }
+    restart_soon(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn diagnostics_export_logs(app: AppHandle) -> CommandResult<DialogResult> {
+    let name = format!("romie-logs-{}.zip", backup::today());
+    let Some(zip_path) = save_zip_dialog(&app, "Save Logs", "Zip Archive", name) else {
+        return Ok(DialogResult { canceled: true });
+    };
+    let log_dir = app.path().app_log_dir().map_err(|err| err.to_string())?;
+    let version = app.package_info().version.to_string();
+    logs::export_logs_to_zip(&log_dir, &zip_path, &version)
+        .inspect_err(|err| log::error!("Failed to export logs: {err}"))?;
+    Ok(DialogResult { canceled: false })
 }
 
 /// Development shares `.romie/romie.db` with `pnpm start`, so both builds open the same library.
@@ -65,9 +660,49 @@ fn database_path(app: &tauri::App) -> PathBuf {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(sync::SyncState::default())
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: None,
+                    }),
+                ])
+                .build(),
+        )
+        .register_asynchronous_uri_scheme_protocol("pocketsync-media", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let path = request.uri().path().to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(cover_response(&app, &path));
+            });
+        })
         .setup(|app| {
-            let conn = db::open(&database_path(app))?;
+            let db_path = database_path(app);
+            let crash_reporting = crash::reporting_enabled(&db_path);
+            app.manage(CrashReporting(crash::init(crash_reporting)));
+
+            let conn = db::open(&db_path)?;
             app.manage(Db(Mutex::new(conn)));
+            app.manage(DataPaths { db_path });
+            app.manage(Secrets(Box::new(secrets::Keyring)));
+            app.manage(http::client());
+            app.manage(MediaDownload::default());
+
+            let window = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == "main")
+                .cloned()
+                .expect("tauri.conf.json defines the main window");
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window)?
+                .initialization_script(crash::init_script(crash_reporting))
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -75,7 +710,39 @@ pub fn run() {
             settings_update,
             rom_list,
             rom_stats,
-            device_list
+            rom_remove,
+            rom_update,
+            rom_scan,
+            device_list,
+            device_list_profiles,
+            device_list_storage,
+            device_pick_folder,
+            device_create,
+            device_update,
+            device_remove,
+            device_check_mount,
+            device_upload_profile,
+            device_setup_steam_deck,
+            device_add_games_to_steam,
+            sync_start,
+            sync_cancel,
+            emulator_play,
+            emulator_install,
+            media_download,
+            media_covers,
+            media_choose_library_path,
+            media_steam_grid_db_key_source,
+            media_set_steam_grid_db_key,
+            media_remove_steam_grid_db_key,
+            ra_set_config,
+            ra_get_config,
+            ra_remove_config,
+            ra_get_user_profile,
+            ra_get_game_info_and_user_progress,
+            db_export_backup,
+            db_import_backup,
+            db_reset,
+            diagnostics_export_logs
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Pocketsync");
