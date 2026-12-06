@@ -219,22 +219,19 @@ fn scan_entry(
     }
 
     (scan.progress)(filename);
-    let mut buffer = None;
     if metadata.len <= MAX_BUFFERED_ROM_SIZE {
-        let data = match storage::read(&full_path) {
-            Ok(data) => data,
+        match read_head(&full_path) {
+            Ok(head) if is_plain_text(&head) => return ScanOutcome::skipped(&full_path),
+            Ok(_) => {}
             Err(err) => return ScanOutcome::failed(failure(&full_path, err)),
-        };
-        if is_plain_text(&data) {
-            return ScanOutcome::skipped(&full_path);
         }
-        buffer = Some(data);
     }
+    // The contents are read only when the scan cache has no hashes for the file.
     let rom = RomFile {
         source_path: full_path,
         filename: filename.to_string(),
         rom_filename: filename.to_string(),
-        content: RomContent::Loose(buffer),
+        content: RomContent::Loose(None),
     };
     match import_rom(scan, &rom, system) {
         Ok(()) => ScanOutcome::processed(),
@@ -272,6 +269,14 @@ fn import_archive(
         Ok(()) => ScanOutcome::processed(),
         Err(reason) => ScanOutcome::failed(failure(archive_path, reason)),
     }
+}
+
+fn read_head(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut head = Vec::with_capacity(TEXT_SNIFF_LENGTH);
+    storage::open(path)?
+        .take(TEXT_SNIFF_LENGTH as u64)
+        .read_to_end(&mut head)?;
+    Ok(head)
 }
 
 /// A file whose first KB has no control characters is text, such as a cheat list named `.gb`.
@@ -323,6 +328,20 @@ fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), St
     let hashes = match cached {
         Some(hashes) => hashes,
         None => {
+            let loaded;
+            let rom = match &rom.content {
+                RomContent::Loose(None) if len <= MAX_BUFFERED_ROM_SIZE => {
+                    let data = storage::read(&rom.source_path).map_err(|err| err.to_string())?;
+                    loaded = RomFile {
+                        content: RomContent::Loose(Some(data)),
+                        source_path: rom.source_path.clone(),
+                        filename: rom.filename.clone(),
+                        rom_filename: rom.rom_filename.clone(),
+                    };
+                    &loaded
+                }
+                _ => rom,
+            };
             let hashes = hash_rom(rom, system, len, mtime_ms)?;
             scan.cache
                 .borrow_mut()
