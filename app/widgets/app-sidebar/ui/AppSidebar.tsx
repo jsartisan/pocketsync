@@ -33,7 +33,6 @@ import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdat
 import { TagsSection } from './TagsSection';
 import { SystemsSection } from './SystemsSection';
 import { orderSystems } from '../lib/order-systems';
-import logoUrl from '@/assets/logo.svg';
 
 const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
 
@@ -113,8 +112,9 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="flex-row items-center gap-1 px-3">
-        <img src={logoUrl} alt="" className="size-6 [image-rendering:pixelated]" />
-        <span className="font-logo grow text-3xl leading-none select-none">Pocketsync</span>
+        <span className="font-logo text-muted-foreground grow text-3xl leading-none select-none">
+          Pocketsync
+        </span>
         <Button
           variant="ghost"
           size="icon-sm"
