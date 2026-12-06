@@ -353,7 +353,7 @@ fn emulator_host(app: &AppHandle) -> CommandResult<emulators::Host> {
 }
 
 #[tauri::command]
-async fn emulator_play(app: AppHandle, rom_id: String) -> CommandResult<api::ApiResult<()>> {
+async fn emulator_play(app: AppHandle, rom_id: String) -> CommandResult<emulators::PlayResult> {
     let host = emulator_host(&app)?;
     let ready = match with_db(&app.state::<Db>(), |conn| {
         Ok(emulators::prepare_play(conn, &rom_id, &host))

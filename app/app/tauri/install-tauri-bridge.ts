@@ -13,6 +13,7 @@ import type {
   DeckSetupStepResult,
   DeviceMountStatus,
   ImportStatus,
+  PlayResult,
   RomImportResult,
   SyncStatus,
 } from '@/types/electron-api';
@@ -169,7 +170,7 @@ export function installTauriBridge() {
   };
 
   window.emulator = {
-    play: (romId) => invoke<ApiResult<void>>('emulator_play', { romId }),
+    play: (romId) => invoke<PlayResult>('emulator_play', { romId }),
     install: (emulatorId) => invoke<ApiResult<void>>('emulator_install', { emulatorId }),
   };
 

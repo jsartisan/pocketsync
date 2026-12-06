@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use super::config_files::{merge_esde_settings, merge_retroarch_config};
-use crate::emulators::catalog::RETROARCH;
+use crate::emulators::catalog::{emulator, player, Player, RETROARCH, STEAMOS_CORES};
 use crate::emulators::launch::{dirname, expand_home, join};
 
 pub type EditText = Box<dyn Fn(Option<&str>) -> String + Send>;
@@ -62,17 +62,22 @@ const ESDE_APPIMAGE: &str = "Applications/ES-DE.AppImage";
 pub fn plan_deck_setup(input: DeckSetupInput) -> Vec<SetupStep> {
     let home = input.home_dir;
     let emulation = join(input.root, "Emulation");
-    let spec = RETROARCH.steamos.expect("RetroArch has a SteamOS host");
-    let cores_dir = expand_home(spec.cores_dir, home);
+    let cores_dir = expand_home(STEAMOS_CORES.dir, home);
     let retroarch_config = join(dirname(&cores_dir), "retroarch.cfg");
 
-    let mut cores: Vec<&str> = input
-        .systems
-        .iter()
-        .filter_map(|system| RETROARCH.core(system))
-        .collect();
+    let mut cores = Vec::new();
+    let mut standalone = Vec::new();
+    for system in input.systems {
+        match player(system) {
+            Some(Player::Libretro { core }) => cores.push(core),
+            Some(standalone_player) => standalone.push(emulator(standalone_player.emulator())),
+            None => {}
+        }
+    }
     cores.sort_unstable();
     cores.dedup();
+    standalone.sort_unstable_by_key(|def| def.id);
+    standalone.dedup_by_key(|def| def.id);
 
     let run = |label: &str, args: &[&str]| SetupStep {
         label: label.into(),
@@ -81,33 +86,37 @@ pub fn plan_deck_setup(input: DeckSetupInput) -> Vec<SetupStep> {
             args: args.iter().map(|arg| arg.to_string()).collect(),
         },
     };
-    let mut steps = vec![
-        run(
-            "Add the Flathub app store",
-            &[
-                "remote-add",
-                "--user",
-                "--if-not-exists",
-                "flathub",
-                "https://dl.flathub.org/repo/flathub.flatpakrepo",
-            ],
-        ),
-        run(
-            "Install RetroArch",
+    let mut steps = vec![run(
+        "Add the Flathub app store",
+        &[
+            "remote-add",
+            "--user",
+            "--if-not-exists",
+            "flathub",
+            "https://dl.flathub.org/repo/flathub.flatpakrepo",
+        ],
+    )];
+    // RetroArch always installs, as ES-DE's default for most systems.
+    for def in std::iter::once(&RETROARCH).chain(standalone) {
+        let Some(flatpak) = def.steamos else {
+            continue;
+        };
+        steps.push(run(
+            &format!("Install {}", def.name),
             &[
                 "install",
                 "--user",
                 "--noninteractive",
                 "--or-update",
                 "flathub",
-                spec.app_id,
+                flatpak.app_id,
             ],
-        ),
-    ];
+        ));
+    }
     steps.extend(cores.iter().map(|core| SetupStep {
         label: format!("Download the {core} core"),
         action: StepAction::DownloadZip {
-            url: spec.core_download.replace("{core}", core),
+            url: STEAMOS_CORES.download.replace("{core}", core),
             dir: cores_dir.clone(),
             expect: format!("{core}_libretro.so"),
         },

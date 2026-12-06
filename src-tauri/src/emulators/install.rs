@@ -57,8 +57,23 @@ pub fn plan_install(emulator: &EmulatorDef, home_dir: &str) -> Result<DmgInstall
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::RETROARCH;
+    use super::super::catalog::{PPSSPP, RETROARCH};
     use super::*;
+
+    #[test]
+    fn installs_ppsspp_on_macos_from_the_official_universal_dmg_applications_first() {
+        assert_eq!(
+            plan_install(&PPSSPP, "/Users/pawan"),
+            Ok(DmgInstall {
+                url: "https://www.ppsspp.org/files/1_20_4/PPSSPP_macOS.dmg".into(),
+                bundle_name: "PPSSPPSDL.app".into(),
+                destinations: vec![
+                    "/Applications/PPSSPPSDL.app".into(),
+                    "/Users/pawan/Applications/PPSSPPSDL.app".into()
+                ],
+            })
+        );
+    }
 
     #[test]
     fn installs_retroarch_on_macos_from_the_official_stable_dmg_applications_first() {
