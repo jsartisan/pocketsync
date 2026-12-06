@@ -1,7 +1,7 @@
 import { proxy, useSnapshot } from 'valtio';
 import { useRouterState } from '@tanstack/react-router';
 
-export type MobileNavSheet = 'devices' | 'more';
+export type MobileNavSheet = 'more';
 
 /** The open sheet and the page it was opened on, so navigating away closes it. */
 const store = proxy<{ sheet: MobileNavSheet | null; openedOn: string }>({
