@@ -40,7 +40,10 @@ pub fn download_with_progress(
     on_progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<Vec<u8>, String> {
     const REPORT_EVERY: u64 = 256 * 1024;
-    let mut response = reqwest::blocking::get(url).map_err(|err| err.to_string())?;
+    let mut response = crate::http::blocking_client()
+        .get(url)
+        .send()
+        .map_err(|err| err.to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!(

@@ -28,6 +28,15 @@ pub fn client() -> reqwest::Client {
     builder.build().expect("the HTTP client builds")
 }
 
+/// The blocking client downloads such as emulator installs use, with the same TLS setup.
+pub fn blocking_client() -> reqwest::blocking::Client {
+    let builder = reqwest::blocking::Client::builder()
+        .user_agent(concat!("Pocketsync/", env!("CARGO_PKG_VERSION")));
+    #[cfg(target_os = "android")]
+    let builder = builder.use_preconfigured_tls(android_tls());
+    builder.build().expect("the HTTP client builds")
+}
+
 /// reqwest checks certificates with rustls-platform-verifier, which on Android panics unless the
 /// app hands it a JVM context first. Mozilla's root store, bundled in the binary, needs none.
 #[cfg(target_os = "android")]
