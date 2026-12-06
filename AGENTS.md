@@ -152,7 +152,7 @@ export function RefreshButton({ label }: RefreshButtonProps) {
 
 ### Device Profiles
 
-Device profiles map system codes to target directories on SD cards. Located in `src/packages/device-profiles/src/profiles/`; users can also upload custom profiles. Profiles define:
+Device profiles map system codes to target directories on SD cards. Built-in profiles are JSON data files in `src/packages/device-profiles/profiles/`, read by both the Electron code and the Rust backend; users can also upload custom profiles. Profiles define:
 
 - System folder mappings
 - File organization structure

@@ -1,5 +1,6 @@
 mod db;
 mod library;
+mod profiles;
 mod settings;
 
 use std::path::PathBuf;
@@ -50,6 +51,11 @@ fn device_list(db: State<Db>) -> CommandResult<Vec<library::Device>> {
     with_db(&db, library::list_devices)
 }
 
+#[tauri::command]
+fn device_list_profiles(db: State<Db>) -> CommandResult<Vec<profiles::DeviceProfile>> {
+    with_db(&db, profiles::list)
+}
+
 /// Development shares `.romie/romie.db` with `pnpm start`, so both builds open the same library.
 fn database_path(app: &tauri::App) -> PathBuf {
     if cfg!(debug_assertions) {
@@ -75,7 +81,8 @@ pub fn run() {
             settings_update,
             rom_list,
             rom_stats,
-            device_list
+            device_list,
+            device_list_profiles
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Pocketsync");

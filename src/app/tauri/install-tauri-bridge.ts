@@ -2,11 +2,16 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
+import type { DeviceProfile } from '@romie/device-profiles';
+
 import type { Device } from '@/types/device';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
 import type { AppSettings } from '@/types/settings';
 
-type WireDates<T> = Omit<T, 'createdAt' | 'updatedAt'> & { createdAt: number; updatedAt: number };
+type WireDates<T> = Omit<T, 'createdAt' | 'updatedAt'> & {
+  createdAt: number | string;
+  updatedAt: number | string;
+};
 
 const withDates = <T extends { createdAt: Date; updatedAt: Date }>(row: WireDates<T>) =>
   ({ ...row, createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt) }) as T;
@@ -71,7 +76,10 @@ export function installTauriBridge() {
     pickFolder: notPortedYet('Choosing a folder'),
     setupSteamDeck: notPortedYet('Setting up the Steam Deck'),
     addGamesToSteam: notPortedYet('Adding games to Steam'),
-    listProfiles: () => Promise.resolve([]),
+    listProfiles: async () =>
+      (await invoke<WireDates<DeviceProfile>[]>('device_list_profiles')).map(
+        withDates<DeviceProfile>
+      ),
     create: notPortedYet('Adding devices'),
     update: notPortedYet('Editing devices'),
     remove: notPortedYet('Removing devices'),
