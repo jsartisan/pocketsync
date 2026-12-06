@@ -384,6 +384,40 @@ fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), St
     add_rom(&*lock(scan.db)?, &draft)
 }
 
+/// The library row for a loose ROM whose bytes are already in memory, such as a patched copy
+/// that is not written yet.
+pub fn draft_for_bytes(system: &str, file_path: &Path, data: Vec<u8>) -> Result<RomDraft, String> {
+    let filename = file_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let size = data.len() as i64;
+    let rom = RomFile {
+        source_path: file_path.to_path_buf(),
+        filename: filename.clone(),
+        rom_filename: filename.clone(),
+        content: RomContent::Loose(Some(data)),
+    };
+    let hashes = hash_rom(&rom, system, size as u64, 0)?;
+    let game = hashes.ramd5.as_deref().and_then(gamedb::lookup);
+    Ok(RomDraft {
+        system: system.to_string(),
+        display_name: match game {
+            Some(game) => game.title.clone(),
+            None => rom_names::clean_display_name(&filename),
+        },
+        region: rom_names::region_from_filename(&filename).to_string(),
+        file_path: file_path.to_string_lossy().into_owned(),
+        filename: filename.clone(),
+        rom_filename: filename,
+        size,
+        md5: hashes.md5,
+        file_crc32: hashes.crc32,
+        ramd5: hashes.ramd5,
+        verified: game.is_some(),
+    })
+}
+
 fn hash_rom(rom: &RomFile, system: &str, size: u64, mtime_ms: i64) -> Result<CachedHashes, String> {
     let ramd5 = ra_hash(rom, system)?;
     let file_hashes = match &rom.content {

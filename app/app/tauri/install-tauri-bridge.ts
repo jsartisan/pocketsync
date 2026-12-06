@@ -13,6 +13,7 @@ import type {
   DeckSetupStepResult,
   DeviceMountStatus,
   ImportStatus,
+  PatchedRom,
   PlayResult,
   RomImportResult,
   SyncStatus,
@@ -118,6 +119,7 @@ export function installTauriBridge() {
       }),
     update: (id, update) => invoke<void>('rom_update', { id, update }),
     scan: () => invoke<RomImportResult>('rom_scan'),
+    patch: (romId) => invoke<ApiResult<PatchedRom | null>>('rom_patch', { romId }),
     // `rom_list` checks every file on each call, so there is no cached availability to clear.
     refresh: () => Promise.resolve(),
     onImportProgress: (callback) => subscribe<ImportStatus>('rom:import-progress', callback),

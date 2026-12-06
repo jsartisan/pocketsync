@@ -31,6 +31,7 @@ import { RomTitle } from './RomTitle';
 import { RomHashRow } from './RomHashRow';
 import { RomDetailCover } from './RomDetailCover';
 import { RomPlayActions } from './RomPlayActions';
+import { RomPatchButton } from './RomPatchButton';
 import { RomAchievements } from './RomAchievements';
 
 export type RomDetailPanelProps = { romId: string; onDeleted: () => void; className?: string };
@@ -160,17 +161,20 @@ export function RomDetailPanel({ romId, onDeleted, className }: RomDetailPanelPr
           <RomHashRow label={hashRow.label} hash={hashRow.hash} />
         </ul>
         <TagsEditor tags={rom.tags ?? []} onChange={handleTagsChange} />
-        <Button
-          variant="destructive"
-          size="sm"
-          className="mt-4 w-full"
-          isDisabled={updating}
-          isPending={deleting}
-          onPress={handleOpenDeleteDialog}
-        >
-          <Icon icon={IconTrash} size="xs" />
-          Delete
-        </Button>
+        <div className="mt-4 flex flex-col gap-2">
+          <RomPatchButton rom={rom} disabled={deleting} />
+          <Button
+            variant="destructive"
+            size="sm"
+            className="w-full"
+            isDisabled={updating}
+            isPending={deleting}
+            onPress={handleOpenDeleteDialog}
+          >
+            <Icon icon={IconTrash} size="xs" />
+            Delete
+          </Button>
+        </div>
       </CardContent>
       <DeleteRomDialog
         isOpen={deleteDialogOpen}
