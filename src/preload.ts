@@ -59,6 +59,7 @@ const deviceApi: DeviceApi = {
   listStorage: () => ipcRenderer.invoke('device:listStorage'),
   pickFolder: () => ipcRenderer.invoke('device:pickFolder'),
   setupSteamDeck: (deviceId: string) => ipcRenderer.invoke('device:setupSteamDeck', deviceId),
+  addGamesToSteam: (deviceId: string) => ipcRenderer.invoke('device:addGamesToSteam', deviceId),
   listProfiles: () => ipcRenderer.invoke('device:listProfiles'),
   create: (data: Device) => ipcRenderer.invoke('device:create', data),
   remove: (id: string) => ipcRenderer.invoke('device:remove', id),
