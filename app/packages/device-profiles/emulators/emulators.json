@@ -18,7 +18,18 @@
       },
       "windows": {},
       "android": {
-        "package": "com.retroarch.aarch64"
+        "package": "com.retroarch.aarch64",
+        "install": {
+          "apk": "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk"
+        },
+        "launch": {
+          "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
+          "extras": {
+            "ROM": "{romPath}",
+            "LIBRETRO": "/data/data/com.retroarch.aarch64/cores/{core}_libretro_android.so",
+            "CONFIGFILE": "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg"
+          }
+        }
       }
     },
     "ppsspp": {
@@ -39,7 +50,16 @@
       },
       "windows": {},
       "android": {
-        "package": "org.ppsspp.ppsspp"
+        "package": "org.ppsspp.ppsspp",
+        "install": {
+          "apk": "https://www.ppsspp.org/files/1_20_4/ppsspp.apk"
+        },
+        "launch": {
+          "activity": ".PpssppActivity",
+          "action": "android.intent.action.VIEW",
+          "category": "android.intent.category.DEFAULT",
+          "data": "{romUri}"
+        }
       }
     },
     "pcsx2": {
@@ -63,7 +83,15 @@
     "aethersx2": {
       "name": "AetherSX2",
       "android": {
-        "package": "xyz.aethersx2.android"
+        "package": "xyz.aethersx2.android",
+        "launch": {
+          "activity": ".EmulationActivity",
+          "action": "android.intent.action.MAIN",
+          "clearTask": true,
+          "extras": {
+            "bootPath": "{romUri}"
+          }
+        }
       }
     },
     "dolphin": {
@@ -84,7 +112,18 @@
       },
       "windows": {},
       "android": {
-        "package": "org.dolphinemu.dolphinemu"
+        "package": "org.dolphinemu.dolphinemu",
+        "install": {
+          "apk": "https://dl.dolphin-emu.org/releases/2609b/dolphin-2609b.apk"
+        },
+        "launch": {
+          "activity": ".ui.main.TvMainActivity",
+          "action": "android.intent.action.MAIN",
+          "category": "android.intent.category.LEANBACK_LAUNCHER",
+          "extras": {
+            "AutoStartFile": "{romUri}"
+          }
+        }
       }
     },
     "duckstation": {
@@ -102,7 +141,18 @@
       },
       "windows": {},
       "android": {
-        "package": "com.github.stenzek.duckstation"
+        "package": "com.github.stenzek.duckstation",
+        "install": "playStore",
+        "launch": {
+          "activity": ".EmulationActivity",
+          "clearTask": true,
+          "extras": {
+            "bootPath": "{romUri}"
+          },
+          "boolExtras": {
+            "resumeState": false
+          }
+        }
       }
     },
     "azahar": {
@@ -123,7 +173,13 @@
       },
       "windows": {},
       "android": {
-        "package": "io.github.lime3ds.android"
+        "package": "io.github.lime3ds.android",
+        "install": "playStore",
+        "launch": {
+          "activity": "org.citra.citra_emu.activities.EmulationActivity",
+          "clearTask": true,
+          "data": "{romUri}"
+        }
       }
     },
     "eden": {
@@ -131,7 +187,15 @@
       "homepage": "https://eden-emu.dev",
       "windows": {},
       "android": {
-        "package": "dev.eden.eden_emulator"
+        "package": "dev.eden.eden_emulator",
+        "install": {
+          "apk": "https://stable.eden-emu.dev/v0.2.1/Eden-Android-v0.2.1-standard.apk"
+        },
+        "launch": {
+          "activity": "org.yuzu.yuzu_emu.activities.EmulationActivity",
+          "action": "android.nfc.action.TECH_DISCOVERED",
+          "data": "{romUri}"
+        }
       }
     }
   },

@@ -121,6 +121,37 @@ pub struct WindowsApp {}
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AndroidApp {
     pub package: String,
+    pub install: Option<AndroidInstall>,
+    pub launch: Option<AndroidLaunch>,
+}
+
+/// The intent that opens a game in the app, as ES-DE starts it. In any value, `{romPath}` stands
+/// for the game file's path, `{romUri}` for a content URI Pocketsync grants the app, and `{core}`
+/// for the RetroArch core.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AndroidLaunch {
+    /// The activity class, relative to the package when it starts with `.`.
+    pub activity: String,
+    pub action: Option<String>,
+    pub category: Option<String>,
+    pub data: Option<String>,
+    #[serde(default)]
+    pub extras: BTreeMap<String, String>,
+    #[serde(default)]
+    pub bool_extras: BTreeMap<String, bool>,
+    /// Start the activity in a fresh task, so a game already running in the app gives way.
+    #[serde(default)]
+    pub clear_task: bool,
+}
+
+/// Where to get the Android app: the official APK, which Android's installer asks the user to
+/// confirm, or the app's Play Store page when the emulator ships nowhere else.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AndroidInstall {
+    Apk(String),
+    PlayStore,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

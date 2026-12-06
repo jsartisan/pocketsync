@@ -27,6 +27,11 @@ export async function installEmulatorWithProgress(emulator: { id: EmulatorId; na
   });
   try {
     const result = await window.emulator.install(emulator.id);
+    if (!result.success && result.error === 'opened-play-store') {
+      const message = result.userMessage ?? result.error;
+      toast.info(message, { id: toastId, description: undefined });
+      throw new EmulatorInstallError(message);
+    }
     if (!result.success) throw new Error(result.userMessage ?? result.error);
     toast.success(`${emulator.name} installed.`, { id: toastId, description: undefined });
   } catch (error) {
