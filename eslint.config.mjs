@@ -21,6 +21,7 @@ export default [
       '**/*.min.js',
       'docs/.vitepress/dist/',
       'docs/.vitepress/cache/',
+      '.agents/',
     ],
   },
 
