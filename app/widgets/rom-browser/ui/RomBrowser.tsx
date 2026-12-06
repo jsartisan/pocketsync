@@ -128,7 +128,10 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
   const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
   const handleClearSelection = () => setSelectedIds([]);
-  const handleOpenRom = (romId: string) => void navigate(gameRoute(scope, romId));
+  const handleOpenRom = (romId: string) => {
+    setSelectedIds([]);
+    void navigate(gameRoute(scope, romId));
+  };
   const handleDetailOpenChange = (open: boolean) => {
     if (!open) handleClearSelection();
   };
@@ -198,7 +201,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
         </div>
       </div>
       {selectedIds.length > 0 && !isMobile ? (
-        <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2">
+        <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2" inert={gameOpen}>
           {selectedIds.length === 1 ? (
             <RomDetailPanel
               romId={selectedIds[0]}
