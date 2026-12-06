@@ -6,6 +6,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { router } from './router';
 import { initAppUpdates } from './shared/lib/app-update';
 import { initAppearance } from './shared/lib/appearance';
+import { initMediaProgress } from './shared/lib/media-progress';
 import { SENTRY_DSN, SENTRY_SAMPLE_RATE } from './sentry.config';
 
 import './app/globals.css';
@@ -22,6 +23,7 @@ if (window.crashReporting?.enabled) {
 
 initAppearance();
 initAppUpdates();
+initMediaProgress();
 
 const container = document.getElementById('app');
 if (!container) throw new Error('Missing #app root element');

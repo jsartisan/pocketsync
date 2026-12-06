@@ -17,7 +17,9 @@ import type {
   SyncOptions,
   SyncStatus,
   ImportStatus,
+  MediaApi,
 } from '@/types/electron-api';
+import type { MediaDownloadStatus } from '@/types/media';
 import type { Rom } from '@/types/rom';
 import type { Device } from '@/types/device';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
@@ -132,6 +134,19 @@ const updateApi: UpdateApi = {
   quitAndInstall: () => ipcRenderer.invoke('update:quitAndInstall'),
 };
 
+const mediaApi: MediaApi = {
+  download: () => ipcRenderer.invoke('media:download'),
+  covers: () => ipcRenderer.invoke('media:covers'),
+  chooseLibraryPath: () => ipcRenderer.invoke('media:chooseLibraryPath'),
+  onProgress: (callback: (status: MediaDownloadStatus) => void) => {
+    const handler = (_event: IpcRendererEvent, status: MediaDownloadStatus) => callback(status);
+    ipcRenderer.on('media:progress', handler);
+    return () => {
+      ipcRenderer.removeListener('media:progress', handler);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld('darkMode', darkModeApi);
 contextBridge.exposeInMainWorld('rom', romApi);
 contextBridge.exposeInMainWorld('device', deviceApi);
@@ -142,6 +157,7 @@ contextBridge.exposeInMainWorld('settings', settingsApi);
 contextBridge.exposeInMainWorld('db', dbApi);
 contextBridge.exposeInMainWorld('diagnostics', diagnosticsApi);
 contextBridge.exposeInMainWorld('ra', retroAchievementsApi);
+contextBridge.exposeInMainWorld('media', mediaApi);
 contextBridge.exposeInMainWorld('crashReporting', { enabled: crashReportingEnabled });
 
 // Note: Global Window interface is declared in src/types/electron.d.ts

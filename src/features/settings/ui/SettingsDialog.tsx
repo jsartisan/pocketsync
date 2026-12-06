@@ -5,6 +5,7 @@ import { Button } from 'ui/components/Button';
 import { Separator } from 'ui/components/Separator';
 import { Dialog, DialogHeader, DialogTitle } from 'ui/components/Dialog';
 
+import { MediaSection } from './MediaSection';
 import { PrivacySection } from './PrivacySection';
 import { DatabaseSection } from './DatabaseSection';
 import { AppearanceSection } from './AppearanceSection';
@@ -31,6 +32,8 @@ export function SettingsDialog() {
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto p-6">
           <AppearanceSection />
+          <Separator />
+          <MediaSection />
           <Separator />
           <RetroAchievementsSection />
           <Separator />
