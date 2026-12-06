@@ -24,6 +24,7 @@ mod steamgriddb;
 mod storage;
 mod sync;
 mod systems;
+mod usb_phones;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -143,8 +144,14 @@ fn device_list_profiles(db: State<Db>) -> CommandResult<Vec<profiles::DeviceProf
 }
 
 #[tauri::command]
-async fn device_list_storage() -> Vec<devices::StorageDevice> {
-    devices::list_storage()
+async fn device_list_storage(db: State<'_, Db>) -> CommandResult<Vec<devices::StorageDevice>> {
+    let library = with_db(&db, |conn| settings::get_value(conn, "libraryPath"))?;
+    Ok(devices::list_storage(library.as_deref().map(Path::new)))
+}
+
+#[tauri::command]
+async fn device_list_usb_phones() -> Vec<usb_phones::UsbPhone> {
+    usb_phones::list()
 }
 
 #[tauri::command]
@@ -816,6 +823,7 @@ pub fn run() {
             device_list,
             device_list_profiles,
             device_list_storage,
+            device_list_usb_phones,
             device_pick_folder,
             device_create,
             device_update,
