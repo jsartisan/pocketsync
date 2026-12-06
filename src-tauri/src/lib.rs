@@ -25,6 +25,7 @@ mod settings;
 mod steamgriddb;
 mod storage;
 mod sync;
+mod system_files;
 mod systems;
 mod usb_phones;
 
@@ -427,6 +428,52 @@ async fn emulator_overview(app: AppHandle) -> CommandResult<emulators::Emulators
         })
     })
     .await?
+}
+
+fn library_systems_and_root(
+    app: &AppHandle,
+) -> CommandResult<(std::collections::BTreeSet<String>, String)> {
+    let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+    with_db(&app.state::<Db>(), |conn| {
+        let systems = library::list_roms(conn)?
+            .into_iter()
+            .map(|rom| rom.system)
+            .collect();
+        Ok((systems, emulators::library_root(conn, &data_dir)?))
+    })
+}
+
+#[tauri::command]
+async fn system_files_status(app: AppHandle) -> CommandResult<Vec<system_files::SystemFiles>> {
+    let (systems, root) = library_systems_and_root(&app)?;
+    blocking(move || system_files::status(&root, &systems)).await
+}
+
+#[tauri::command]
+async fn system_files_add(
+    app: AppHandle,
+) -> CommandResult<api::ApiResult<Option<system_files::AddResult>>> {
+    let (_, root) = library_systems_and_root(&app)?;
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Add BIOS, keys or firmware")
+        .blocking_pick_files()
+    else {
+        return Ok(api::ApiResult::ok(None));
+    };
+    let paths: Vec<PathBuf> = picked
+        .into_iter()
+        .filter_map(|file| file.into_path().ok())
+        .collect();
+    blocking(move || match system_files::add(&root, &paths) {
+        Ok(result) => api::ApiResult::ok(Some(result)),
+        Err(err) => api::ApiResult::fail(
+            err.to_string(),
+            format!("Couldn't copy the files into your library: {err}"),
+        ),
+    })
+    .await
 }
 
 #[tauri::command]
@@ -941,6 +988,8 @@ pub fn run() {
             emulator_install,
             emulator_overview,
             install_game,
+            system_files_status,
+            system_files_add,
             install_remove,
             install_list,
             media_download,

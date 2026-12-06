@@ -1,6 +1,12 @@
 import { SyncError } from '@/errors';
 import type { DeviceProfile } from '@romie/device-profiles';
-import type { EmulatorId, EmulatorInstallProgress, EmulatorsOverview } from './emulator';
+import type {
+  AddSystemFilesResult,
+  EmulatorId,
+  EmulatorInstallProgress,
+  EmulatorsOverview,
+  SystemFiles,
+} from './emulator';
 import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
@@ -150,6 +156,10 @@ export interface EmulatorApi {
   overview(): Promise<EmulatorsOverview>;
   /** Download progress while `install` runs. */
   onInstallProgress(callback: (progress: EmulatorInstallProgress) => void): () => void;
+  /** The BIOS, keys and firmware the library's systems need, and which the library has. */
+  systemFiles(): Promise<SystemFiles[]>;
+  /** Asks for files and copies each into its place in the library's bios folder. `null` when cancelled. */
+  addSystemFiles(): Promise<ApiResult<AddSystemFilesResult | null>>;
 }
 
 export interface RetroAchievementsApi {

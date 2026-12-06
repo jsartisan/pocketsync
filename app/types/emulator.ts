@@ -26,3 +26,22 @@ export type EmulatorInstallProgress = {
   received: number;
   total: number | null;
 };
+
+/** One BIOS, key or firmware a system needs, and whether the library's bios folder has it. */
+export type SystemFileStatus = {
+  label: string;
+  description: string;
+  required: boolean;
+  present: boolean;
+};
+
+export type SystemFiles = {
+  system: SystemCode;
+  files: SystemFileStatus[];
+};
+
+/** What adding picked files did: paths written inside the bios folder, and names not recognised. */
+export type AddSystemFilesResult = {
+  added: string[];
+  unrecognised: string[];
+};
