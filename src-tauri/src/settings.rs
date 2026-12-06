@@ -17,6 +17,21 @@ const STYLES: &[&str] = &[
 ];
 const LAYOUTS: &[&str] = &["list", "grid", "details"];
 const THEMES: &[&str] = &["light", "dark", "system"];
+const REGIONS: &[&str] = &[
+    "USA",
+    "Europe",
+    "Japan",
+    "World",
+    "Asia",
+    "Korea",
+    "China",
+    "Australia",
+    "Brazil",
+    "Canada",
+];
+const LANGUAGES: &[&str] = &[
+    "any", "En", "Ja", "Fr", "De", "Es", "It", "Pt", "Nl", "Sv", "Ko", "Zh",
+];
 
 /// The renderer's `AppSettings`, read from the key/value `settings` table.
 #[derive(Debug, Serialize, PartialEq)]
@@ -32,6 +47,8 @@ pub struct AppSettings {
     crash_reporting: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     library_path: Option<String>,
+    preferred_region: String,
+    preferred_language: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -43,6 +60,8 @@ pub struct SettingsUpdate {
     library_layout: Option<String>,
     favorites_only: Option<bool>,
     crash_reporting: Option<bool>,
+    preferred_region: Option<String>,
+    preferred_language: Option<String>,
 }
 
 fn one_of(value: Option<&String>, allowed: &[&str]) -> Option<String> {
@@ -65,6 +84,10 @@ pub fn get(conn: &Connection) -> rusqlite::Result<AppSettings> {
         favorites_only: all.get("favoritesOnly").map(String::as_str) == Some("true"),
         crash_reporting: all.get("crashReporting").map(String::as_str) != Some("false"),
         library_path: all.get("libraryPath").filter(|p| !p.is_empty()).cloned(),
+        preferred_region: one_of(all.get("preferredRegion"), REGIONS)
+            .unwrap_or_else(|| "USA".into()),
+        preferred_language: one_of(all.get("preferredLanguage"), LANGUAGES)
+            .unwrap_or_else(|| "En".into()),
     })
 }
 
@@ -90,6 +113,12 @@ pub fn update(conn: &Connection, update: SettingsUpdate) -> rusqlite::Result<App
     }
     if let Some(enabled) = update.crash_reporting {
         next.push(("crashReporting", enabled.to_string()));
+    }
+    if let Some(region) = one_of(update.preferred_region.as_ref(), REGIONS) {
+        next.push(("preferredRegion", region));
+    }
+    if let Some(language) = one_of(update.preferred_language.as_ref(), LANGUAGES) {
+        next.push(("preferredLanguage", language));
     }
     for (key, value) in next {
         conn.execute(
@@ -197,6 +226,8 @@ mod tests {
         assert!(settings.crash_reporting);
         assert_eq!(settings.library_layout, None);
         assert!(!settings.favorites_only);
+        assert_eq!(settings.preferred_region, "USA");
+        assert_eq!(settings.preferred_language, "En");
     }
 
     #[test]
@@ -210,6 +241,8 @@ mod tests {
                 crash_reporting: Some(false),
                 favorites_only: Some(true),
                 system_order: Some(vec!["snes".into(), "gba".into()]),
+                preferred_region: Some("Japan".into()),
+                preferred_language: Some("Klingon".into()),
                 ..Default::default()
             },
         )
@@ -219,6 +252,8 @@ mod tests {
         assert!(!saved.crash_reporting);
         assert!(saved.favorites_only);
         assert_eq!(saved.system_order, Some(vec!["snes".into(), "gba".into()]));
+        assert_eq!(saved.preferred_region, "Japan");
+        assert_eq!(saved.preferred_language, "En");
         assert_eq!(get(&conn).unwrap(), saved);
     }
 
