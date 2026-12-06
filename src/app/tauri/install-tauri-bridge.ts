@@ -5,8 +5,15 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 
 import type { DeviceProfile } from '@romie/device-profiles';
 
-import type { Device } from '@/types/device';
-import type { ImportStatus, RomImportResult } from '@/types/electron-api';
+import type { Device, StorageDevice } from '@/types/device';
+import type {
+  ApiResult,
+  DeckSetupStepResult,
+  DeviceMountStatus,
+  ImportStatus,
+  RomImportResult,
+  SyncStatus,
+} from '@/types/electron-api';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
 import type { AppSettings } from '@/types/settings';
 
@@ -22,6 +29,12 @@ const notPortedYet = (name: string) => () =>
   Promise.reject(new Error(`${name} is not available in the Tauri build yet.`));
 
 const noSubscription = () => () => undefined;
+
+/** Listens to a Rust event and returns the unsubscribe function synchronously. */
+function subscribe<T>(event: string, callback: (payload: T) => void) {
+  const unlisten = listen<T>(event, ({ payload }) => callback(payload));
+  return () => void unlisten.then((stop) => stop());
+}
 
 const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 
@@ -84,25 +97,36 @@ export function installTauriBridge() {
 
   window.device = {
     list: async () => (await invoke<WireDates<Device>[]>('device_list')).map(withDates<Device>),
-    listStorage: () => Promise.resolve([]),
-    pickFolder: notPortedYet('Choosing a folder'),
-    setupSteamDeck: notPortedYet('Setting up the Steam Deck'),
-    addGamesToSteam: notPortedYet('Adding games to Steam'),
+    listStorage: () => invoke<StorageDevice[]>('device_list_storage'),
+    pickFolder: () => invoke<StorageDevice | null>('device_pick_folder'),
+    setupSteamDeck: (deviceId) =>
+      invoke<ApiResult<DeckSetupStepResult[]>>('device_setup_steam_deck', { deviceId }),
+    addGamesToSteam: (deviceId) =>
+      invoke<ApiResult<DeckSetupStepResult[]>>('device_add_games_to_steam', { deviceId }),
     listProfiles: async () =>
       (await invoke<WireDates<DeviceProfile>[]>('device_list_profiles')).map(
         withDates<DeviceProfile>
       ),
-    create: notPortedYet('Adding devices'),
-    update: notPortedYet('Editing devices'),
-    remove: notPortedYet('Removing devices'),
-    checkDeviceMount: () => Promise.resolve({ accessible: false }),
-    uploadProfile: notPortedYet('Uploading profiles'),
+    create: async (data) =>
+      withDates<Device>(await invoke<WireDates<Device>>('device_create', { data })),
+    update: (id, update) => invoke<Device>('device_update', { id, update }),
+    remove: (id) => invoke<ApiResult<void>>('device_remove', { id }),
+    checkDeviceMount: (deviceId) => invoke<DeviceMountStatus>('device_check_mount', { deviceId }),
+    uploadProfile: async () => {
+      const result =
+        await invoke<ApiResult<WireDates<DeviceProfile> | null>>('device_upload_profile');
+      if (!result.success || !result.data) return result as ApiResult<DeviceProfile>;
+      return { success: true, data: withDates<DeviceProfile>(result.data) };
+    },
   };
 
   window.sync = {
-    start: notPortedYet('Syncing'),
-    cancel: () => Promise.resolve(),
-    onProgress: noSubscription,
+    start: (tagIds, deviceId, options) =>
+      invoke<SyncStatus>('sync_start', { tagIds, deviceId, options }).catch((message) => {
+        throw new Error(String(message));
+      }),
+    cancel: () => invoke('sync_cancel'),
+    onProgress: (callback) => subscribe<SyncStatus>('sync:progress', callback),
   };
 
   window.db = {
@@ -126,8 +150,8 @@ export function installTauriBridge() {
   };
 
   window.emulator = {
-    play: notPortedYet('Playing games'),
-    install: notPortedYet('Installing emulators'),
+    play: (romId) => invoke<ApiResult<void>>('emulator_play', { romId }),
+    install: (emulatorId) => invoke<ApiResult<void>>('emulator_install', { emulatorId }),
   };
 
   window.ra = {

@@ -10,6 +10,7 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 pub struct System {
     pub code: String,
+    pub display_name: String,
     pub ra_console_id: Option<u32>,
     extensions: Vec<String>,
     #[serde(default)]
@@ -30,6 +31,54 @@ fn registry() -> &'static BTreeMap<String, System> {
 
 pub fn get(code: &str) -> Option<&'static System> {
     registry().get(code)
+}
+
+/// `SYSTEM_CODES` in `src/types/system.ts`, in its order, each with `ESDE_SYSTEM_FOLDERS`' folder.
+const CODES_AND_ESDE_FOLDERS: &[(&str, &str)] = &[
+    ("nes", "nes"),
+    ("snes", "snes"),
+    ("vb", "virtualboy"),
+    ("n64", "n64"),
+    ("gc", "gc"),
+    ("wii", "wii"),
+    ("wiiu", "wiiu"),
+    ("switch", "switch"),
+    ("gb", "gb"),
+    ("gbc", "gbc"),
+    ("gba", "gba"),
+    ("nds", "nds"),
+    ("ndsi", "nds"),
+    ("n3ds", "n3ds"),
+    ("ngp", "ngpc"),
+    ("genesis", "genesis"),
+    ("sms", "mastersystem"),
+    ("gg", "gamegear"),
+    ("psx", "psx"),
+    ("ps2", "ps2"),
+    ("psp", "psp"),
+    ("lynx", "atarilynx"),
+    ("atari2600", "atari2600"),
+    ("pce", "pcengine"),
+    ("msx", "msx"),
+    ("ws", "wonderswancolor"),
+    ("arcade", "arcade"),
+];
+
+/// Every system code, in `SYSTEM_CODES` order.
+pub fn codes() -> impl Iterator<Item = &'static str> {
+    CODES_AND_ESDE_FOLDERS.iter().map(|(code, _)| *code)
+}
+
+/// ES-DE's folder for a system. Unknown codes keep their own name.
+pub fn esde_folder(code: &str) -> &str {
+    CODES_AND_ESDE_FOLDERS
+        .iter()
+        .find(|(known, _)| *known == code)
+        .map_or(code, |(_, folder)| folder)
+}
+
+pub fn display_name(code: &str) -> &str {
+    get(code).map_or(code, |system| system.display_name.as_str())
 }
 
 /// The lower-cased extension with its dot, as Node's `path.extname` returns it.
@@ -93,6 +142,14 @@ pub fn switch_content_kind(filename: &str) -> SwitchContentKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_registry_and_the_esde_table_cover_the_same_systems() {
+        let mut from_table: Vec<_> = codes().collect();
+        from_table.sort_unstable();
+        let from_registry: Vec<_> = registry().keys().map(String::as_str).collect();
+        assert_eq!(from_table, from_registry);
+    }
 
     #[test]
     fn every_folder_alias_names_one_system() {

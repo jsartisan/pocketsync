@@ -1,0 +1,702 @@
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+
+use crate::devices;
+use crate::library::{self, Rom};
+use crate::profiles::{self, DeviceProfile};
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncOptions {
+    pub clean_destination: bool,
+    pub verify_files: bool,
+    pub use_clean_names: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    Idle,
+    Preparing,
+    Copying,
+    Done,
+}
+
+/// The renderer reads `error.message`, as it did from the Electron build's `SyncError`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SyncError {
+    name: &'static str,
+    pub message: String,
+}
+
+impl SyncError {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            name: "SyncError",
+            message: message.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipKind {
+    UnsupportedSystem,
+    UnsupportedFormat,
+    FileExists,
+    MissingSystemMapping,
+    VolumeUnreachable,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkipReason {
+    pub rom: Rom,
+    pub reason: SkipKind,
+    pub details: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FailReason {
+    pub rom: Rom,
+    pub error: SyncError,
+}
+
+/// The renderer's `SyncStatus`. Every selected file ends as processed, skipped or failed.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStatus {
+    pub phase: Phase,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<SyncError>,
+    pub total_files: usize,
+    pub files_processed: usize,
+    pub progress_percent: u32,
+    pub files_skipped: Vec<SkipReason>,
+    pub files_failed: Vec<FailReason>,
+}
+
+/// Holds the status and sends a copy to the renderer on every `notify`.
+struct Notifier<'a> {
+    status: SyncStatus,
+    emit: &'a mut dyn FnMut(&SyncStatus),
+}
+
+impl Notifier<'_> {
+    fn notify(&mut self) {
+        let SyncStatus {
+            total_files,
+            files_processed,
+            ..
+        } = self.status;
+        self.status.progress_percent = if total_files == 0 {
+            0
+        } else {
+            ((files_processed as f64 / total_files as f64) * 100.0).round() as u32
+        };
+        (self.emit)(&self.status);
+    }
+
+    fn phase(&mut self, phase: Phase) -> &mut Self {
+        self.status.phase = phase;
+        self
+    }
+
+    fn current_file(&mut self, name: &str) -> &mut Self {
+        self.status.current_file = Some(name.to_string());
+        self
+    }
+
+    fn skip(&mut self, rom: &Rom, reason: SkipKind, details: String) -> &mut Self {
+        self.status.files_skipped.push(SkipReason {
+            rom: rom.clone(),
+            reason,
+            details,
+        });
+        self.status.files_processed += 1;
+        self
+    }
+
+    fn fail(&mut self, rom: &Rom, message: String) -> &mut Self {
+        self.status.files_failed.push(FailReason {
+            rom: rom.clone(),
+            error: SyncError::new(message),
+        });
+        self.status.files_processed += 1;
+        self
+    }
+}
+
+/// One sync at a time, as in the Electron build: the device it runs for, and its cancel flag.
+#[derive(Default)]
+pub struct SyncState {
+    cancelled: AtomicBool,
+    device: Mutex<Option<String>>,
+}
+
+impl SyncState {
+    pub fn is_syncing(&self, device_id: &str) -> bool {
+        self.device
+            .lock()
+            .is_ok_and(|device| device.as_deref() == Some(device_id))
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    fn begin(&self, device_id: &str) {
+        self.cancelled.store(false, Ordering::SeqCst);
+        if let Ok(mut device) = self.device.lock() {
+            *device = Some(device_id.to_string());
+        }
+    }
+
+    fn end(&self) {
+        if let Ok(mut device) = self.device.lock() {
+            *device = None;
+        }
+    }
+}
+
+/// Everything a sync reads from the library, loaded before any file is touched.
+pub struct SyncSource {
+    mount: PathBuf,
+    profile: DeviceProfile,
+    roms: Vec<Rom>,
+}
+
+pub fn load_source(conn: &Connection, device_id: &str) -> Result<SyncSource, SyncError> {
+    let db_error = |err: rusqlite::Error| SyncError::new(format!("Sync failed: {err}"));
+    let device = devices::find(conn, device_id)
+        .map_err(db_error)?
+        .ok_or_else(|| SyncError::new(format!("Device with id {device_id} not found")))?;
+    let mount = devices::mount_of(&device)
+        .ok_or_else(|| SyncError::new(format!("Device {} has no mount path", device.name)))?;
+    if !Path::new(mount).exists() {
+        return Err(SyncError::new(format!(
+            "Device mount path {mount} is not accessible"
+        )));
+    }
+    let profile = profiles::list(conn)
+        .map_err(db_error)?
+        .into_iter()
+        .find(|profile| profile.id == device.profile_id)
+        .ok_or_else(|| SyncError::new(format!("Device profile {} not found", device.profile_id)))?;
+    Ok(SyncSource {
+        mount: PathBuf::from(mount),
+        profile,
+        roms: library::list_roms(conn).map_err(db_error)?,
+    })
+}
+
+/// Joins a profile path such as `/Roms/` under a mount, the way Node's `path.join` does.
+fn join_under(base: &Path, relative: &str) -> PathBuf {
+    let mut joined = base.to_path_buf();
+    for part in relative.split(['/', '\\']).filter(|part| !part.is_empty()) {
+        joined.push(part);
+    }
+    joined
+}
+
+/// Node's `path.extname`: the last `.suffix`, or empty for dotfiles and names without one.
+fn extname(name: &str) -> &str {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    match base.rfind('.') {
+        Some(0) | None => "",
+        Some(dot) => &base[dot..],
+    }
+}
+
+/// Drops the characters FAT32 and exFAT refuse.
+fn sanitize_filename(name: &str) -> String {
+    name.chars()
+        .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect()
+}
+
+pub fn crc32_file(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = crc32fast::Hasher::new();
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:08x}", hasher.finalize()))
+}
+
+/// The ROMs in the selected tags that the profile can take. The rest are recorded as skipped.
+fn filter_roms<'a>(
+    roms: &'a [Rom],
+    tag_ids: &[String],
+    profile: &DeviceProfile,
+    notifier: &mut Notifier,
+) -> Vec<&'a Rom> {
+    let mut selected = Vec::new();
+    for rom in roms {
+        let tagged = rom
+            .tags
+            .as_ref()
+            .is_some_and(|tags| tags.iter().any(|tag| tag_ids.contains(tag)));
+        if !tagged {
+            continue;
+        }
+        if rom.volume_disconnected {
+            notifier.skip(
+                rom,
+                SkipKind::VolumeUnreachable,
+                "ROM is on a disconnected drive".into(),
+            );
+            continue;
+        }
+        let Some(mapping) = profile.system_mappings.get(&rom.system) else {
+            notifier.skip(
+                rom,
+                SkipKind::UnsupportedSystem,
+                format!(
+                    "System {} not supported by profile {}",
+                    rom.system, profile.name
+                ),
+            );
+            continue;
+        };
+        let extension = extname(&rom.filename);
+        if !mapping
+            .supported_formats
+            .iter()
+            .any(|format| format == extension)
+        {
+            notifier.skip(
+                rom,
+                SkipKind::UnsupportedFormat,
+                format!("Format {extension} not supported for system {}", rom.system),
+            );
+            continue;
+        }
+        selected.push(rom);
+    }
+    selected
+}
+
+/// Copies one ROM, or records why it was skipped or failed. Errs only on a fault that stops the sync.
+fn copy_rom(
+    rom: &Rom,
+    source: &SyncSource,
+    options: SyncOptions,
+    notifier: &mut Notifier,
+) -> Result<(), SyncError> {
+    let profile = &source.profile;
+    let Some(mapping) = profile.system_mappings.get(&rom.system) else {
+        notifier
+            .skip(
+                rom,
+                SkipKind::MissingSystemMapping,
+                format!(
+                    "No system mapping for {} in profile {}",
+                    rom.system, profile.name
+                ),
+            )
+            .notify();
+        return Ok(());
+    };
+    notifier.current_file(&rom.display_name).notify();
+
+    let source_name = Path::new(&rom.file_path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = if options.use_clean_names {
+        format!("{}{}", rom.display_name, extname(&source_name))
+    } else {
+        source_name
+    };
+    let dir = join_under(
+        &join_under(&source.mount, &profile.rom_base_path),
+        &mapping.folder_name,
+    );
+    let destination = dir.join(sanitize_filename(&name));
+    std::fs::create_dir_all(&dir).map_err(|err| SyncError::new(format!("Sync failed: {err}")))?;
+
+    if destination.exists() {
+        notifier
+            .skip(
+                rom,
+                SkipKind::FileExists,
+                format!("File already exists at {}", destination.display()),
+            )
+            .notify();
+        return Ok(());
+    }
+    if let Err(err) = std::fs::copy(&rom.file_path, &destination) {
+        notifier
+            .fail(rom, format!("Failed to copy {}: {err}", rom.filename))
+            .notify();
+        return Ok(());
+    }
+    if options.verify_files {
+        let problem = match crc32_file(&destination) {
+            Ok(crc) if crc == rom.file_crc32 => None,
+            Ok(_) => Some("Copy verification failed: checksum mismatch".to_string()),
+            Err(err) => Some(format!("Failed to verify {}: {err}", rom.filename)),
+        };
+        if let Some(message) = problem {
+            let _ = std::fs::remove_file(&destination);
+            notifier.fail(rom, message).notify();
+            return Ok(());
+        }
+    }
+    notifier.status.files_processed += 1;
+    notifier.notify();
+    Ok(())
+}
+
+const MACOS_DIRS: &[&str] = &[
+    ".Spotlight-V100",
+    ".fseventsd",
+    ".Trashes",
+    ".TemporaryItems",
+];
+
+/// Removes `.DS_Store`, `._*` AppleDouble files and macOS system folders from the tree.
+fn clean_macos_hidden_files(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() && MACOS_DIRS.contains(&name.as_str()) {
+            let _ = std::fs::remove_dir_all(&path);
+        } else if kind.is_dir() {
+            clean_macos_hidden_files(&path);
+        } else if kind.is_file() && (name == ".DS_Store" || name.starts_with("._")) {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+fn copy_all(
+    source: &SyncSource,
+    tag_ids: &[String],
+    options: SyncOptions,
+    cancelled: &AtomicBool,
+    notifier: &mut Notifier,
+) -> Result<(), SyncError> {
+    let destination = join_under(&source.mount, &source.profile.rom_base_path);
+    if options.clean_destination {
+        if let Err(err) = std::fs::remove_dir_all(&destination) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                return Err(SyncError::new(format!(
+                    "Failed to clean destination {}: {err}",
+                    destination.display()
+                )));
+            }
+        }
+    }
+
+    let selected = filter_roms(&source.roms, tag_ids, &source.profile, notifier);
+    notifier.status.total_files = selected.len() + notifier.status.files_skipped.len();
+    notifier.notify();
+    if selected.is_empty() {
+        notifier.phase(Phase::Done).current_file("").notify();
+        return Ok(());
+    }
+
+    notifier.phase(Phase::Copying).notify();
+    for rom in selected {
+        if cancelled.load(Ordering::SeqCst) {
+            return Err(SyncError::new("Sync was cancelled"));
+        }
+        copy_rom(rom, source, options, notifier)?;
+    }
+    clean_macos_hidden_files(&destination);
+    notifier.phase(Phase::Done).current_file("").notify();
+    Ok(())
+}
+
+/// Runs a whole sync for the device, streaming each status to `emit`. Blocks until it finishes.
+pub fn run(
+    state: &SyncState,
+    device_id: &str,
+    tag_ids: &[String],
+    options: SyncOptions,
+    load: impl FnOnce() -> Result<SyncSource, SyncError>,
+    emit: &mut dyn FnMut(&SyncStatus),
+) -> Result<SyncStatus, SyncError> {
+    state.begin(device_id);
+    let mut notifier = Notifier {
+        status: SyncStatus {
+            phase: Phase::Idle,
+            current_file: None,
+            error: None,
+            total_files: 0,
+            files_processed: 0,
+            progress_percent: 0,
+            files_skipped: Vec::new(),
+            files_failed: Vec::new(),
+        },
+        emit,
+    };
+    notifier.phase(Phase::Preparing).notify();
+    let result = load()
+        .and_then(|source| copy_all(&source, tag_ids, options, &state.cancelled, &mut notifier));
+    state.end();
+    match result {
+        Ok(()) => Ok(notifier.status),
+        Err(error) => {
+            notifier.status.error = Some(error.clone());
+            notifier.current_file("").notify();
+            Err(error)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::params;
+
+    struct Library {
+        dir: tempfile::TempDir,
+        conn: Connection,
+        card: PathBuf,
+    }
+
+    const OPTIONS: SyncOptions = SyncOptions {
+        clean_destination: false,
+        verify_files: true,
+        use_clean_names: false,
+    };
+
+    fn library() -> Library {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = crate::db::open(&dir.path().join("romie.db")).unwrap();
+        let card = dir.path().join("card");
+        std::fs::create_dir(&card).unwrap();
+        conn.execute(
+            "INSERT INTO devices (id, createdAt, updatedAt, name, profileId, deviceInfo) VALUES ('sd', 1, 1, 'SD', 'onion-os', ?1)",
+            params![serde_json::json!({ "mount": card, "size": 1 }).to_string()],
+        )
+        .unwrap();
+        Library { dir, conn, card }
+    }
+
+    fn add_rom(lib: &Library, id: &str, system: &str, file: &str, tags: &str) {
+        let path = lib.dir.path().join(file);
+        std::fs::write(&path, id.as_bytes()).unwrap();
+        let crc = crc32_file(&path).unwrap();
+        lib.conn
+            .execute(
+                "INSERT INTO roms (id, createdAt, updatedAt, system, displayName, region, filePath, filename, romFilename, size, md5, fileCrc32, verified, tags)
+                 VALUES (?1, 1, 1, ?2, ?3, 'USA', ?4, ?5, ?5, 3, ?1, ?6, 0, ?7)",
+                params![id, system, format!("{id}: The Game"), path.to_str(), file, crc, tags],
+            )
+            .unwrap();
+    }
+
+    fn sync(
+        lib: &Library,
+        options: SyncOptions,
+    ) -> (Result<SyncStatus, SyncError>, Vec<SyncStatus>) {
+        let state = SyncState::default();
+        let mut events = Vec::new();
+        let result = run(
+            &state,
+            "sd",
+            &["handheld".to_string()],
+            options,
+            || load_source(&lib.conn, "sd"),
+            &mut |status| events.push(status.clone()),
+        );
+        assert!(
+            !state.is_syncing("sd"),
+            "the device is free once the sync ends"
+        );
+        (result, events)
+    }
+
+    fn skipped(status: &SyncStatus) -> Vec<(&str, SkipKind)> {
+        status
+            .files_skipped
+            .iter()
+            .map(|skip| (skip.rom.id.as_str(), skip.reason))
+            .collect()
+    }
+
+    #[test]
+    fn copies_tagged_roms_into_the_profile_folders_then_skips_them() {
+        let lib = library();
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        add_rom(&lib, "mario", "snes", "Mario.sfc", r#"["handheld"]"#);
+        add_rom(&lib, "other", "gb", "Other.gb", r#"["rpg"]"#);
+        add_rom(&lib, "zipped", "gb", "Zipped.txt", r#"["handheld"]"#);
+        add_rom(&lib, "wiiu", "wiiu", "Game.wux", r#"["handheld"]"#);
+
+        let (first, events) = sync(&lib, OPTIONS);
+        let first = first.unwrap();
+        assert_eq!(first.phase, Phase::Done);
+        assert_eq!(first.total_files, 4);
+        assert_eq!(first.files_processed, 4);
+        assert_eq!(first.progress_percent, 100);
+        assert_eq!(
+            skipped(&first),
+            [
+                ("zipped", SkipKind::UnsupportedFormat),
+                ("wiiu", SkipKind::UnsupportedSystem)
+            ]
+        );
+        assert_eq!(events.first().unwrap().phase, Phase::Preparing);
+        assert!(events
+            .iter()
+            .any(|status| status.current_file.as_deref() == Some("tetris: The Game")));
+        assert_eq!(
+            std::fs::read(lib.card.join("Roms/GB/Tetris.gb")).unwrap(),
+            b"tetris"
+        );
+        assert!(lib.card.join("Roms/SFC/Mario.sfc").exists());
+        assert!(!lib.card.join("Roms/GB/Other.gb").exists());
+
+        let (second, _) = sync(&lib, OPTIONS);
+        let second = second.unwrap();
+        assert_eq!(
+            skipped(&second)[2..],
+            [
+                ("tetris", SkipKind::FileExists),
+                ("mario", SkipKind::FileExists)
+            ]
+        );
+        assert!(second.files_failed.is_empty());
+    }
+
+    #[test]
+    fn clean_names_drop_characters_fat32_refuses_and_clean_destination_wipes_first() {
+        let lib = library();
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        std::fs::create_dir_all(lib.card.join("Roms/GB")).unwrap();
+        std::fs::write(lib.card.join("Roms/GB/Stale.gb"), b"old").unwrap();
+        std::fs::write(lib.card.join("Roms/GB/._Tetris.gb"), b"apple").unwrap();
+
+        let options = SyncOptions {
+            clean_destination: true,
+            use_clean_names: true,
+            ..OPTIONS
+        };
+        sync(&lib, options).0.unwrap();
+        let names: Vec<_> = std::fs::read_dir(lib.card.join("Roms/GB"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, ["tetris The Game.gb"]);
+    }
+
+    #[test]
+    fn a_checksum_mismatch_fails_the_file_and_removes_the_copy() {
+        let lib = library();
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        lib.conn
+            .execute("UPDATE roms SET fileCrc32 = 'deadbeef'", [])
+            .unwrap();
+        let status = sync(&lib, OPTIONS).0.unwrap();
+        assert_eq!(status.files_failed.len(), 1);
+        assert_eq!(
+            status.files_failed[0].error.message,
+            "Copy verification failed: checksum mismatch"
+        );
+        assert!(!lib.card.join("Roms/GB/Tetris.gb").exists());
+    }
+
+    #[test]
+    fn a_rom_on_a_disconnected_drive_is_skipped_only_when_selected() {
+        let lib = library();
+        add_rom(&lib, "here", "gb", "Here.gb", r#"["handheld"]"#);
+        for (id, tags) in [
+            ("offline", r#"["handheld"]"#),
+            ("offline-other", r#"["rpg"]"#),
+        ] {
+            lib.conn
+                .execute(
+                    "INSERT INTO roms (id, createdAt, updatedAt, system, displayName, region, filePath, filename, romFilename, size, md5, fileCrc32, verified, tags)
+                     VALUES (?1, 1, 1, 'gb', ?1, 'USA', ?2, 'x.gb', 'x.gb', 1, ?1, '0', 0, ?3)",
+                    params![id, format!("/Volumes/NoSuchDrive/{id}.gb"), tags],
+                )
+                .unwrap();
+        }
+        let status = sync(&lib, OPTIONS).0.unwrap();
+        assert_eq!(skipped(&status), [("offline", SkipKind::VolumeUnreachable)]);
+        assert_eq!(status.files_processed, 2);
+    }
+
+    #[test]
+    fn a_cancelled_sync_stops_before_the_next_file() {
+        let lib = library();
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        let state = SyncState::default();
+        let mut cancel_on_copy = |status: &SyncStatus| {
+            if status.phase == Phase::Copying {
+                state.cancel();
+            }
+        };
+        let error = run(
+            &state,
+            "sd",
+            &["handheld".to_string()],
+            OPTIONS,
+            || load_source(&lib.conn, "sd"),
+            &mut cancel_on_copy,
+        )
+        .unwrap_err();
+        assert_eq!(error.message, "Sync was cancelled");
+        assert!(!lib.card.join("Roms/GB/Tetris.gb").exists());
+    }
+
+    #[test]
+    fn refuses_a_device_whose_folder_is_gone() {
+        let lib = library();
+        std::fs::remove_dir(&lib.card).unwrap();
+        let (result, events) = sync(&lib, OPTIONS);
+        let error = result.unwrap_err();
+        assert_eq!(
+            error.message,
+            format!("Device mount path {} is not accessible", lib.card.display())
+        );
+        assert_eq!(events.last().unwrap().error.as_ref(), Some(&error));
+    }
+
+    #[test]
+    fn serializes_like_the_renderer_types() {
+        let lib = library();
+        add_rom(&lib, "zipped", "gb", "Zipped.txt", r#"["handheld"]"#);
+        let status = serde_json::to_value(sync(&lib, OPTIONS).0.unwrap()).unwrap();
+        assert_eq!(status["phase"], "done");
+        assert_eq!(status["filesSkipped"][0]["reason"], "unsupported_format");
+        assert_eq!(
+            status["filesSkipped"][0]["rom"]["displayName"],
+            "zipped: The Game"
+        );
+        assert_eq!(status["progressPercent"], 100);
+    }
+
+    #[test]
+    fn path_helpers_match_node() {
+        assert_eq!(
+            join_under(Path::new("/m"), "/Roms/"),
+            PathBuf::from("/m/Roms")
+        );
+        assert_eq!(extname("a.b.gb"), ".gb");
+        assert_eq!(extname(".hidden"), "");
+        assert_eq!(sanitize_filename("Zelda: A <Link>?"), "Zelda A Link");
+    }
+}
