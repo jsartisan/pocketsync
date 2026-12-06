@@ -315,11 +315,22 @@ fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), St
         .len;
     let size = len as i64;
     let file_path = rom.source_path.to_string_lossy().into_owned();
-    if reclassify_known_file(&*lock(scan.db)?, &file_path, size, system)? {
-        return Ok(());
+    let mtime_ms = scan_cache::mtime_ms(&rom.source_path);
+    let known = known_file(&*lock(scan.db)?, &file_path, size)?;
+    if let Some(known) = known {
+        scan.cache.borrow_mut().record(
+            &rom.source_path,
+            CachedHashes {
+                size: len,
+                mtime_ms,
+                md5: known.md5.clone(),
+                crc32: known.crc32.clone(),
+                ramd5: known.ramd5.clone(),
+            },
+        );
+        return reclassify_known_file(&*lock(scan.db)?, &known, system);
     }
 
-    let mtime_ms = scan_cache::mtime_ms(&rom.source_path);
     let cached = scan
         .cache
         .borrow()
@@ -478,37 +489,50 @@ fn sampled_hashes(path: &Path, size: u64) -> std::io::Result<FileHashes> {
 /// hashing a library of disc images takes minutes. Its row only takes the system the file is
 /// classified as now, which fixes rows an older import filed wrongly, such as a Wii `.rvz` filed
 /// as GameCube. Returns whether the row was moved to another system.
-fn reclassify_known_file(
-    conn: &Connection,
-    file_path: &str,
-    size: i64,
-    system: &str,
-) -> Result<bool, String> {
-    let existing: Option<(String, String, i64, String)> = conn
-        .query_row(
-            "SELECT id, filename, size, system FROM roms WHERE filePath = ?1 LIMIT 1",
-            [file_path],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-        )
-        .optional()
-        .map_err(|err| err.to_string())?;
-    let Some((id, filename, existing_size, existing_system)) = existing else {
-        return Ok(false);
-    };
-    if existing_size != size {
-        return Ok(false);
-    }
-    if existing_system == system {
+/// A row already imported from this file, while the file keeps the size it had then.
+struct KnownFile {
+    id: String,
+    filename: String,
+    system: String,
+    md5: String,
+    crc32: String,
+    ramd5: Option<String>,
+}
+
+fn known_file(conn: &Connection, file_path: &str, size: i64) -> Result<Option<KnownFile>, String> {
+    conn.query_row(
+        "SELECT id, filename, system, md5, fileCrc32, ramd5 FROM roms WHERE filePath = ?1 AND size = ?2 LIMIT 1",
+        params![file_path, size],
+        |row| {
+            Ok(KnownFile {
+                id: row.get(0)?,
+                filename: row.get(1)?,
+                system: row.get(2)?,
+                md5: row.get(3)?,
+                crc32: row.get(4)?,
+                ramd5: row.get(5)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(|err| err.to_string())
+}
+
+/// A file imported again under the same system is a duplicate. Under another system, its row
+/// moves to that system.
+fn reclassify_known_file(conn: &Connection, known: &KnownFile, system: &str) -> Result<(), String> {
+    if known.system == system {
+        let filename = &known.filename;
         return Err(format!(
             "ROM \"{filename}\" already exists (duplicate of \"{filename}\")"
         ));
     }
     conn.execute(
         "UPDATE roms SET system = ?2, updatedAt = ?3 WHERE id = ?1",
-        params![id, system, now_ms()],
+        params![known.id, system, now_ms()],
     )
     .map_err(|err| err.to_string())?;
-    Ok(true)
+    Ok(())
 }
 
 fn now_ms() -> i64 {
@@ -990,6 +1014,21 @@ mod tests {
             .query_row("SELECT md5 FROM roms", [], |row| row.get(0))
             .unwrap();
         assert_eq!(md5, "from-the-cache");
+    }
+
+    #[test]
+    fn rescanning_a_library_imported_before_the_cache_saves_its_hashes() {
+        let lib = library();
+        fs::write(lib.roms().join("Tetris (World).gb"), rom_bytes(1)).unwrap();
+        lib.import();
+        let cache_path = ScanCache::file_path(lib.dir.path());
+        fs::remove_file(&cache_path).unwrap();
+
+        lib.import();
+
+        let saved = fs::read_to_string(&cache_path).unwrap();
+        assert!(saved.contains("roms/Tetris (World).gb"), "{saved}");
+        assert!(saved.contains(&hex(&Md5::digest(rom_bytes(1)))), "{saved}");
     }
 
     #[test]
