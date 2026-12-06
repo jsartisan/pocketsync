@@ -9,4 +9,6 @@ export interface MediaDownloadStatus {
   missing: string[];
   /** Games that got any Steam art. Null when no SteamGridDB key is saved. */
   steam: { found: number; error?: string } | null;
+  /** The first failure, such as a cover that couldn't be saved to the library drive. */
+  error?: string;
 }

@@ -670,7 +670,7 @@ fn cover_response(app: &AppHandle, request_path: &str) -> tauri::http::Response<
     let bytes = rom.and_then(|rom| {
         roots.iter().find_map(|root| {
             let file = media::media_file_path(root, &rom, libretro::MediaKind::Covers);
-            std::fs::read(file).ok()
+            storage::read(&file).ok()
         })
     });
     match bytes {

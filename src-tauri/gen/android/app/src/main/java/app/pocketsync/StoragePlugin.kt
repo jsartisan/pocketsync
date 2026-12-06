@@ -25,6 +25,7 @@ import app.tauri.plugin.Plugin
 class DocumentArgs {
   lateinit var docId: String
   var mode: String? = null
+  var name: String? = null
 }
 
 /**
@@ -126,19 +127,76 @@ class StoragePlugin(private val activity: Activity) : Plugin(activity) {
   fun listDir(invoke: Invoke) = run(invoke) { args ->
     val parent = documentUri(args.docId)
     val children = DocumentsContract.buildChildDocumentsUriUsingTree(parent, args.docId)
-    val names = JSArray()
+    val entries = JSArray()
     activity.contentResolver.query(
       children,
-      arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+      arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED),
       null,
       null,
       null
     )?.use { cursor ->
-      while (cursor.moveToNext()) names.put(cursor.getString(0))
+      while (cursor.moveToNext()) {
+        val entry = JSObject()
+        entry.put("name", cursor.getString(0))
+        if (!cursor.isNull(1)) entry.put("modified", cursor.getLong(1))
+        entries.put(entry)
+      }
     } ?: throw IllegalStateException("Could not list ${args.docId}")
     val result = JSObject()
-    result.put("names", names)
+    result.put("entries", entries)
     result
+  }
+
+  private fun exists(docId: String): Boolean = try {
+    activity.contentResolver.query(documentUri(docId), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+      ?.use { it.moveToFirst() } ?: false
+  } catch (ex: Exception) {
+    false
+  }
+
+  /** The parent of "vol:a/b" is "vol:a"; of "vol:a" it is the volume root "vol:". */
+  private fun parentOf(docId: String): String {
+    val slash = docId.lastIndexOf('/')
+    return if (slash >= 0) docId.substring(0, slash) else docId.substring(0, docId.indexOf(':') + 1)
+  }
+
+  private fun nameOf(docId: String): String = docId.substring(maxOf(docId.lastIndexOf('/'), docId.indexOf(':')) + 1)
+
+  private fun ensureDir(docId: String) {
+    if (docId.endsWith(":") || exists(docId)) return
+    val parent = parentOf(docId)
+    ensureDir(parent)
+    DocumentsContract.createDocument(
+      activity.contentResolver,
+      documentUri(parent),
+      DocumentsContract.Document.MIME_TYPE_DIR,
+      nameOf(docId)
+    ) ?: throw IllegalStateException("Could not create the folder $docId")
+  }
+
+  @Command
+  fun createFile(invoke: Invoke) = run(invoke) { args ->
+    if (!exists(args.docId)) {
+      val parent = parentOf(args.docId)
+      ensureDir(parent)
+      DocumentsContract.createDocument(
+        activity.contentResolver,
+        documentUri(parent),
+        "application/octet-stream",
+        nameOf(args.docId)
+      ) ?: throw IllegalStateException("Could not create ${args.docId}")
+    }
+    JSObject()
+  }
+
+  @Command
+  fun rename(invoke: Invoke) = run(invoke) { args ->
+    val name = args.name ?: throw IllegalArgumentException("rename needs a name")
+    val target = parentOf(args.docId).let { if (it.endsWith(":")) "$it$name" else "$it/$name" }
+    if (exists(target)) DocumentsContract.deleteDocument(activity.contentResolver, documentUri(target))
+    DocumentsContract.renameDocument(activity.contentResolver, documentUri(args.docId), name)
+      ?: throw IllegalStateException("Could not rename ${args.docId}")
+    JSObject()
   }
 
   @Command
