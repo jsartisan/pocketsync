@@ -58,3 +58,16 @@ describe('summarizeSync', () => {
     expect(texts(status(2, [], 2))).toEqual(['All 2 files failed to copy', 'No files were copied']);
   });
 });
+
+describe('summarizeSync with saves', () => {
+  it('adds a line for the saves the sync moved', () => {
+    const synced: SyncStatus = {
+      ...status(0),
+      saves: { supported: true, toLibrary: 2, toDevice: 0, conflicts: [], failed: [] },
+    };
+    expect(texts(synced)).toEqual([
+      'No files found matching your criteria',
+      'Brought 2 saves into the library',
+    ]);
+  });
+});

@@ -18,6 +18,18 @@
     "maxWidth": 1024,
     "maxHeight": 1024
   },
+  "saveLocations": [
+    {
+      "emulator": "retroarch",
+      "kind": "saves",
+      "path": "/Emulation/saves/retroarch/{folderName}/"
+    },
+    {
+      "emulator": "retroarch",
+      "kind": "states",
+      "path": "/Emulation/states/retroarch/{folderName}/"
+    }
+  ],
   "systemMappings": {
     "nes": {
       "folderName": "nes",

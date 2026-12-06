@@ -1,5 +1,6 @@
 import { PageLayout } from '@/widgets/page-layout/ui/PageLayout';
 import { DeviceSync } from '@/features/device-sync/ui/DeviceSync';
+import { DeviceSavesCard } from '@/features/device-saves/ui/DeviceSavesCard';
 import { DeckSetupCard } from '@/features/deck-setup/ui/DeckSetupCard';
 import { SteamShortcutsCard } from '@/features/deck-setup/ui/SteamShortcutsCard';
 import { useDevicesQuery } from '@/entities/device/hooks/useDevicesQuery';
@@ -34,6 +35,9 @@ export function DevicePage({ deviceId }: DevicePageProps) {
           isDeviceConnected={!!mountStatus?.accessible}
           romBasePath={profile?.romBasePath}
         />
+        {profile?.saveLocations?.length ? (
+          <DeviceSavesCard deviceId={deviceId} isDeviceConnected={!!mountStatus?.accessible} />
+        ) : null}
         {profile?.id === 'steamdeck' ? (
           <>
             <DeckSetupCard deviceId={deviceId} />

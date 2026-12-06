@@ -2,6 +2,7 @@ import type {
   RomApi,
   DeviceApi,
   SyncApi,
+  SavesApi,
   DarkModeApi,
   UpdateApi,
   UtilApi,
@@ -19,6 +20,7 @@ declare global {
     rom: RomApi;
     device: DeviceApi;
     sync: SyncApi;
+    saves: SavesApi;
     settings: SettingsApi;
     db: DatabaseApi;
     diagnostics: DiagnosticsApi;

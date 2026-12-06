@@ -1,6 +1,7 @@
 // TODO: Fix this. Obviously bad if we ever want to expose this as it's
 // own package.
 import { SystemCode } from '@/types/system';
+import type { SaveLocation } from '@/types/saves';
 
 export interface SystemMapping {
   folderName: string;
@@ -29,6 +30,8 @@ export interface DeviceProfile {
   biosBasePath?: string; // e.g., "/BIOS/"
   artworkConfig?: ArtworkConfig;
   systemMappings: Partial<Record<SystemCode, DeviceSystemProfile>>;
+  /** Where the device's emulators keep saves and states, synced both ways with the library. */
+  saveLocations?: SaveLocation[];
   isBuiltIn?: boolean;
   createdAt: Date;
   updatedAt: Date;

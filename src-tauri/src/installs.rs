@@ -105,7 +105,7 @@ pub fn plan_install(
 
 /// Copies to a hidden file beside `to` and renames it, so a cut-off copy never looks installed.
 /// Keeps the source's modified time, which save syncing compares.
-fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     if let Some(dir) = to.parent() {
         fs::create_dir_all(dir)?;
     }

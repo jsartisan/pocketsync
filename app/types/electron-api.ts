@@ -1,4 +1,5 @@
 import { SyncError } from '@/errors';
+import type { SaveSide, SavesReport } from '@/types/saves';
 import type { DeviceProfile } from '@romie/device-profiles';
 import type { EmulatorId, EmulatorInstallProgress, EmulatorsOverview } from './emulator';
 import type { Rom, RomDatabaseStats } from './rom';
@@ -185,6 +186,8 @@ export interface SyncStatus {
   filesSkipped: SyncSkipReason[];
   /** Files that failed to copy or verify */
   filesFailed: SyncFailReason[];
+  /** Saves and states synced both ways, when the device's profile names save folders */
+  saves?: SavesReport;
 }
 
 export interface SyncWarning {
@@ -218,6 +221,12 @@ export interface SyncApi {
   start(tagIds: string[], deviceId: string, options: SyncOptions): Promise<SyncStatus>;
   cancel(): Promise<void>;
   onProgress(callback: (progress: SyncStatus) => void): () => void;
+}
+
+export interface SavesApi {
+  preview(deviceId: string): Promise<SavesReport>;
+  sync(deviceId: string): Promise<SavesReport>;
+  resolve(deviceId: string, key: string, keep: SaveSide): Promise<void>;
 }
 
 export interface UtilApi {

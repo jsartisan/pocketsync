@@ -388,6 +388,7 @@ pub fn add_profile(conn: &Connection, text: &str) -> rusqlite::Result<ApiResult<
         description: None,
         artwork_config: None,
         system_mappings,
+        save_locations: Vec::new(),
         is_built_in: false,
         version: Some(1),
         created_at: Value::from(now),
