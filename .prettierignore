@@ -8,6 +8,9 @@ build/
 # Dependencies
 node_modules/
 
+# Vendored agent skills (pstack), synced by .agents/pstack/sync.sh
+.agents/
+
 # Generated files
 *.min.js
 *.min.css

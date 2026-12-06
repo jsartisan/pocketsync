@@ -1,0 +1,40 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test *)",
+      "Bash(npm run lint *)",
+      "Bash(git fetch origin *)",
+      "Bash(git merge origin/main)",
+      "Bash(git merge --no-edit origin/main)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/pstack/hooks/session-start.sh claude"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path' | { read -r f; case \"$f\" in *.js|*.cjs|*.mjs|*.ts|*.vue) npx --no eslint --fix \"$f\" >/dev/null 2>&1 || true ;; esac; case \"$f\" in *.js|*.cjs|*.mjs|*.ts|*.vue|*.json|*.md|*.yml|*.yaml|*.less|*.css) npx --no prettier --write --ignore-unknown \"$f\" >/dev/null 2>&1 || true ;; esac; }",
+            "timeout": 30,
+            "statusMessage": "Running eslint --fix and prettier..."
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true
+  }
+}
