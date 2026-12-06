@@ -1,5 +1,6 @@
 use super::catalog::{
-    emulator, player, EmulatorId, Player, Standalone, MACOS_CORES, PPSSPP_BUNDLE_ID,
+    emulator, player, EmulatorId, Player, Standalone, MACOS_CORES, PCSX2_MACOS_INI,
+    PPSSPP_BUNDLE_ID,
 };
 use crate::systems;
 
@@ -94,6 +95,11 @@ pub enum PreLaunch {
     Run {
         command: String,
         args: Vec<String>,
+    },
+    /// Set these `(section, key, value)` entries in an INI file, keeping every other line.
+    SetIniValues {
+        path: String,
+        values: Vec<(String, String, String)>,
     },
 }
 
@@ -224,7 +230,73 @@ pub fn build_launch_command(
                 },
             ],
         },
+        // PCSX2 reads its folders from PCSX2.ini and finds the BIOS by scanning the BIOS folder.
+        // `-batch` quits PCSX2 when the game closes, so a local copy's saves sync right after.
+        Player::Standalone(Standalone::Pcsx2) => {
+            let states = layout.states(id, system);
+            let entry = |section: &str, key: &str, value: String| {
+                (section.to_string(), key.to_string(), value)
+            };
+            LaunchCommand {
+                emulator: id,
+                command,
+                args: vec!["-batch".into(), "--".into(), rom],
+                prepare: vec![
+                    PreLaunch::CreateDir(saves.clone()),
+                    PreLaunch::CreateDir(states.clone()),
+                    PreLaunch::SetIniValues {
+                        path: expand_home(PCSX2_MACOS_INI, &paths.home_dir),
+                        values: vec![
+                            entry("UI", "SetupWizardIncomplete", "false".into()),
+                            entry("Folders", "Bios", layout.bios()),
+                            entry("Folders", "MemoryCards", saves),
+                            entry("Folders", "Savestates", states),
+                        ],
+                    },
+                ],
+            }
+        }
     })
+}
+
+/// `contents` with each `(section, key, value)` set: replaced where the key exists, added at the
+/// end of its section otherwise, and the section added when missing.
+pub fn set_ini_values(contents: &str, values: &[(String, String, String)]) -> String {
+    let mut lines: Vec<String> = contents.lines().map(str::to_string).collect();
+    for (section, key, value) in values {
+        let entry = format!("{key} = {value}");
+        let header = format!("[{section}]");
+        let Some(start) = lines.iter().position(|line| line.trim() == header) else {
+            if lines.last().is_some_and(|line| !line.trim().is_empty()) {
+                lines.push(String::new());
+            }
+            lines.push(header);
+            lines.push(entry);
+            continue;
+        };
+        let end = lines[start + 1..]
+            .iter()
+            .position(|line| line.trim_start().starts_with('['))
+            .map_or(lines.len(), |offset| start + 1 + offset);
+        let existing = (start + 1..end).find(|&index| {
+            lines[index]
+                .split_once('=')
+                .is_some_and(|(name, _)| name.trim() == key)
+        });
+        match existing {
+            Some(index) => lines[index] = entry,
+            None => {
+                let last_entry = (start + 1..end)
+                    .rev()
+                    .find(|&index| !lines[index].trim().is_empty())
+                    .unwrap_or(start);
+                lines.insert(last_entry + 1, entry);
+            }
+        }
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
 }
 
 /// RetroArch's config syntax: one `key = "value"` per line.
@@ -399,9 +471,9 @@ mod tests {
 
     #[test]
     fn returns_a_typed_error_for_a_system_with_no_emulator() {
-        let error = build("ps2", "/roms/a.iso", &paths()).unwrap_err();
-        assert_eq!(error, LaunchError::UnsupportedSystem("ps2".into()));
-        assert_eq!(error.message(), "No emulator for PS2 yet.");
+        let error = build("switch", "/roms/a.nsp", &paths()).unwrap_err();
+        assert_eq!(error, LaunchError::UnsupportedSystem("switch".into()));
+        assert_eq!(error.message(), "No emulator for Switch yet.");
     }
 
     #[test]
@@ -424,5 +496,85 @@ mod tests {
         );
         assert_eq!(dirname("/home/deck/x/config"), "/home/deck/x");
         assert_eq!(basename("/home/deck/42"), "42");
+    }
+
+    #[test]
+    fn launches_a_ps2_game_in_pcsx2_with_library_bios_memory_cards_and_states() {
+        let rom = "/Volumes/SSD/Emulation/roms/ps2/Okami.chd";
+        let pcsx2 = LaunchPaths {
+            app_path: Some("/Applications/PCSX2.app".into()),
+            ..paths()
+        };
+        let launch = build("ps2", rom, &pcsx2).unwrap();
+        let entry = |section: &str, key: &str, value: &str| {
+            (section.to_string(), key.to_string(), value.to_string())
+        };
+        assert_eq!(
+            launch,
+            LaunchCommand {
+                emulator: EmulatorId::Pcsx2,
+                command: "/Applications/PCSX2.app/Contents/MacOS/PCSX2".into(),
+                args: vec!["-batch".into(), "--".into(), rom.into()],
+                prepare: vec![
+                    PreLaunch::CreateDir("/Volumes/SSD/Emulation/saves/pcsx2/ps2".into()),
+                    PreLaunch::CreateDir("/Volumes/SSD/Emulation/states/pcsx2/ps2".into()),
+                    PreLaunch::SetIniValues {
+                        path: "/Users/pawan/Library/Application Support/PCSX2/inis/PCSX2.ini"
+                            .into(),
+                        values: vec![
+                            entry("UI", "SetupWizardIncomplete", "false"),
+                            entry("Folders", "Bios", "/Volumes/SSD/Emulation/bios"),
+                            entry(
+                                "Folders",
+                                "MemoryCards",
+                                "/Volumes/SSD/Emulation/saves/pcsx2/ps2"
+                            ),
+                            entry(
+                                "Folders",
+                                "Savestates",
+                                "/Volumes/SSD/Emulation/states/pcsx2/ps2"
+                            ),
+                        ],
+                    },
+                ],
+            }
+        );
+    }
+
+    #[test]
+    fn a_missing_pcsx2_is_reported_by_name() {
+        let pcsx2 = LaunchPaths {
+            app_path: None,
+            ..paths()
+        };
+        assert_eq!(
+            build("ps2", "/x/Okami.chd", &pcsx2),
+            Err(LaunchError::EmulatorNotInstalled(EmulatorId::Pcsx2))
+        );
+    }
+
+    #[test]
+    fn sets_ini_values_in_place_keeping_every_other_line() {
+        let entry = |section: &str, key: &str, value: &str| {
+            (section.to_string(), key.to_string(), value.to_string())
+        };
+        let before = "[UI]\nTheme = darkfusion\nSetupWizardIncomplete = true\n\n[Folders]\nBios = bios\nCheats = cheats\n\n[EmuCore]\nSpeedhacks = true\n";
+        let after = set_ini_values(
+            before,
+            &[
+                entry("UI", "SetupWizardIncomplete", "false"),
+                entry("Folders", "Bios", "/SSD/bios"),
+                entry("Folders", "MemoryCards", "/SSD/saves"),
+                entry("Pad1", "Type", "DualShock2"),
+            ],
+        );
+        assert_eq!(
+            after,
+            "[UI]\nTheme = darkfusion\nSetupWizardIncomplete = false\n\n[Folders]\nBios = /SSD/bios\nCheats = cheats\nMemoryCards = /SSD/saves\n\n[EmuCore]\nSpeedhacks = true\n\n[Pad1]\nType = DualShock2\n"
+        );
+        assert_eq!(
+            set_ini_values("", &[entry("UI", "SetupWizardIncomplete", "false")]),
+            "[UI]\nSetupWizardIncomplete = false\n"
+        );
     }
 }

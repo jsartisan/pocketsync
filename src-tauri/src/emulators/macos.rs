@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::catalog::MacHost;
-use super::install::DmgInstall;
-use super::launch::{expand_home, Core, LaunchCommand, PreLaunch};
+use super::install::{AppInstall, Archive};
+use super::launch::{expand_home, set_ini_values, Core, LaunchCommand, PreLaunch};
 use super::{download, run, unzip_flat};
 
 /// The first of the spec's app bundles present on disk.
@@ -62,9 +62,61 @@ impl Drop for TempDir {
     }
 }
 
-/// Copies the app bundle out of the disk image into the first writable destination and returns
-/// where it landed. Does nothing when any destination already holds the app.
-pub fn install_dmg(install: &DmgInstall) -> Result<String, String> {
+/// The one app bundle at the root of an extracted tarball.
+fn find_bundle(dir: &Path) -> Result<PathBuf, String> {
+    fs::read_dir(dir)
+        .map_err(|err| err.to_string())?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "app"))
+        .ok_or_else(|| "The download did not contain an app".to_string())
+}
+
+/// Copies the bundle beside the destination, then renames it, so a failed copy never looks like an installed app.
+fn copy_bundle(bundle: &Path, destination: &str) -> Result<(), String> {
+    let staging = format!("{destination}.partial");
+    let _ = fs::remove_dir_all(&staging);
+    run("/usr/bin/ditto", &[bundle.as_os_str(), staging.as_ref()])?;
+    fs::rename(&staging, destination).map_err(|err| err.to_string())
+}
+
+/// Downloads the app and copies its bundle into the first writable destination, returning where
+/// it landed. Does nothing when any destination already holds the app.
+pub fn install_app(install: &AppInstall) -> Result<String, String> {
+    match install.archive {
+        Archive::Dmg => install_dmg(install),
+        Archive::TarXz => install_tar_xz(install),
+    }
+}
+
+fn install_tar_xz(install: &AppInstall) -> Result<String, String> {
+    if let Some(present) = install
+        .destinations
+        .iter()
+        .find(|destination| Path::new(destination).exists())
+    {
+        return Ok(present.clone());
+    }
+    let destination = writable_destination(&install.destinations)?;
+    let temp = TempDir::new("pocketsync-install-")?;
+    let archive = temp.0.join("app.tar.xz");
+    let extracted = temp.0.join("extracted");
+    fs::create_dir_all(&extracted).map_err(|err| err.to_string())?;
+    fs::write(&archive, download(&install.url)?).map_err(|err| err.to_string())?;
+    run(
+        "/usr/bin/tar",
+        &[
+            "-xJf".as_ref(),
+            archive.as_os_str(),
+            "-C".as_ref(),
+            extracted.as_os_str(),
+        ],
+    )?;
+    copy_bundle(&find_bundle(&extracted)?, &destination)?;
+    Ok(destination)
+}
+
+fn install_dmg(install: &AppInstall) -> Result<String, String> {
     if let Some(present) = install
         .destinations
         .iter()
@@ -91,17 +143,7 @@ pub fn install_dmg(install: &DmgInstall) -> Result<String, String> {
             image.as_os_str(),
         ],
     )?;
-    // Copy beside the destination, then rename, so a failed copy never looks like an installed app.
-    let staging = format!("{destination}.partial");
-    let _ = fs::remove_dir_all(&staging);
-    let copied = run(
-        "/usr/bin/ditto",
-        &[
-            mount_point.join(&install.bundle_name).as_os_str(),
-            staging.as_ref(),
-        ],
-    )
-    .and_then(|()| fs::rename(&staging, &destination).map_err(|err| err.to_string()));
+    let copied = copy_bundle(&mount_point.join(&install.bundle_name), &destination);
     let _ = run(
         "/usr/bin/hdiutil",
         &[
@@ -147,6 +189,17 @@ pub fn prepare(step: &PreLaunch) -> Result<(), String> {
                 fs::create_dir_all(dir).map_err(|err| err.to_string())?;
             }
             fs::write(path, contents).map_err(|err| err.to_string())
+        }
+        PreLaunch::SetIniValues { path, values } => {
+            let current = match fs::read_to_string(path) {
+                Ok(contents) => contents,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+                Err(err) => return Err(err.to_string()),
+            };
+            if let Some(dir) = Path::new(path).parent() {
+                fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+            }
+            fs::write(path, set_ini_values(&current, values)).map_err(|err| err.to_string())
         }
         PreLaunch::Run { command, args } => {
             let args: Vec<&std::ffi::OsStr> = args.iter().map(|arg| arg.as_ref()).collect();

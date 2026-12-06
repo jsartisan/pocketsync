@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 pub const RETROARCH_FLATPAK: &str = "org.libretro.RetroArch";
 pub const PPSSPP_FLATPAK: &str = "org.ppsspp.PPSSPP";
+pub const PCSX2_FLATPAK: &str = "net.pcsx2.PCSX2";
+/// Where PCSX2 keeps PCSX2.ini on a Mac. It reads its BIOS, memory card and save state folders from it.
+pub const PCSX2_MACOS_INI: &str = "~/Library/Application Support/PCSX2/inis/PCSX2.ini";
 /// PPSSPP's macOS bundle identifier, the `defaults` domain that holds its memory stick setting.
 pub const PPSSPP_BUNDLE_ID: &str = "org.ppsspp.ppsspp";
 
@@ -11,6 +14,7 @@ pub const PPSSPP_BUNDLE_ID: &str = "org.ppsspp.ppsspp";
 pub enum EmulatorId {
     Retroarch,
     Ppsspp,
+    Pcsx2,
 }
 
 impl EmulatorId {
@@ -18,6 +22,7 @@ impl EmulatorId {
         match self {
             EmulatorId::Retroarch => "retroarch",
             EmulatorId::Ppsspp => "ppsspp",
+            EmulatorId::Pcsx2 => "pcsx2",
         }
     }
 }
@@ -26,6 +31,7 @@ impl EmulatorId {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Standalone {
     Ppsspp,
+    Pcsx2,
 }
 
 /// What plays a system. Every system plays in exactly one emulator.
@@ -43,6 +49,7 @@ impl Player {
         match self {
             Player::Libretro { .. } => EmulatorId::Retroarch,
             Player::Standalone(Standalone::Ppsspp) => EmulatorId::Ppsspp,
+            Player::Standalone(Standalone::Pcsx2) => EmulatorId::Pcsx2,
         }
     }
 }
@@ -71,6 +78,7 @@ pub const PLAYERS: &[(&str, Player)] = &[
     ("gg", core("genesis_plus_gx")),
     ("psx", core("pcsx_rearmed")),
     ("psp", Player::Standalone(Standalone::Ppsspp)),
+    ("ps2", Player::Standalone(Standalone::Pcsx2)),
     ("lynx", core("handy")),
     ("atari2600", core("stella")),
     ("pce", core("mednafen_pce_fast")),
@@ -86,10 +94,12 @@ pub fn player(system: &str) -> Option<Player> {
         .map(|(_, player)| *player)
 }
 
-/// Where to get the emulator itself. A `Dmg` holds the app bundle at its root, named like `app_paths`.
+/// Where to get the emulator itself. A `Dmg` holds the app bundle at its root, named like
+/// `app_paths`. A `TarXz` holds one app bundle at its root under any name, such as a versioned one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InstallSource {
     Dmg { url: &'static str },
+    TarXz { url: &'static str },
 }
 
 /// How the emulator runs on a Mac. `~` stands for the user's home folder.
@@ -179,10 +189,27 @@ pub const PPSSPP: EmulatorDef = EmulatorDef {
     }),
 };
 
+pub const PCSX2: EmulatorDef = EmulatorDef {
+    id: EmulatorId::Pcsx2,
+    name: "PCSX2",
+    macos: Some(MacHost {
+        app_paths: &["/Applications/PCSX2.app", "~/Applications/PCSX2.app"],
+        binary: "Contents/MacOS/PCSX2",
+        // The latest stable release on 2026-12-06. Newer ones are listed at https://pcsx2.net/downloads.
+        install: Some(InstallSource::TarXz {
+            url: "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz",
+        }),
+    }),
+    steamos: Some(FlatpakHost {
+        app_id: PCSX2_FLATPAK,
+    }),
+};
+
 pub fn emulator(id: EmulatorId) -> &'static EmulatorDef {
     match id {
         EmulatorId::Retroarch => &RETROARCH,
         EmulatorId::Ppsspp => &PPSSPP,
+        EmulatorId::Pcsx2 => &PCSX2,
     }
 }
 
@@ -191,18 +218,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn plays_psp_in_standalone_ppsspp_and_every_other_system_in_a_retroarch_core() {
+    fn plays_psp_and_ps2_in_standalone_emulators_and_every_other_system_in_a_retroarch_core() {
         assert_eq!(player("psp"), Some(Player::Standalone(Standalone::Ppsspp)));
         assert_eq!(player("psp").unwrap().emulator(), EmulatorId::Ppsspp);
+        assert_eq!(player("ps2").unwrap().emulator(), EmulatorId::Pcsx2);
         assert_eq!(player("snes"), Some(Player::Libretro { core: "snes9x" }));
         assert_eq!(player("snes").unwrap().emulator(), EmulatorId::Retroarch);
-        assert_eq!(player("ps2"), None);
+        assert_eq!(player("switch"), None);
         let standalone: Vec<_> = PLAYERS
             .iter()
             .filter(|(_, player)| matches!(player, Player::Standalone(_)))
             .map(|(system, _)| *system)
             .collect();
-        assert_eq!(standalone, ["psp"]);
+        assert_eq!(standalone, ["psp", "ps2"]);
     }
 
     #[test]
