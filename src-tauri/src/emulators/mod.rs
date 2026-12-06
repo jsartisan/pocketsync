@@ -281,6 +281,23 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
             "Install this game on your phone first, then play it.",
         );
     };
+    let app = emulator(id)
+        .android
+        .as_ref()
+        .expect("installed apps have an Android entry");
+    if let Some(spec) = &app.system_files {
+        let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
+        let local_root = installs::local_root(&host.home_dir);
+        if let Err(error) = give_system_files(spec, &library_root, &local_root) {
+            return PlayResult::fail(
+                error.clone(),
+                format!(
+                    "Couldn't give {} your system files: {error}",
+                    emulator(id).name
+                ),
+            );
+        }
+    }
     let Some(intent) = android::launch_intent(player, &rom_path) else {
         return PlayResult::fail(
             "no-launch",
@@ -297,6 +314,51 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
             format!("Couldn't start {}: {error}", emulator(id).name),
         ),
     }
+}
+
+/// Copies the system files an app reads from its own folder: from the library's bios folder to
+/// the phone's, then into the app. With the library drive unplugged, the phone's copies go in.
+#[cfg(target_os = "android")]
+fn give_system_files(
+    spec: &catalog::AppSystemFiles,
+    library_root: &str,
+    local_root: &str,
+) -> Result<(), String> {
+    use crate::storage;
+    let library_bios = Path::new(library_root).join("bios");
+    let local_bios = Path::new(local_root).join("bios");
+    let library_connected = storage::exists(&library_bios);
+    let source = if library_connected {
+        &library_bios
+    } else {
+        &local_bios
+    };
+    let files = android::app_files(
+        &spec.copy,
+        |path| storage::metadata(&source.join(path)).is_ok_and(|meta| meta.is_file),
+        |path| {
+            let folder = source.join(path);
+            storage::metadata(&folder)
+                .is_ok_and(|meta| meta.is_dir)
+                .then(|| storage::read_dir_names(&folder).unwrap_or_default())
+        },
+    );
+    if files.is_empty() {
+        return Ok(());
+    }
+    let mut staged = Vec::with_capacity(files.len());
+    for file in files {
+        let local = local_bios.join(&file.from);
+        if library_connected {
+            installs::copy_if_changed(&library_bios.join(&file.from), &local)
+                .map_err(|err| err.to_string())?;
+        }
+        staged.push(android::AppFile {
+            from: local.to_string_lossy().into_owned(),
+            to: file.to,
+        });
+    }
+    android::plugin::push_to_app(&spec.provider, staged)
 }
 
 /// Checks the ROM and builds its launch command, for the local copy when the game is installed.

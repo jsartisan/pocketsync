@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::catalog::{emulator, AndroidInstall, EmulatorDef, Player};
+use super::catalog::{emulator, AndroidInstall, CopyRule, EmulatorDef, Player};
 use super::install::InstallError;
 
 #[derive(Debug, PartialEq)]
@@ -77,6 +77,42 @@ pub fn launch_intent(player: Player, rom_path: &str) -> Option<LaunchIntent> {
         clear_task: launch.clear_task,
         rom_path: rom_path.to_string(),
     })
+}
+
+/// One file to copy into an app's folder: `from` inside the bios folder, `to` inside the app's.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct AppFile {
+    pub from: String,
+    pub to: String,
+}
+
+/// The files the copy rules name. A rule whose `from` is a folder copies each file in it, and a
+/// rule whose source the library lacks copies nothing. `list` gives a folder's file names, or
+/// `None` when `from` is a file.
+pub fn app_files(
+    rules: &[CopyRule],
+    exists: impl Fn(&str) -> bool,
+    list: impl Fn(&str) -> Option<Vec<String>>,
+) -> Vec<AppFile> {
+    let mut files = Vec::new();
+    for rule in rules {
+        if let Some(names) = list(&rule.from) {
+            for name in names {
+                files.push(AppFile {
+                    from: format!("{}/{name}", rule.from),
+                    to: format!("{}/{name}", rule.to),
+                });
+            }
+            continue;
+        }
+        if exists(&rule.from) {
+            files.push(AppFile {
+                from: rule.from.clone(),
+                to: rule.to.clone(),
+            });
+        }
+    }
+    files
 }
 
 #[cfg(target_os = "android")]
@@ -152,6 +188,18 @@ pub mod plugin {
         call::<Done>("launch", intent).map(|_| ())
     }
 
+    #[derive(Serialize)]
+    struct Push<'a> {
+        authority: &'a str,
+        files: Vec<super::AppFile>,
+    }
+
+    /// Copies each file (`from` an absolute path) into the app's shared folder. The first time,
+    /// Android asks the user to allow Pocketsync into that folder.
+    pub fn push_to_app(authority: &str, files: Vec<super::AppFile>) -> Result<(), String> {
+        call::<Done>("pushToApp", Push { authority, files }).map(|_| ())
+    }
+
     pub fn open_play_store(package: &str) -> Result<(), String> {
         call::<Done>(
             "openPlayStore",
@@ -167,6 +215,36 @@ pub mod plugin {
 mod tests {
     use super::super::catalog::EmulatorId;
     use super::*;
+
+    #[test]
+    fn copies_edens_keys_and_each_firmware_file_the_library_has() {
+        let rules = &emulator(EmulatorId::Eden)
+            .android
+            .as_ref()
+            .unwrap()
+            .system_files
+            .as_ref()
+            .unwrap()
+            .copy;
+        let files = app_files(
+            rules,
+            |path| path == "switch/prod.keys",
+            |path| (path == "switch/firmware").then(|| vec!["a1.nca".to_string()]),
+        );
+        assert_eq!(
+            files,
+            [
+                AppFile {
+                    from: "switch/prod.keys".into(),
+                    to: "keys/prod.keys".into()
+                },
+                AppFile {
+                    from: "switch/firmware/a1.nca".into(),
+                    to: "nand/system/Contents/registered/a1.nca".into()
+                },
+            ]
+        );
+    }
 
     #[test]
     fn opens_a_game_in_retroarch_by_path_with_its_core() {

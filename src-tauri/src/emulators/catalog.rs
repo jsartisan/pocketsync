@@ -123,6 +123,24 @@ pub struct AndroidApp {
     pub package: String,
     pub install: Option<AndroidInstall>,
     pub launch: Option<AndroidLaunch>,
+    #[serde(default, rename = "systemFiles")]
+    pub system_files: Option<AppSystemFiles>,
+}
+
+/// System files the app reads from its own folder, which it shares with other apps through its
+/// documents provider. Pocketsync copies them in once the user grants it that folder.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct AppSystemFiles {
+    /// The app's documents provider authority.
+    pub provider: String,
+    pub copy: Vec<CopyRule>,
+}
+
+/// Copy `from`, a file or folder in the library's bios folder, to `to` in the app's folder.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CopyRule {
+    pub from: String,
+    pub to: String,
 }
 
 /// The intent that opens a game in the app, as ES-DE starts it. In any value, `{romPath}` stands

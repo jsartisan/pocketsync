@@ -195,6 +195,23 @@
           "activity": "org.yuzu.yuzu_emu.activities.EmulationActivity",
           "action": "android.nfc.action.TECH_DISCOVERED",
           "data": "{romUri}"
+        },
+        "systemFiles": {
+          "provider": "dev.eden.eden_emulator.user",
+          "copy": [
+            {
+              "from": "switch/prod.keys",
+              "to": "keys/prod.keys"
+            },
+            {
+              "from": "switch/title.keys",
+              "to": "keys/title.keys"
+            },
+            {
+              "from": "switch/firmware",
+              "to": "nand/system/Contents/registered"
+            }
+          ]
         }
       }
     }
