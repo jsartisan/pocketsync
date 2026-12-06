@@ -14,6 +14,8 @@ export default [
       'node_modules/',
       'out/',
       'dist/',
+      'dist-tauri/',
+      'src-tauri/',
       '.vite/',
       'build/',
       'drizzle/',

@@ -65,6 +65,8 @@ export function installTauriBridge() {
   window.device = {
     list: () => Promise.resolve([]),
     listStorage: () => Promise.resolve([]),
+    pickFolder: notPortedYet('Choosing a folder'),
+    setupSteamDeck: notPortedYet('Setting up the Steam Deck'),
     listProfiles: () => Promise.resolve([]),
     create: notPortedYet('Adding devices'),
     update: notPortedYet('Editing devices'),
@@ -87,6 +89,21 @@ export function installTauriBridge() {
 
   window.diagnostics = {
     exportLogs: notPortedYet('Exporting logs'),
+  };
+
+  window.media = {
+    download: notPortedYet('Downloading covers'),
+    covers: () => Promise.resolve({}),
+    chooseLibraryPath: notPortedYet('Choosing the library folder'),
+    steamGridDbKeySource: () => Promise.resolve('none'),
+    setSteamGridDbKey: notPortedYet('SteamGridDB keys'),
+    removeSteamGridDbKey: notPortedYet('SteamGridDB keys'),
+    onProgress: noSubscription,
+  };
+
+  window.emulator = {
+    play: notPortedYet('Playing games'),
+    install: notPortedYet('Installing emulators'),
   };
 
   window.ra = {
