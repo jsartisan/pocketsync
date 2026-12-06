@@ -146,6 +146,7 @@ const updateApi: UpdateApi = {
 
 const mediaApi: MediaApi = {
   download: () => ipcRenderer.invoke('media:download'),
+  downloadRom: (romId: string) => ipcRenderer.invoke('media:downloadRom', romId),
   covers: () => ipcRenderer.invoke('media:covers'),
   chooseLibraryPath: () => ipcRenderer.invoke('media:chooseLibraryPath'),
   steamGridDbKeySource: () => ipcRenderer.invoke('media:steamGridDbKeySource'),

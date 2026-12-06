@@ -10,7 +10,7 @@ import { downloadLibraryMedia, listCovers, mediaFilePath } from '@main/media/med
 import { createSteamGridDbClient } from '@main/media/steamgriddb';
 import { getMediaRoot } from '@main/media/mediaRoot';
 import type { Rom } from '@/types/rom';
-import type { SteamGridDbKeySource } from '@/types/media';
+import type { MediaDownloadStatus, SteamGridDbKeySource } from '@/types/media';
 
 export const MEDIA_SCHEME = 'pocketsync-media';
 
@@ -24,24 +24,33 @@ let running: Promise<unknown> | null = null;
 const netFetch: typeof fetch = (input, init) =>
   net.fetch(input instanceof URL ? input.toString() : input, init);
 
+async function downloadFor(roms: Rom[], onProgress: (status: MediaDownloadStatus) => void) {
+  const apiKey = (await integrations.getSteamGridDbApiKey()) ?? (BUILT_IN_STEAMGRIDDB_KEY || null);
+  return downloadLibraryMedia(
+    roms,
+    { mediaRoot: getMediaRoot(), cacheDir: getCacheDir() },
+    onProgress,
+    { fetchImpl: netFetch, steam: apiKey ? createSteamGridDbClient(apiKey, netFetch) : undefined }
+  );
+}
+
 function downloadMedia(event: IpcMainInvokeEvent) {
   if (running) return running;
   const sender = event.sender;
-  running = (async () => {
-    const apiKey =
-      (await integrations.getSteamGridDbApiKey()) ?? (BUILT_IN_STEAMGRIDDB_KEY || null);
-    return downloadLibraryMedia(
-      await listRoms(),
-      { mediaRoot: getMediaRoot(), cacheDir: getCacheDir() },
-      (status) => {
-        if (!sender.isDestroyed()) sender.send('media:progress', status);
-      },
-      { fetchImpl: netFetch, steam: apiKey ? createSteamGridDbClient(apiKey, netFetch) : undefined }
-    );
-  })().finally(() => {
+  running = (async () =>
+    downloadFor(await listRoms(), (status) => {
+      if (!sender.isDestroyed()) sender.send('media:progress', status);
+    }))().finally(() => {
     running = null;
   });
   return running;
+}
+
+async function downloadRomMedia(_: IpcMainInvokeEvent, romId: unknown) {
+  const rom = (await listRoms()).find((r) => r.id === romId);
+  if (!rom) throw new Error(`No ROM with id ${String(romId)}`);
+  const status = await downloadFor([rom], () => {});
+  return status.found === 1;
 }
 
 async function chooseLibraryPath(event: IpcMainInvokeEvent) {
@@ -78,6 +87,7 @@ function handleMediaRequest(request: Request) {
 export function registerMediaIpc() {
   protocol.handle(MEDIA_SCHEME, handleMediaRequest);
   ipcMain.handle('media:download', downloadMedia);
+  ipcMain.handle('media:downloadRom', downloadRomMedia);
   ipcMain.handle('media:covers', async () => listCovers(await listRoms(), getMediaRoot()));
   ipcMain.handle('media:chooseLibraryPath', chooseLibraryPath);
   ipcMain.handle('media:steamGridDbKeySource', async (): Promise<SteamGridDbKeySource> => {

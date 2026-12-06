@@ -23,3 +23,12 @@ export function useChooseLibraryPathMutation() {
     meta: { errorMessage: 'Failed to set the library folder.' },
   });
 }
+
+export function useDownloadRomMediaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (romId: string) => window.media.downloadRom(romId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.media.covers() }),
+    meta: { errorMessage: 'Failed to download the cover.' },
+  });
+}
