@@ -19,6 +19,7 @@ import type {
   SyncStatus,
   ImportStatus,
 } from '@/types/electron-api';
+import type { EmulatorId } from '@/types/emulator';
 import type { Rom } from '@/types/rom';
 import type { Device } from '@/types/device';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
@@ -103,6 +104,7 @@ const retroAchievementsApi: RetroAchievementsApi = {
 
 const emulatorApi: EmulatorApi = {
   play: (romId: string) => ipcRenderer.invoke('emulator:play', romId),
+  install: (emulatorId: EmulatorId) => ipcRenderer.invoke('emulator:install', emulatorId),
 };
 
 const darkModeApi: DarkModeApi = {

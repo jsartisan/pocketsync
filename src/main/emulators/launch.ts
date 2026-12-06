@@ -11,6 +11,8 @@ import type { CpuArch, EmulatorId, HostId } from './types';
 export interface LaunchPaths {
   homeDir: string;
   arch: CpuArch;
+  /** The app bundle found on disk, or `null` when the emulator isn't installed. */
+  appPath: string | null;
   /** Where the caller writes `appendConfig` before spawning. */
   appendConfigFile: string;
 }
@@ -28,7 +30,8 @@ export interface LaunchCommand {
 
 export type LaunchError =
   | { kind: 'unsupported-host'; host: HostId; emulator: EmulatorId }
-  | { kind: 'unsupported-system'; system: SystemCode };
+  | { kind: 'unsupported-system'; system: SystemCode }
+  | { kind: 'emulator-not-installed'; emulator: EmulatorId };
 
 export type LaunchPlan = { ok: true; launch: LaunchCommand } | { ok: false; error: LaunchError };
 
@@ -44,16 +47,18 @@ export function buildLaunchCommand(
   if (!spec) return { ok: false, error: { kind: 'unsupported-host', host, emulator: emulatorId } };
   const core = emulator.systems[rom.system]?.core;
   if (!core) return { ok: false, error: { kind: 'unsupported-system', system: rom.system } };
+  if (!paths.appPath) {
+    return { ok: false, error: { kind: 'emulator-not-installed', emulator: emulatorId } };
+  }
 
   const saves = layout.saves(emulatorId, rom.system);
   const states = layout.states(emulatorId, rom.system);
-  const coresDir = spec.coresDir.replace(/^~(?=\/)/, paths.homeDir);
-  const coreFile = path.join(coresDir, `${core}_libretro.dylib`);
+  const coreFile = path.join(expandHome(spec.coresDir, paths.homeDir), `${core}_libretro.dylib`);
 
   return {
     ok: true,
     launch: {
-      command: path.join(spec.appPath, spec.binary),
+      command: path.join(paths.appPath, spec.binary),
       args: ['-L', coreFile, '--appendconfig', paths.appendConfigFile, rom.filePath],
       appendConfig: {
         system_directory: layout.bios,
@@ -74,7 +79,13 @@ export function launchErrorMessage(error: LaunchError): string {
       return `No emulator for ${getSystemDisplayName(error.system)} yet.`;
     case 'unsupported-host':
       return `${EMULATORS[error.emulator].name} can't run on this computer yet.`;
+    case 'emulator-not-installed':
+      return `${EMULATORS[error.emulator].name} isn't installed.`;
   }
+}
+
+export function expandHome(target: string, homeDir: string): string {
+  return target.replace(/^~(?=\/)/, homeDir);
 }
 
 /** RetroArch's config syntax: one `key = "value"` per line. */

@@ -1,5 +1,6 @@
 import { SyncError } from '@/errors';
 import type { DeviceProfile } from '@romie/device-profiles';
+import type { EmulatorId } from './emulator';
 import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
@@ -82,6 +83,8 @@ export interface DiagnosticsApi {
 export interface EmulatorApi {
   /** Launches the ROM in its emulator. Fails with a `userMessage` the renderer shows as is. */
   play(romId: string): Promise<ApiResult<void>>;
+  /** Downloads the emulator's official build and installs it. Does nothing when it is installed. */
+  install(emulatorId: EmulatorId): Promise<ApiResult<void>>;
 }
 
 export interface RetroAchievementsApi {

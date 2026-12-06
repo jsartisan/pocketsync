@@ -1,20 +1,24 @@
+import type { EmulatorId } from '@/types/emulator';
 import type { SystemCode } from '@/types/system';
+
+export type { EmulatorId };
 
 /** A computer Pocketsync launches games on. */
 export type HostId = 'macos';
 
-export type EmulatorId = 'retroarch';
-
 /** CPU architectures as Node's `process.arch` names them. */
 export type CpuArch = 'arm64' | 'x64';
 
-/** Where to get the emulator itself. Unused until emulator installs land. */
+/** Where to get the emulator itself. A `dmg` holds the app bundle at its root, named like `appPaths`. */
 export type InstallSource =
   { kind: 'dmg'; url: string } | { kind: 'flatpak'; appId: string; scope: 'user' | 'system' };
 
 export interface HostSpec {
-  /** The installed app bundle, whose presence means the emulator is installed. */
-  appPath: string;
+  /**
+   * Where the app bundle may be installed, in the order installs try them. Any one present means
+   * the emulator is installed. `~` stands for the user's home folder.
+   */
+  appPaths: string[];
   /** The executable, relative to `appPath`. */
   binary: string;
   /** Where the emulator loads libretro cores from. `~` stands for the user's home folder. */

@@ -10,6 +10,7 @@ const layout = libraryLayout('/Volumes/SSD/Emulation');
 const paths = {
   homeDir: '/Users/pawan',
   arch: 'arm64' as const,
+  appPath: '/Applications/RetroArch.app' as string | null,
   appendConfigFile: '/Users/pawan/Library/Application Support/Pocketsync/emulators/retroarch.cfg',
 };
 
@@ -53,6 +54,24 @@ describe('buildLaunchCommand', () => {
       downloadUrl:
         'https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/snes9x_libretro.dylib.zip',
     });
+  });
+
+  it('runs RetroArch from wherever it is installed', () => {
+    const rom = { system: 'gba' as const, filePath: '/roms/a.gba' };
+    const appPath = '/Users/pawan/Applications/RetroArch.app';
+    const plan = buildLaunchCommand('macos', 'retroarch', rom, layout, { ...paths, appPath });
+    expect(plan.ok && plan.launch.command).toBe(`${appPath}/Contents/MacOS/RetroArch`);
+  });
+
+  it('returns a typed error when RetroArch is not installed', () => {
+    const rom = { system: 'gba' as const, filePath: '/roms/a.gba' };
+    const plan = buildLaunchCommand('macos', 'retroarch', rom, layout, { ...paths, appPath: null });
+    expect(plan).toEqual({
+      ok: false,
+      error: { kind: 'emulator-not-installed', emulator: 'retroarch' },
+    });
+    if (plan.ok) return;
+    expect(launchErrorMessage(plan.error)).toBe("RetroArch isn't installed.");
   });
 
   it('downloads the x86_64 build of the core on Intel Macs', () => {
