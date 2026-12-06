@@ -8,17 +8,22 @@ const SYSTEM_COLORS: Record<SystemCode, string> = {
   snes: '#443966', // dusty indigo - classic SNES purple
   n64: '#2563EB', // bright blue - stands out from other Nintendo
   gc: '#6D28D9', // purple - GameCube's signature color
+  wii: '#64748B', // slate - Wii's white and silver console
+  wiiu: '#0891B2', // cyan - Wii U branding
+  switch: '#E60012', // neon red - Switch branding
   vb: '#991B1B', // red - matches Virtual Boy's red display
   gb: '#2c6153', // deep teal - classic Game Boy
   gbc: '#6B46C1', // purple - represents color capability
   gba: '#DC2626', // red - warm, distinct from other handhelds
   nds: '#1E40AF', // darker blue - different from N64
   ndsi: '#95979A', // gray - different from other consoles
+  n3ds: '#B91C1C', // crimson - launch 3DS colour
   ngp: '#A21CAF', // bright magenta - SNK brand color
   genesis: '#563342', // muted plum - classic Genesis
   sms: '#059669', // emerald green - distinct from Genesis
   gg: '#F59E0B', // amber - bright handheld color
   psx: '#373d66', // violet blue - PlayStation brand
+  ps2: '#1E3A8A', // navy - PS2 branding
   psp: '#0EA5E9', // sky blue - modern portable feel
   lynx: '#EA580C', // orange - bright Atari color
   atari2600: '#A16207', // golden brown - retro Atari

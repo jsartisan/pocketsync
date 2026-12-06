@@ -1,5 +1,24 @@
 import { expect, test, describe } from 'vitest';
-import { cleanDisplayName, extractRegionFromFilename } from './romUtils';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { cleanDisplayName, crc32sum, extractRegionFromFilename, hashFile } from './romUtils';
+
+describe('hashFile', () => {
+  test('streams the same MD5 and CRC32 as hashing the whole file at once', async () => {
+    const contents = crypto.randomBytes(9 * 1024 * 1024 + 7);
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hash-file-'));
+    const filePath = path.join(dir, 'game.bin');
+    await fs.writeFile(filePath, contents);
+
+    const hashes = await hashFile(filePath);
+
+    expect(hashes.md5).toBe(crypto.createHash('md5').update(contents).digest('hex'));
+    expect(hashes.crc32).toBe(await crc32sum({ buffer: contents }));
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
 
 describe('extractRegionFromFilename', () => {
   [

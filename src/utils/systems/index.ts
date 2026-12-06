@@ -2,8 +2,6 @@ import path from 'node:path';
 import { SYSTEM_REGISTRY } from './systemRegistry';
 import { SYSTEM_CODES, type SystemType, type SystemCode, type SystemInfo } from '@/types/system';
 
-import type { RomFile } from '@/types/rom';
-
 interface RASystemMapping {
   consoleId: number; // RetroAchievements console ID
   code: SystemCode; // Internal system code
@@ -69,28 +67,30 @@ export function getSystemsByType(type: SystemType): SystemInfo[] {
   return systems.filter((system) => system.type === type);
 }
 
-export function determineSystem(romFile: RomFile): SystemCode {
-  const { sourcePath, romFilename } = romFile;
-  const fileExtension = path.extname(romFilename);
-
-  const matches = getSystemByExtension(fileExtension);
-  if (matches.length === 1) return matches[0].code;
-
-  const system = determineSystemFromParentFolder(sourcePath);
-  if (!system) {
-    throw new Error(`Unsupported file extension: ${fileExtension}`);
-  }
-
-  return system;
-}
-
-export function determineSystemFromParentFolder(sourcePath: string): SystemCode | null {
-  const parentFolder = path.basename(path.dirname(sourcePath));
-  const matchedSystem = systems.find((system) =>
-    system.aliases?.some((alias) => alias.toLowerCase() === parentFolder.toLowerCase())
-  );
+/**
+ * The system a folder stands for, matched against each system's aliases (case insensitive).
+ */
+export function getSystemForFolder(folderName: string): SystemCode | null {
+  const name = folderName.toLowerCase();
+  const matchedSystem = systems.find((system) => system.aliases?.includes(name));
 
   return matchedSystem ? matchedSystem.code : null;
+}
+
+/**
+ * Picks the system for a ROM file. The nearest enclosing system folder wins when that system
+ * accepts the extension, otherwise the extension decides on its own when only one system uses it.
+ */
+export function classifyRomFile(
+  romFilename: string,
+  folderSystem: SystemCode | null
+): SystemCode | null {
+  const matches = getSystemByExtension(path.extname(romFilename));
+
+  if (folderSystem && matches.some((system) => system.code === folderSystem)) return folderSystem;
+  if (matches.length === 1) return matches[0].code;
+
+  return null;
 }
 
 export function determineSystemFromRAConsoleId(consoleId: number): SystemCode | null {
@@ -117,6 +117,14 @@ export function getSystemAbbreviation(code: SystemCode): string {
       return 'ARC';
     case 'ndsi':
       return 'DSi';
+    case 'n3ds':
+      return '3DS';
+    case 'switch':
+      return 'NSW';
+    case 'wiiu':
+      return 'WiiU';
+    case 'psx':
+      return 'PS1';
     default:
       return code.toUpperCase();
   }

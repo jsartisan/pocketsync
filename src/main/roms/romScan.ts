@@ -6,12 +6,13 @@ import fs from 'fs/promises';
 import Seven from 'node-7z';
 import { processRomFile } from './romImport';
 import { get7zBinaryPath } from '@main/utils/zip.utils';
-import { getAllSupportedExtensions } from '@/utils/systems';
+import { classifyRomFile, getSystemForFolder } from '@/utils/systems';
 import { RomProcessingError } from '@/errors';
 
 import type { PathLike } from 'node:fs';
 import type { ImportStatus } from '@/types/electron-api';
 import type { RomFile } from '@/types/rom';
+import type { SystemCode } from '@/types/system';
 
 interface ScanResult {
   processed: number;
@@ -19,12 +20,21 @@ interface ScanResult {
   skipped: string[];
 }
 
-const SUPPORTED_EXTENSIONS = getAllSupportedExtensions();
 const SEVEN_ZIP_PATH = get7zBinaryPath();
-const LARGE_DISC_EXTENSIONS = new Set(['.iso', '.rvz', '.gcm']);
+// Cartridge-sized ROMs are read into memory for RetroAchievements hashing. Anything larger
+// (disc images, Switch cartridges) is hashed from disk and must not be held in a Buffer.
+const MAX_BUFFERED_ROM_SIZE = 64 * 1024 * 1024;
+const TEXT_SNIFF_LENGTH = 1024;
 const log = logger.scope('rom-scan');
 
-export async function processRomDirectory(dirPath: PathLike): Promise<ScanResult> {
+/**
+ * Scans a folder tree for ROMs. A folder named after a system (`switch`, `ps2`, `gamecube`)
+ * sets the system for everything below it until a deeper system folder overrides it.
+ */
+export async function processRomDirectory(
+  dirPath: PathLike,
+  folderSystem: SystemCode | null = getSystemForFolder(path.basename(dirPath.toString()))
+): Promise<ScanResult> {
   log.debug(`Scanning for ROMs in ${dirPath}`);
   const results: ScanResult = { processed: 0, errors: [], skipped: [] };
 
@@ -43,10 +53,11 @@ export async function processRomDirectory(dirPath: PathLike): Promise<ScanResult
   }
 
   for (const file of files) {
-    const subResults = await processFile(dirPath, file);
+    const subResults = await processFile(dirPath, file, folderSystem);
 
     results.processed += subResults.processed;
     results.errors.push(...subResults.errors);
+    results.skipped.push(...subResults.skipped);
   }
 
   return results;
@@ -54,7 +65,11 @@ export async function processRomDirectory(dirPath: PathLike): Promise<ScanResult
 
 //= Helpers ==
 
-async function processFile(dirPath: PathLike, filename: string): Promise<ScanResult> {
+async function processFile(
+  dirPath: PathLike,
+  filename: string,
+  folderSystem: SystemCode | null
+): Promise<ScanResult> {
   const fullPath = path.join(dirPath.toString(), filename);
 
   try {
@@ -65,52 +80,60 @@ async function processFile(dirPath: PathLike, filename: string): Promise<ScanRes
     const fileStats = await fs.stat(fullPath);
 
     if (fileStats.isDirectory()) {
-      return await processRomDirectory(fullPath);
+      return await processRomDirectory(fullPath, getSystemForFolder(filename) ?? folderSystem);
     }
 
-    if (fileStats.isFile()) {
-      const ext = path.extname(filename).toLowerCase();
-      if (ext === '.7z') {
-        emitProgress({ currentFile: filename });
-        return await processSevenZipFile(fullPath);
-      }
-      if (ext === '.zip') {
-        emitProgress({ currentFile: filename });
-        const result = await processZipFile(fullPath);
+    if (!fileStats.isFile()) {
+      return { processed: 0, errors: [], skipped: [] };
+    }
 
-        // If the zip was skipped for any reason then fall through to check if it's a direct ROM file
-        // like an arcade game. This has the side effect of letting random zip files be treated as ROMs.
-        if (result.skipped.length === 0) {
-          return result;
-        }
-      }
-
-      if (!isRomFile(filename)) {
-        log.debug('Skipping unsupported file', filename);
-        return { processed: 0, errors: [], skipped: [filename] };
-      }
-
+    const ext = path.extname(filename).toLowerCase();
+    if (ext === '.7z') {
       emitProgress({ currentFile: filename });
+      return await processSevenZipFile(fullPath, folderSystem);
+    }
+    // Arcade romsets are zips of many chip dumps, so an arcade folder imports the zip itself.
+    if (ext === '.zip' && folderSystem !== 'arcade') {
+      emitProgress({ currentFile: filename });
+      const result = await processZipFile(fullPath, folderSystem);
 
-      let fileBuffer: Buffer | undefined;
-
-      // Large disc images can be several GB, so avoid reading them fully into memory.
-      if (!LARGE_DISC_EXTENSIONS.has(ext)) {
-        fileBuffer = await fs.readFile(fullPath);
+      // A zip with no ROM inside falls through only outside console folders, where it may be
+      // an arcade set. This still lets random zips there be treated as ROMs.
+      if (result.skipped.length === 0 || folderSystem) {
+        return result;
       }
+    }
 
-      await processRomFile({
+    const system = classifyRomFile(filename, folderSystem);
+    if (!system) {
+      log.debug('Skipping unsupported file', filename);
+      return { processed: 0, errors: [], skipped: [fullPath] };
+    }
+
+    emitProgress({ currentFile: filename });
+
+    let fileBuffer: Buffer | undefined;
+    if (fileStats.size <= MAX_BUFFERED_ROM_SIZE) {
+      fileBuffer = await fs.readFile(fullPath);
+
+      if (isPlainText(fileBuffer)) {
+        log.debug('Skipping text file with a ROM extension', filename);
+        return { processed: 0, errors: [], skipped: [fullPath] };
+      }
+    }
+
+    await processRomFile(
+      {
         sourcePath: fullPath,
         romBuffer: fileBuffer,
         romFilename: filename,
         filename,
         isArchive: false,
-      });
+      },
+      system
+    );
 
-      return { processed: 1, errors: [], skipped: [] };
-    }
-
-    return { processed: 0, errors: [], skipped: [] };
+    return { processed: 1, errors: [], skipped: [] };
   } catch (error) {
     const romError =
       error instanceof RomProcessingError
@@ -130,18 +153,26 @@ async function processFile(dirPath: PathLike, filename: string): Promise<ScanRes
   }
 }
 
-async function processSevenZipFile(archivePath: string): Promise<ScanResult> {
+async function processSevenZipFile(
+  archivePath: string,
+  folderSystem: SystemCode | null
+): Promise<ScanResult> {
   log.debug(`Checking for ROMs in ${archivePath}`);
 
   try {
-    const romFile = await readRomFromSevenZip(archivePath);
+    const romFile = await readRomFromSevenZip(archivePath, folderSystem);
 
     if (!romFile) {
       log.warn(`No ROM files found in 7z: ${archivePath}`);
       return { processed: 0, errors: [], skipped: [archivePath] };
     }
 
-    await processRomFile(romFile);
+    const system = classifyRomFile(romFile.romFilename, folderSystem);
+    if (!system) {
+      return { processed: 0, errors: [], skipped: [archivePath] };
+    }
+
+    await processRomFile(romFile, system);
 
     return { processed: 1, errors: [], skipped: [] };
   } catch (error) {
@@ -160,18 +191,26 @@ async function processSevenZipFile(archivePath: string): Promise<ScanResult> {
   }
 }
 
-async function processZipFile(zipPath: string): Promise<ScanResult> {
+async function processZipFile(
+  zipPath: string,
+  folderSystem: SystemCode | null
+): Promise<ScanResult> {
   log.debug(`Checking for ROMs in ${zipPath}`);
 
   try {
-    const romFile = await readRomFromZip(zipPath);
+    const romFile = await readRomFromZip(zipPath, folderSystem);
 
     if (!romFile) {
       log.warn(`No ROM files found in zip: ${zipPath}`);
       return { processed: 0, errors: [], skipped: [zipPath] };
     }
 
-    await processRomFile(romFile);
+    const system = classifyRomFile(romFile.romFilename, folderSystem);
+    if (!system) {
+      return { processed: 0, errors: [], skipped: [zipPath] };
+    }
+
+    await processRomFile(romFile, system);
 
     return { processed: 1, errors: [], skipped: [] };
   } catch (error) {
@@ -190,19 +229,22 @@ async function processZipFile(zipPath: string): Promise<ScanResult> {
   }
 }
 
-async function listRomEntriesInSevenZip(archivePath: string): Promise<string[]> {
+async function listRomEntriesInSevenZip(
+  archivePath: string,
+  folderSystem: SystemCode | null
+): Promise<{ file: string; size: number }[]> {
   return new Promise((resolve, reject) => {
     const listStream = Seven.list(archivePath, {
       $bin: SEVEN_ZIP_PATH,
     });
 
-    const romEntries: string[] = [];
+    const romEntries: { file: string; size: number }[] = [];
 
     listStream.on('data', (data) => {
       const file = data.file;
-      if (isRomFile(file)) {
+      if (classifyRomFile(file, folderSystem)) {
         log.debug(`Found ROM in 7z: ${file}`);
-        romEntries.push(file);
+        romEntries.push({ file, size: data.size ?? 0 });
       }
     });
 
@@ -224,8 +266,11 @@ async function listRomEntriesInSevenZip(archivePath: string): Promise<string[]> 
   });
 }
 
-async function readRomFromSevenZip(archivePath: string): Promise<RomFile | null> {
-  const romEntries = await listRomEntriesInSevenZip(archivePath);
+async function readRomFromSevenZip(
+  archivePath: string,
+  folderSystem: SystemCode | null
+): Promise<RomFile | null> {
+  const romEntries = await listRomEntriesInSevenZip(archivePath, folderSystem);
 
   // No ROM files found
   if (romEntries.length === 0) {
@@ -242,15 +287,13 @@ async function readRomFromSevenZip(archivePath: string): Promise<RomFile | null>
     );
   }
 
-  const romEntry = romEntries[0];
-  const romExt = path.extname(romEntry).toLowerCase();
+  const { file: romEntry, size: romSize } = romEntries[0];
 
-  // Check for large disc images before extraction
-  if (LARGE_DISC_EXTENSIONS.has(romExt)) {
+  if (romSize > MAX_BUFFERED_ROM_SIZE) {
     throw new RomProcessingError(
-      'Large disc images in archives are not supported',
+      'Large ROMs in archives are not supported',
       archivePath,
-      'Please extract disc images before importing. They are too large (15-20s extraction time) to efficiently process from archives.'
+      'Please extract ROMs over 64 MB before importing. They are too large to efficiently process from archives.'
     );
   }
 
@@ -310,7 +353,10 @@ async function readRomFromSevenZip(archivePath: string): Promise<RomFile | null>
  * Multiple ROMs in one zip would create mapping issues when syncing to devices
  * since each ROM entry needs a unique file path reference.
  */
-async function readRomFromZip(zipPath: string): Promise<RomFile | null> {
+async function readRomFromZip(
+  zipPath: string,
+  folderSystem: SystemCode | null
+): Promise<RomFile | null> {
   return new Promise((resolve, reject) => {
     let romFileName: string | null = null;
     let romBuffer: Buffer | null = null;
@@ -334,7 +380,7 @@ async function readRomFromZip(zipPath: string): Promise<RomFile | null> {
           return;
         }
 
-        if (isRomFile(entry.fileName)) {
+        if (classifyRomFile(entry.fileName, folderSystem)) {
           log.debug(`Found rom file in zip: ${entry.fileName}`);
 
           if (romBuffer) {
@@ -349,14 +395,12 @@ async function readRomFromZip(zipPath: string): Promise<RomFile | null> {
             zipfile.close();
             return;
           }
-          const romExt = path.extname(entry.fileName).toLowerCase();
-
-          if (LARGE_DISC_EXTENSIONS.has(romExt)) {
+          if (entry.uncompressedSize > MAX_BUFFERED_ROM_SIZE) {
             reject(
               new RomProcessingError(
-                'Large disc images in archives are not supported',
+                'Large ROMs in archives are not supported',
                 zipPath,
-                'Please extract disc images before importing. They are too large (15-20s extraction time) to efficiently process from archives.'
+                'Please extract ROMs over 64 MB before importing. They are too large to efficiently process from archives.'
               )
             );
             return;
@@ -430,8 +474,14 @@ function emitProgress(progress: ImportStatus) {
   mainWindow?.webContents.send('rom:import-progress', progress);
 }
 
-function isRomFile(filename: string): boolean {
-  const ext = path.extname(filename).toLowerCase();
+function isPlainText(buffer: Buffer): boolean {
+  const sample = buffer.subarray(0, TEXT_SNIFF_LENGTH);
+  if (sample.length === 0) return false;
 
-  return SUPPORTED_EXTENSIONS.includes(ext);
+  for (const byte of sample) {
+    const isControl = byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d;
+    if (isControl) return false;
+  }
+
+  return true;
 }
