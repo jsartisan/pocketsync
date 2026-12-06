@@ -7,31 +7,11 @@ interface RASystemMapping {
   code: SystemCode; // Internal system code
 }
 
-export const RA_SYSTEMS: RASystemMapping[] = [
-  { consoleId: 1, code: 'genesis' }, // MEGA_DRIVE
-  { consoleId: 2, code: 'n64' }, // NINTENDO_64
-  { consoleId: 16, code: 'gc' }, // GAMECUBE
-  { consoleId: 3, code: 'snes' }, // SUPER_NINTENDO
-  { consoleId: 4, code: 'gb' }, // GAMEBOY
-  { consoleId: 5, code: 'gba' }, // GAMEBOY_ADVANCE
-  { consoleId: 6, code: 'gbc' }, // GAMEBOY_COLOR
-  { consoleId: 7, code: 'nes' }, // NINTENDO
-  { consoleId: 8, code: 'pce' }, // PC_ENGINE
-  { consoleId: 11, code: 'sms' }, // MASTER_SYSTEM
-  { consoleId: 13, code: 'lynx' }, // ATARI_LYNX
-  { consoleId: 14, code: 'ngp' }, // NEOGEO_POCKET
-  { consoleId: 15, code: 'gg' }, // GAME_GEAR
-  { consoleId: 18, code: 'nds' }, // NINTENDO_DS
-  { consoleId: 25, code: 'atari2600' }, // ATARI_2600
-  { consoleId: 27, code: 'arcade' }, // ARCADE
-  { consoleId: 28, code: 'vb' }, // VIRTUAL_BOY
-  { consoleId: 29, code: 'msx' }, // MSX
-  { consoleId: 41, code: 'psp' }, // PSP
-  { consoleId: 53, code: 'ws' }, // WONDERSWAN
-  { consoleId: 78, code: 'ndsi' }, // NINTENDO_DSi
-];
-
 const systems = Object.values(SYSTEM_REGISTRY);
+
+export const RA_SYSTEMS: RASystemMapping[] = systems.flatMap((system) =>
+  system.raConsoleId ? [{ consoleId: system.raConsoleId, code: system.code }] : []
+);
 
 // Mapping of RetroArch Console IDs to internal system codes
 const RA_SYSTEM_MAPPING = Object.fromEntries(RA_SYSTEMS.map((s) => [s.consoleId, s.code]));
