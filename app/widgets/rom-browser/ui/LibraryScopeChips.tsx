@@ -1,4 +1,6 @@
 import { cn } from 'ui/lib/utils';
+import { Icon } from 'ui/components/Icon';
+import { IconFilterStar } from '@tabler/icons-react';
 import { ScrollFade } from 'ui/components/ScrollFade';
 import { LinkButton } from 'ui/components/LinkButton';
 
@@ -16,7 +18,7 @@ export type LibraryScopeChipsProps = {
 const CHIP = 'border-input shrink-0 rounded-full border px-3';
 const CURRENT = 'bg-foreground text-background border-foreground hover:bg-foreground/90';
 
-/** On a phone, the systems and tags the sidebar lists, as one row of chips above the games. */
+/** On a phone, the collections, systems and tags the sidebar lists, as one row of chips above the games. */
 export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
   const { stats } = useRomStatsQuery();
   const { data: settings } = useAppSettingsQuery();
@@ -25,7 +27,9 @@ export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
     .map(({ tag }) => tag)
     .sort((a, b) => a.localeCompare(b));
 
-  if (systems.length < 2 && tags.length === 0) return null;
+  const collections = settings?.smartCollections ?? [];
+
+  if (systems.length < 2 && tags.length === 0 && collections.length === 0) return null;
 
   return (
     <ScrollFade
@@ -41,6 +45,22 @@ export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
       >
         All games
       </LinkButton>
+      {collections.map((collection) => (
+        <LinkButton
+          key={collection.id}
+          to="/collections/$collectionId"
+          params={{ collectionId: collection.id }}
+          variant="ghost"
+          size="sm"
+          className={cn(
+            CHIP,
+            scope.mode === 'collection' && scope.collection.id === collection.id && CURRENT
+          )}
+        >
+          <Icon icon={IconFilterStar} size="sm" />
+          {collection.name}
+        </LinkButton>
+      ))}
       {systems.map(([code, count]) => (
         <LinkButton
           key={code}

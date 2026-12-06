@@ -14,6 +14,7 @@ import {
   type RomListFilters,
 } from '../model/rom-list-filters';
 import { FilterChipGroup } from './FilterChipGroup';
+import { SaveCollectionForm } from './SaveCollectionForm';
 
 type Option<T extends string> = { id: T; label: string };
 
@@ -25,6 +26,8 @@ export type RomFilterPanelProps = {
   showSystemFilter: boolean;
   /** How many games the current filters leave, shown on the phone's close button. */
   resultCount: number;
+  /** A collection page edits its own filters, so it offers no new collection. */
+  canSaveCollection: boolean;
   onChange: (filters: RomListFilters) => void;
 };
 
@@ -35,6 +38,7 @@ export function RomFilterPanel({
   regionOptions,
   showSystemFilter,
   resultCount,
+  canSaveCollection,
   onChange,
 }: RomFilterPanelProps) {
   const isMobile = useIsMobile();
@@ -80,6 +84,9 @@ export function RomFilterPanel({
           onChange={(regions) => onChange({ ...filters, regions })}
         />
       </div>
+      {active && canSaveCollection ? (
+        <SaveCollectionForm filters={filters} onSaved={close} />
+      ) : null}
       <div className="flex items-center justify-between gap-2 pt-2">
         <Button variant="ghost" size="sm" isDisabled={!active} onPress={handleClear}>
           Clear all
