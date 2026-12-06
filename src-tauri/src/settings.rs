@@ -17,6 +17,21 @@ const STYLES: &[&str] = &[
 ];
 const LAYOUTS: &[&str] = &["list", "grid", "details"];
 const THEMES: &[&str] = &["light", "dark", "system"];
+const REGIONS: &[&str] = &[
+    "USA",
+    "Europe",
+    "Japan",
+    "World",
+    "Asia",
+    "Korea",
+    "China",
+    "Australia",
+    "Brazil",
+    "Canada",
+];
+const LANGUAGES: &[&str] = &[
+    "any", "En", "Ja", "Fr", "De", "Es", "It", "Pt", "Nl", "Sv", "Ko", "Zh",
+];
 
 /// The filters a smart collection saves: the library's filter chips, without the search text.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -69,6 +84,8 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     library_path: Option<String>,
     smart_collections: Vec<SmartCollection>,
+    preferred_region: String,
+    preferred_language: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -81,6 +98,8 @@ pub struct SettingsUpdate {
     favorites_only: Option<bool>,
     crash_reporting: Option<bool>,
     smart_collections: Option<Vec<SmartCollection>>,
+    preferred_region: Option<String>,
+    preferred_language: Option<String>,
 }
 
 fn one_of(value: Option<&String>, allowed: &[&str]) -> Option<String> {
@@ -108,6 +127,10 @@ pub fn get(conn: &Connection) -> rusqlite::Result<AppSettings> {
             .and_then(|raw| serde_json::from_str(raw).ok())
             .map(valid_collections)
             .unwrap_or_default(),
+        preferred_region: one_of(all.get("preferredRegion"), REGIONS)
+            .unwrap_or_else(|| "USA".into()),
+        preferred_language: one_of(all.get("preferredLanguage"), LANGUAGES)
+            .unwrap_or_else(|| "En".into()),
     })
 }
 
@@ -139,6 +162,12 @@ pub fn update(conn: &Connection, update: SettingsUpdate) -> rusqlite::Result<App
             "smartCollections",
             serde_json::to_string(&valid_collections(collections)).expect("collections serialize"),
         ));
+    }
+    if let Some(region) = one_of(update.preferred_region.as_ref(), REGIONS) {
+        next.push(("preferredRegion", region));
+    }
+    if let Some(language) = one_of(update.preferred_language.as_ref(), LANGUAGES) {
+        next.push(("preferredLanguage", language));
     }
     for (key, value) in next {
         conn.execute(
@@ -276,6 +305,8 @@ mod tests {
         assert!(settings.crash_reporting);
         assert_eq!(settings.library_layout, None);
         assert!(!settings.favorites_only);
+        assert_eq!(settings.preferred_region, "USA");
+        assert_eq!(settings.preferred_language, "En");
     }
 
     #[test]
@@ -289,6 +320,8 @@ mod tests {
                 crash_reporting: Some(false),
                 favorites_only: Some(true),
                 system_order: Some(vec!["snes".into(), "gba".into()]),
+                preferred_region: Some("Japan".into()),
+                preferred_language: Some("Klingon".into()),
                 ..Default::default()
             },
         )
@@ -298,6 +331,8 @@ mod tests {
         assert!(!saved.crash_reporting);
         assert!(saved.favorites_only);
         assert_eq!(saved.system_order, Some(vec!["snes".into(), "gba".into()]));
+        assert_eq!(saved.preferred_region, "Japan");
+        assert_eq!(saved.preferred_language, "En");
         assert_eq!(get(&conn).unwrap(), saved);
     }
 

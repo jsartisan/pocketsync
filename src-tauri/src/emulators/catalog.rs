@@ -20,6 +20,7 @@ pub enum EmulatorId {
     Ppsspp,
     Pcsx2,
     Aethersx2,
+    Armsx2,
     Dolphin,
     Duckstation,
     Azahar,
@@ -33,6 +34,7 @@ impl EmulatorId {
             EmulatorId::Ppsspp => "ppsspp",
             EmulatorId::Pcsx2 => "pcsx2",
             EmulatorId::Aethersx2 => "aethersx2",
+            EmulatorId::Armsx2 => "armsx2",
             EmulatorId::Dolphin => "dolphin",
             EmulatorId::Duckstation => "duckstation",
             EmulatorId::Azahar => "azahar",
@@ -127,13 +129,26 @@ pub struct AndroidApp {
     pub system_files: Option<AppSystemFiles>,
 }
 
-/// System files the app reads from its own folder, which it shares with other apps through its
-/// documents provider. Pocketsync copies them in once the user grants it that folder.
+/// Where an app reads system files from, and which library files go there.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AppSystemFiles {
-    /// The app's documents provider authority.
-    pub provider: String,
+    #[serde(flatten)]
+    pub into: SystemFilesFolder,
+    #[serde(default)]
     pub copy: Vec<CopyRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SystemFilesFolder {
+    /// The app's own folder, shared through its documents provider with this authority.
+    /// Pocketsync copies the files in once the user grants it that folder.
+    Provider(String),
+    /// A folder in shared storage the app reads, which Pocketsync writes to directly.
+    Folder(String),
+    /// The app only reads a folder the user picks in its settings, under this setting's name.
+    /// Installing a game already puts the library's BIOS in the phone's Pocketsync/bios.
+    PickInApp(String),
 }
 
 /// Copy `from`, a file or folder in the library's bios folder, to `to` in the app's folder.
@@ -151,6 +166,9 @@ pub struct CopyRule {
 pub struct AndroidLaunch {
     /// The activity class, relative to the package when it starts with `.`.
     pub activity: String,
+    /// Activities to try, in order, when the installed version has no `activity`.
+    #[serde(default)]
+    pub fallback_activities: Vec<String>,
     pub action: Option<String>,
     pub category: Option<String>,
     pub data: Option<String>,
@@ -318,7 +336,7 @@ mod tests {
         use EmulatorId::*;
         let emulator_for = |platform, system| player(platform, system).map(Player::emulator);
         assert_eq!(emulator_for(Platform::Macos, "ps2"), Some(Pcsx2));
-        assert_eq!(emulator_for(Platform::Android, "ps2"), Some(Aethersx2));
+        assert_eq!(emulator_for(Platform::Android, "ps2"), Some(Armsx2));
         assert_eq!(emulator_for(Platform::Android, "switch"), Some(Eden));
         assert_eq!(emulator_for(Platform::Macos, "switch"), None);
         assert_eq!(emulator_for(Platform::Android, "gc"), Some(Dolphin));

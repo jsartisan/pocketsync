@@ -29,6 +29,31 @@
             "LIBRETRO": "/data/data/com.retroarch.aarch64/cores/{core}_libretro_android.so",
             "CONFIGFILE": "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg"
           }
+        },
+        "systemFiles": {
+          "folder": "/storage/emulated/0/RetroArch/system",
+          "copy": [
+            {
+              "from": "gba_bios.bin",
+              "to": "gba_bios.bin"
+            },
+            {
+              "from": "bios7.bin",
+              "to": "bios7.bin"
+            },
+            {
+              "from": "bios9.bin",
+              "to": "bios9.bin"
+            },
+            {
+              "from": "firmware.bin",
+              "to": "firmware.bin"
+            },
+            {
+              "from": "lynxboot.img",
+              "to": "lynxboot.img"
+            }
+          ]
         }
       }
     },
@@ -94,6 +119,25 @@
         }
       }
     },
+    "armsx2": {
+      "name": "ARMSX2",
+      "homepage": "https://github.com/ARMSX2/ARMSX2",
+      "android": {
+        "package": "come.nanodata.armsx2",
+        "install": "playStore",
+        "launch": {
+          "activity": "com.armsx2.MainActivity",
+          "fallbackActivities": [
+            "kr.co.iefriends.pcsx2.MainActivity"
+          ],
+          "action": "android.intent.action.VIEW",
+          "data": "{romUri}"
+        },
+        "systemFiles": {
+          "pickInApp": "the BIOS folder"
+        }
+      }
+    },
     "dolphin": {
       "name": "Dolphin",
       "homepage": "https://dolphin-emu.org",
@@ -152,6 +196,9 @@
           "boolExtras": {
             "resumeState": false
           }
+        },
+        "systemFiles": {
+          "pickInApp": "the BIOS folder"
         }
       }
     },
@@ -581,7 +628,7 @@
         "emulator": "ppsspp"
       },
       "ps2": {
-        "emulator": "aethersx2"
+        "emulator": "armsx2"
       },
       "switch": {
         "emulator": "eden"

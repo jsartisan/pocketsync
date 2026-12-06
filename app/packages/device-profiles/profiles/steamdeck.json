@@ -8,15 +8,8 @@
   "version": 1,
   "createdAt": "2026-12-06T00:00:00.000Z",
   "updatedAt": "2026-12-06T00:00:00.000Z",
-  "artworkConfig": {
-    "enabled": true,
-    "pathPattern": "/Emulation/tools/downloaded_media/{folderName}/covers/",
-    "supportedFormats": [
-      ".png",
-      ".jpg"
-    ],
-    "maxWidth": 1024,
-    "maxHeight": 1024
+  "esde": {
+    "mediaPath": "/Emulation/tools/downloaded_media/"
   },
   "saveLocations": [
     {
