@@ -6,11 +6,13 @@ import {
   IconCheck,
   IconCircleMinus,
   IconInfoCircle,
+  IconPhoto,
   IconX,
 } from '@tabler/icons-react';
 
-import type { SyncStatus } from '@/types/electron-api';
+import type { EsdeReport, SyncStatus } from '@/types/electron-api';
 import { describeSyncedSaves } from '@/entities/device/lib/saves-summary';
+import { pluralize } from '@/utils/string.utils';
 
 export type SyncSummaryMessage = { icon?: ElementType; text: string };
 
@@ -19,7 +21,24 @@ export function summarizeSync(status: SyncStatus): SyncSummaryMessage[] {
   const saves: SyncSummaryMessage[] = status.saves
     ? [{ icon: IconArrowsExchange, text: describeSyncedSaves(status.saves) }]
     : [];
-  return [...summarizeRoms(status), ...saves];
+  const esde = status.esde ? summarizeEsde(status.esde) : [];
+  return [...summarizeRoms(status), ...esde, ...saves];
+}
+
+function summarizeEsde({ mediaCopied, gamelistsWritten, error }: EsdeReport): SyncSummaryMessage[] {
+  const parts: string[] = [];
+  if (mediaCopied > 0) {
+    parts.push(`Copied ${mediaCopied} ${pluralize(mediaCopied, 'image')} to ES-DE`);
+  }
+  if (gamelistsWritten > 0) {
+    parts.push(`updated ${gamelistsWritten} ES-DE ${pluralize(gamelistsWritten, 'gamelist')}`);
+  }
+  const line = parts.join(', ') || 'ES-DE media was already up to date';
+  const messages: SyncSummaryMessage[] = [
+    { icon: IconPhoto, text: line.charAt(0).toUpperCase() + line.slice(1) },
+  ];
+  if (error) messages.push({ icon: IconAlertTriangle, text: error });
+  return messages;
 }
 
 function summarizeRoms(status: SyncStatus): SyncSummaryMessage[] {

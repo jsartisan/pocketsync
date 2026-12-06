@@ -43,6 +43,9 @@ pub struct DeviceProfile {
     /// Where the device's emulators keep saves and states, which sync both ways with the library.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) save_locations: Vec<crate::saves::SaveLocation>,
+    /// Set when the device runs ES-DE, which then gets the library's media and gamelists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) esde: Option<crate::esde::EsdeConfig>,
     #[serde(default)]
     pub(crate) is_built_in: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,6 +79,7 @@ fn custom(conn: &Connection) -> rusqlite::Result<Vec<DeviceProfile>> {
             description: None,
             artwork_config: None,
             save_locations: Vec::new(),
+            esde: None,
             is_built_in: false,
         })
     })?;
