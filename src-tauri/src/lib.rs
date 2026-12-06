@@ -20,6 +20,7 @@ mod rom_names;
 mod secrets;
 mod settings;
 mod steamgriddb;
+mod storage;
 mod sync;
 mod systems;
 
@@ -109,10 +110,9 @@ fn rom_update(db: State<Db>, id: String, update: library::RomUpdate) -> CommandR
 #[tauri::command]
 async fn rom_scan(app: AppHandle) -> CommandResult<import::RomImportResult> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+        let Some(dir) = storage::pick_folder(&app, "Choose a folder of games to import")? else {
             return Ok(import::RomImportResult::canceled());
         };
-        let dir = folder.into_path().map_err(|err| err.to_string())?;
         let db = app.state::<Db>();
         let progress = |file: &str| {
             let status = import::ImportStatus {
@@ -148,15 +148,9 @@ async fn device_list_storage() -> Vec<devices::StorageDevice> {
 
 #[tauri::command]
 async fn device_pick_folder(app: AppHandle) -> CommandResult<Option<devices::StorageDevice>> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_title("Choose the folder to sync into")
-        .blocking_pick_folder()
-    else {
+    let Some(folder) = storage::pick_folder(&app, "Choose the folder to sync into")? else {
         return Ok(None);
     };
-    let folder = picked.into_path().map_err(|err| err.to_string())?;
     devices::folder_device(&folder)
         .map(Some)
         .map_err(|err| err.to_string())
@@ -428,12 +422,7 @@ fn media_covers(db: State<Db>, paths: State<DataPaths>) -> CommandResult<HashMap
 
 #[tauri::command]
 async fn media_choose_library_path(app: AppHandle) -> CommandResult<Option<String>> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("Choose your library folder")
-        .blocking_pick_folder();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+    let Some(path) = storage::pick_folder(&app, "Choose your library folder")? else {
         return Ok(None);
     };
     let path = path.to_string_lossy().into_owned();
@@ -645,9 +634,10 @@ async fn diagnostics_export_logs(app: AppHandle) -> CommandResult<DialogResult> 
     Ok(DialogResult { canceled: false })
 }
 
-/// Development shares `.romie/romie.db` with `pnpm start`, so both builds open the same library.
+/// Desktop development shares `.romie/romie.db` with `pnpm start`, so both builds open the same
+/// library. A debug build on a phone cannot reach the checkout, so it uses the app data folder.
 fn database_path(app: &tauri::App) -> PathBuf {
-    if cfg!(debug_assertions) {
+    if cfg!(all(debug_assertions, desktop)) {
         return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.romie/romie.db");
     }
     app.path()
@@ -658,7 +648,10 @@ fn database_path(app: &tauri::App) -> PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(storage::android::init());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(sync::SyncState::default())
@@ -688,7 +681,12 @@ pub fn run() {
             let conn = db::open(&db_path)?;
             app.manage(Db(Mutex::new(conn)));
             app.manage(DataPaths { db_path });
+            #[cfg(not(target_os = "android"))]
             app.manage(Secrets(Box::new(secrets::Keyring)));
+            #[cfg(target_os = "android")]
+            app.manage(Secrets(Box::new(secrets::FileStore::new(
+                app.path().app_data_dir()?.join("secrets.json"),
+            ))));
             app.manage(http::client());
             app.manage(MediaDownload::default());
 
