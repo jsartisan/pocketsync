@@ -253,7 +253,8 @@ pub struct MediaDirs {
 }
 
 /// Fills the library's media folder from libretro-thumbnails, plus Steam library art from
-/// SteamGridDB when a key is given. Images already on disk are kept, so a second run only
+/// SteamGridDB when a key is given. A game libretro-thumbnails lacks, such as every Switch game,
+/// takes its Steam grid art as its cover. Images already on disk are kept, so a second run only
 /// fetches what is still missing.
 pub async fn download_library_media(
     http: &impl Http,
@@ -305,6 +306,7 @@ pub async fn download_library_media(
                         }
                     }
                 }
+                let found = found || steamgriddb::cover_from_grid(&dirs.media_root, rom);
                 let mut status = status.lock().unwrap();
                 if let Some(steam) = status.steam.as_mut() {
                     if steam_kinds > 0 {
