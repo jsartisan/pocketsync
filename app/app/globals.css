@@ -31,3 +31,52 @@
 .app-region-no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* Fades in as its scroll container passes the hero, such as a game page's header bar.
+   Without scroll-driven animations it shows at once; with them it stays hidden on a page too short to scroll. */
+@keyframes scroll-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.scroll-reveal {
+  animation: scroll-reveal linear both;
+  animation-timeline: --game-page;
+  animation-range: 140px 200px;
+}
+
+@supports (animation-timeline: scroll()) {
+  .scroll-reveal {
+    opacity: 0;
+  }
+}
+
+/* Touch screens get app behaviour, not web page behaviour: no grey tap flash, no
+   double-tap zoom delay, no pull-to-refresh or rubber band on the whole page, and no
+   long-press callout or text selection on controls. */
+@media (pointer: coarse) {
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  * {
+    touch-action: manipulation;
+  }
+
+  [role='button'],
+  [role='tab'],
+  [role='option'],
+  [role='menuitem'],
+  button,
+  img,
+  nav {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}

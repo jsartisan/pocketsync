@@ -7,11 +7,12 @@ import {
   IconCircleMinus,
   IconCpu,
   IconInfoCircle,
+  IconPlaylist,
   IconPhoto,
   IconX,
 } from '@tabler/icons-react';
 
-import type { BiosReport, EsdeReport, SyncStatus } from '@/types/electron-api';
+import type { BiosReport, EsdeReport, PlaylistReport, SyncStatus } from '@/types/electron-api';
 import { describeSyncedSaves } from '@/entities/device/lib/saves-summary';
 import { pluralize } from '@/utils/string.utils';
 
@@ -23,8 +24,9 @@ export function summarizeSync(status: SyncStatus): SyncSummaryMessage[] {
     ? [{ icon: IconArrowsExchange, text: describeSyncedSaves(status.saves) }]
     : [];
   const esde = status.esde ? summarizeEsde(status.esde) : [];
+  const playlists = status.playlists ? summarizePlaylists(status.playlists) : [];
   const bios = status.bios ? summarizeBios(status.bios) : [];
-  return [...summarizeRoms(status), ...bios, ...esde, ...saves];
+  return [...summarizeRoms(status), ...bios, ...playlists, ...esde, ...saves];
 }
 
 /** Says nothing when the device already had every BIOS file. */
@@ -32,6 +34,20 @@ function summarizeBios({ copied, error }: BiosReport): SyncSummaryMessage[] {
   const messages: SyncSummaryMessage[] = [];
   if (copied > 0) {
     messages.push({ icon: IconCpu, text: `Copied ${copied} BIOS ${pluralize(copied, 'file')}` });
+  }
+  if (error) messages.push({ icon: IconAlertTriangle, text: error });
+  return messages;
+}
+
+function summarizePlaylists({ written, error }: PlaylistReport): SyncSummaryMessage[] {
+  const messages: SyncSummaryMessage[] = [];
+  if (written > 0) {
+    messages.push({
+      icon: IconPlaylist,
+      text: `Wrote ${written} multi-disc ${pluralize(written, 'playlist')}`,
+    });
+  } else if (!error) {
+    messages.push({ icon: IconPlaylist, text: 'Multi-disc playlists were already up to date' });
   }
   if (error) messages.push({ icon: IconAlertTriangle, text: error });
   return messages;

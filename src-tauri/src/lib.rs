@@ -16,6 +16,8 @@ mod libretro;
 mod logs;
 mod media;
 mod organize;
+mod patch;
+mod playlists;
 mod profiles;
 mod retroachievements;
 mod rhash;
@@ -140,6 +142,40 @@ async fn rom_scan(app: AppHandle) -> CommandResult<import::RomImportResult> {
             Path::new(&library_root),
             &progress,
         ))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// Asks for a patch file and applies it to the ROM, adding the result as a new library entry.
+/// `None` means the picker was closed.
+#[tauri::command]
+async fn rom_patch(
+    app: AppHandle,
+    rom_id: String,
+) -> CommandResult<api::ApiResult<Option<patch::PatchedRom>>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .set_title("Choose a patch to apply")
+            .add_filter("ROM patches", &["ips", "bps", "ups"])
+            .add_filter("All Files", &["*"])
+            .blocking_pick_file()
+        else {
+            return Ok(api::ApiResult::ok(None));
+        };
+        let result = picked
+            .into_path()
+            .map_err(|err| err.to_string())
+            .and_then(|path| patch::patch_rom(&*lock(&app.state::<Db>())?, &rom_id, &path));
+        Ok(match result {
+            Ok(patched) => api::ApiResult::ok(Some(patched)),
+            Err(err) => {
+                log::warn!("Failed to patch ROM {rom_id}: {err}");
+                api::ApiResult::fail(err.clone(), err)
+            }
+        })
     })
     .await
     .map_err(|err| err.to_string())?
@@ -1058,6 +1094,7 @@ pub fn run() {
             rom_remove,
             rom_update,
             rom_scan,
+            rom_patch,
             device_list,
             device_list_profiles,
             device_list_storage,

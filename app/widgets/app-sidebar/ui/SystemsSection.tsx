@@ -35,7 +35,11 @@ export function SystemsSection({ systems, onReorder }: SystemsSectionProps) {
       className="flex flex-col gap-0.5"
     >
       {(item) => {
-        const isCurrent = !!matchRoute({ to: '/systems/$system', params: { system: item.id } });
+        const isCurrent = !!matchRoute({
+          to: '/systems/$system',
+          params: { system: item.id },
+          fuzzy: true,
+        });
         return (
           <GridListItem
             id={item.id}

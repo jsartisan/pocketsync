@@ -69,7 +69,9 @@ export function RomActionPanel({ romIds, onDeleted, className }: RomActionPanelP
   return (
     <Card className={cn('h-full min-h-0 overflow-y-auto', className)}>
       <CardHeader>
-        <CardTitle>{count} games selected</CardTitle>
+        <CardTitle>
+          {count} {pluralize(count, 'game')} selected
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-8">
         <TagsEditor

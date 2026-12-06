@@ -61,9 +61,9 @@ pub struct ImportFailure {
 
 /// Why one ROM failed to import.
 #[derive(Debug)]
-struct ImportError {
+pub(crate) struct ImportError {
     kind: FailureKind,
-    reason: String,
+    pub(crate) reason: String,
 }
 
 impl From<String> for ImportError {
@@ -454,6 +454,41 @@ fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), Im
     add_rom(&*lock(scan.db)?, &draft)
 }
 
+/// The library row for a loose ROM whose bytes are already in memory, such as a patched copy
+/// that is not written yet.
+pub fn draft_for_bytes(system: &str, file_path: &Path, data: Vec<u8>) -> Result<RomDraft, String> {
+    let filename = file_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let len = data.len() as u64;
+    let rom = RomFile {
+        source_path: file_path.to_path_buf(),
+        len,
+        filename: filename.clone(),
+        rom_filename: filename.clone(),
+        content: RomContent::Loose(Some(data)),
+    };
+    let hashes = hash_rom(&rom, system, len, 0).map_err(|err| err.reason)?;
+    let game = hashes.ramd5.as_deref().and_then(gamedb::lookup);
+    Ok(RomDraft {
+        system: system.to_string(),
+        display_name: match game {
+            Some(game) => game.title.clone(),
+            None => rom_names::clean_display_name(&filename),
+        },
+        region: rom_names::region_from_filename(&filename).to_string(),
+        file_path: file_path.to_string_lossy().into_owned(),
+        filename: filename.clone(),
+        rom_filename: filename,
+        size: len as i64,
+        md5: hashes.md5,
+        file_crc32: hashes.crc32,
+        ramd5: hashes.ramd5,
+        verified: game.is_some(),
+    })
+}
+
 fn hash_rom(
     rom: &RomFile,
     system: &str,
@@ -617,7 +652,7 @@ fn now_ms() -> i64 {
 
 /// Inserts the ROM, or, when its content is already in the library under a file that is gone
 /// from a connected drive, moves that row to the new file.
-fn add_rom(conn: &Connection, rom: &RomDraft) -> Result<(), ImportError> {
+pub(crate) fn add_rom(conn: &Connection, rom: &RomDraft) -> Result<(), ImportError> {
     let existing: Option<(String, String, String)> = conn
         .query_row(
             "SELECT id, filePath, filename FROM roms WHERE md5 = ?1 LIMIT 1",

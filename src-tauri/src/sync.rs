@@ -85,6 +85,8 @@ pub struct SyncStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub esde: Option<crate::esde::EsdeReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub playlists: Option<crate::playlists::PlaylistReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bios: Option<BiosReport>,
 }
 
@@ -405,7 +407,9 @@ fn copy_rom(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let name = if options.use_clean_names {
-        format!("{}{}", rom.display_name, extname(&source_name))
+        let disc = crate::playlists::disc_number(&source_name)
+            .map_or(String::new(), |disc| format!(" (Disc {disc})"));
+        format!("{}{disc}{}", rom.display_name, extname(&source_name))
     } else {
         source_name
     };
@@ -551,6 +555,7 @@ pub fn run(
             saves: None,
             esde: None,
             bios: None,
+            playlists: None,
         },
         emit,
     };
@@ -561,6 +566,8 @@ pub fn run(
             notifier.status.bios = Some(sync_bios(&on_device, &source, bios_dir));
             notifier.notify();
         }
+        let rom_dir = join_under(&source.mount, &source.profile.rom_base_path);
+        notifier.status.playlists = crate::playlists::write(&on_device, &rom_dir, &source.profile);
         if let Some(target) = &source.esde {
             notifier.status.esde =
                 Some(crate::esde::sync(&on_device, &source.library_root, target));
@@ -851,6 +858,57 @@ mod tests {
         assert_eq!(
             std::fs::read(lib.dir.path().join("saves/retroarch/gb/Tetris.srm")).unwrap(),
             b"high score"
+        );
+    }
+
+    #[test]
+    fn multi_disc_games_get_an_m3u_beside_their_discs_under_clean_names_too() {
+        let lib = library();
+        lib.conn
+            .execute("UPDATE devices SET profileId = 'steamdeck'", [])
+            .unwrap();
+        add_rom(
+            &lib,
+            "disc2",
+            "psx",
+            "Legend (USA) (Disc 2).chd",
+            r#"["handheld"]"#,
+        );
+        add_rom(
+            &lib,
+            "disc1",
+            "psx",
+            "Legend (USA) (Disc 1).chd",
+            r#"["handheld"]"#,
+        );
+        add_rom(&lib, "single", "psx", "Solo (USA).chd", r#"["handheld"]"#);
+
+        let first = sync(&lib, OPTIONS).0.unwrap();
+        assert_eq!(first.playlists.unwrap().written, 1);
+        assert_eq!(
+            std::fs::read_to_string(lib.card.join("Emulation/roms/psx/Legend (USA).m3u")).unwrap(),
+            "Legend (USA) (Disc 1).chd\nLegend (USA) (Disc 2).chd\n"
+        );
+        assert!(!lib.card.join("Emulation/roms/psx/Solo (USA).m3u").exists());
+        assert_eq!(sync(&lib, OPTIONS).0.unwrap().playlists.unwrap().written, 0);
+
+        lib.conn
+            .execute(
+                "UPDATE roms SET displayName = 'Legend' WHERE id LIKE 'disc%'",
+                [],
+            )
+            .unwrap();
+        let clean = SyncOptions {
+            clean_destination: true,
+            use_clean_names: true,
+            ..OPTIONS
+        };
+        let status = sync(&lib, clean).0.unwrap();
+        assert!(status.files_skipped.is_empty(), "{:?}", skipped(&status));
+        assert_eq!(
+            std::fs::read_to_string(lib.card.join("Emulation/roms/psx/Legend.m3u")).unwrap(),
+            "Legend (Disc 1).chd\nLegend (Disc 2).chd\n",
+            "discs that share a clean name keep their disc numbers"
         );
     }
 
