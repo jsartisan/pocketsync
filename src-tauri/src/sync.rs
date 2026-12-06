@@ -221,6 +221,14 @@ fn sanitize_filename(name: &str) -> String {
         .collect()
 }
 
+/// A disc image imported with a sampled fingerprint has no CRC32 yet, so the source is read now.
+fn source_crc32(rom: &Rom) -> std::io::Result<String> {
+    if rom.file_crc32.is_empty() {
+        return crc32_file(Path::new(&rom.file_path));
+    }
+    Ok(rom.file_crc32.clone())
+}
+
 pub fn crc32_file(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = crc32fast::Hasher::new();
@@ -344,10 +352,12 @@ fn copy_rom(
         return Ok(());
     }
     if options.verify_files {
-        let problem = match crc32_file(&destination) {
-            Ok(crc) if crc == rom.file_crc32 => None,
-            Ok(_) => Some("Copy verification failed: checksum mismatch".to_string()),
-            Err(err) => Some(format!("Failed to verify {}: {err}", rom.filename)),
+        let problem = match (crc32_file(&destination), source_crc32(rom)) {
+            (Ok(crc), Ok(expected)) if crc == expected => None,
+            (Err(err), _) | (_, Err(err)) => {
+                Some(format!("Failed to verify {}: {err}", rom.filename))
+            }
+            _ => Some("Copy verification failed: checksum mismatch".to_string()),
         };
         if let Some(message) = problem {
             let _ = std::fs::remove_file(&destination);
@@ -616,6 +626,18 @@ mod tests {
             "Copy verification failed: checksum mismatch"
         );
         assert!(!lib.card.join("Roms/GB/Tetris.gb").exists());
+    }
+
+    #[test]
+    fn a_rom_imported_without_a_crc_is_verified_against_its_source() {
+        let lib = library();
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        lib.conn
+            .execute("UPDATE roms SET fileCrc32 = ''", [])
+            .unwrap();
+        let status = sync(&lib, OPTIONS).0.unwrap();
+        assert!(status.files_failed.is_empty(), "{:?}", status.files_failed);
+        assert!(lib.card.join("Roms/GB/Tetris.gb").exists());
     }
 
     #[test]
