@@ -74,6 +74,8 @@ export interface DeviceApi {
 export interface MediaApi {
   /** Downloads missing covers, screenshots and title screens for the whole library. */
   download(): Promise<MediaDownloadStatus>;
+  /** Downloads one ROM's missing media. True when the ROM ends up with a cover. */
+  downloadRom(romId: string): Promise<boolean>;
   /** ROM IDs that have a cover on disk, mapped to the cover's modified time. */
   covers(): Promise<Record<string, number>>;
   /** Asks for the library's Emulation folder. Null when the dialog was cancelled. */

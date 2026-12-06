@@ -17,10 +17,6 @@ CLAUDE.local.md
 # Dependencies
 node_modules/
 
-# Build outputs
-out/
-build/Release
-
 # Logs
 logs
 *.log
@@ -33,9 +29,6 @@ npm-debug.log*
 coverage
 *.lcov
 
-# Vite
-.vite/
-
 # VitePress
 docs/.vitepress/dist
 docs/.vitepress/cache
@@ -43,7 +36,6 @@ docs/.vitepress/cache
 # Caches
 .cache
 .npm
-.eslintcache
 
 # Misc
 *.tgz

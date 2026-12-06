@@ -27,7 +27,7 @@ pub enum Phase {
     Done,
 }
 
-/// The renderer reads `error.message`, as it did from the Electron build's `SyncError`.
+/// The renderer reads `error.message`.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SyncError {
     name: &'static str,
@@ -133,7 +133,7 @@ impl Notifier<'_> {
     }
 }
 
-/// One sync at a time, as in the Electron build: the device it runs for, and its cancel flag.
+/// One sync at a time: the device it runs for, and its cancel flag.
 #[derive(Default)]
 pub struct SyncState {
     cancelled: AtomicBool,

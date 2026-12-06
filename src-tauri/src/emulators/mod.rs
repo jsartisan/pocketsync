@@ -89,7 +89,7 @@ pub fn library_root(conn: &Connection, data_dir: &Path) -> rusqlite::Result<Stri
 /// Facts about the machine Pocketsync runs on.
 pub struct Host {
     pub home_dir: String,
-    /// Where the app keeps its own files, Electron's `userData`.
+    /// Where the app keeps its own files.
     pub app_data_dir: String,
     /// The folder that holds romie.db.
     pub data_dir: std::path::PathBuf,

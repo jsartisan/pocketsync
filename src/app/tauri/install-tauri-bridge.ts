@@ -34,7 +34,7 @@ const notPortedYet = (name: string) => () =>
 
 const noSubscription = () => () => undefined;
 
-/** Wraps a command in the `ApiResult` shape Electron's handlers return. */
+/** Wraps a command in the `ApiResult` shape the renderer expects from these APIs. */
 async function apiResult<T>(command: Promise<T>, userMessage: string): Promise<ApiResult<T>> {
   try {
     return { success: true, data: await command };
@@ -160,6 +160,7 @@ export function installTauriBridge() {
 
   window.media = {
     download: () => invoke<MediaDownloadStatus>('media_download'),
+    downloadRom: (romId) => invoke<boolean>('media_download_rom', { romId }),
     covers: () => invoke<Record<string, number>>('media_covers'),
     chooseLibraryPath: () => invoke<string | null>('media_choose_library_path'),
     steamGridDbKeySource: () => invoke<SteamGridDbKeySource>('media_steam_grid_db_key_source'),

@@ -170,7 +170,7 @@ fn device_create(db: State<Db>, data: devices::NewDevice) -> CommandResult<libra
     devices::create(&conn, data).map_err(|err| format!("Failed to create device: {err}"))
 }
 
-/// The Electron build never implemented device updates and resolves without a value; this matches it.
+/// Device updates were never implemented, so this resolves without a value.
 #[tauri::command]
 fn device_update(id: String, update: serde_json::Value) {
     let _ = (id, update);
@@ -378,22 +378,24 @@ fn media_root(db: &State<Db>, paths: &DataPaths) -> CommandResult<PathBuf> {
     Ok(media::media_root(library_path, paths.data_dir()))
 }
 
-async fn run_media_download(app: AppHandle) -> CommandResult<media::MediaDownloadStatus> {
-    let (roms, dirs, key) = {
-        let db = app.state::<Db>();
-        let paths = app.state::<DataPaths>();
-        let roms = with_db(&db, media::list_roms)?;
-        let dirs = media::MediaDirs {
-            media_root: media_root(&db, &paths)?,
-            cache_dir: media::cache_dir(paths.data_dir()),
-        };
-        let secrets = app.state::<Secrets>();
-        let (_, key) = integrations::steam_grid_db_key(
-            secrets.0.as_ref(),
-            integrations::BUILT_IN_STEAMGRIDDB_KEY,
-        );
-        (roms, dirs, key)
+type MediaJob = (Vec<media::MediaRom>, media::MediaDirs, Option<String>);
+
+fn media_job(app: &AppHandle) -> CommandResult<MediaJob> {
+    let db = app.state::<Db>();
+    let paths = app.state::<DataPaths>();
+    let roms = with_db(&db, media::list_roms)?;
+    let dirs = media::MediaDirs {
+        media_root: media_root(&db, &paths)?,
+        cache_dir: media::cache_dir(paths.data_dir()),
     };
+    let secrets = app.state::<Secrets>();
+    let (_, key) =
+        integrations::steam_grid_db_key(secrets.0.as_ref(), integrations::BUILT_IN_STEAMGRIDDB_KEY);
+    Ok((roms, dirs, key))
+}
+
+async fn run_media_download(app: AppHandle) -> CommandResult<media::MediaDownloadStatus> {
+    let (roms, dirs, key) = media_job(&app)?;
     let client = app.state::<reqwest::Client>().inner().clone();
     let status = media::download_library_media(&client, &roms, &dirs, key.as_deref(), |status| {
         if let Err(err) = app.emit("media:progress", status) {
@@ -402,6 +404,20 @@ async fn run_media_download(app: AppHandle) -> CommandResult<media::MediaDownloa
     })
     .await;
     Ok(status)
+}
+
+/// Downloads one ROM's missing media. True when the ROM ends up with a cover.
+#[tauri::command]
+async fn media_download_rom(app: AppHandle, rom_id: String) -> CommandResult<bool> {
+    let (roms, dirs, key) = media_job(&app)?;
+    let rom = roms
+        .into_iter()
+        .find(|rom| rom.id == rom_id)
+        .ok_or_else(|| format!("No ROM with id {rom_id}"))?;
+    let client = app.state::<reqwest::Client>().inner().clone();
+    let status =
+        media::download_library_media(&client, &[rom], &dirs, key.as_deref(), |_| {}).await;
+    Ok(status.found == 1)
 }
 
 #[tauri::command]
@@ -574,7 +590,7 @@ fn save_zip_dialog(
     dialog.blocking_save_file().and_then(|p| p.into_path().ok())
 }
 
-/// Electron relaunches after the library changes underneath it, so the renderer starts clean.
+/// Relaunches after the library changes underneath the app, so the renderer starts clean.
 fn restart_soon(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -686,6 +702,11 @@ pub fn run() {
             app.manage(CrashReporting(crash::init(crash_reporting)));
 
             let conn = db::open(&db_path)?;
+            match library::prune_text_rows(&conn) {
+                Ok(0) => {}
+                Ok(pruned) => log::info!("Removed {pruned} text files imported as ROMs"),
+                Err(err) => log::error!("Failed to prune text rows: {err}"),
+            }
             app.manage(Db(Mutex::new(conn)));
             app.manage(DataPaths { db_path });
             app.manage(Secrets(Box::new(secrets::Keyring)));
@@ -729,6 +750,7 @@ pub fn run() {
             emulator_play,
             emulator_install,
             media_download,
+            media_download_rom,
             media_covers,
             media_choose_library_path,
             media_steam_grid_db_key_source,

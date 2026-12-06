@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-/// Region codes found in ROM filenames, in the Electron build's `REGION_CODES` order.
+/// Region codes found in ROM filenames, in the order they are matched.
 const REGION_CODES: &[(&str, &str)] = &[
     ("USA", "USA"),
     ("US", "USA"),

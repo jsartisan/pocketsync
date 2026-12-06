@@ -4,7 +4,8 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Built-in profiles ship as the same JSON files the Electron build reads.
+/// Built-in profiles ship as the JSON files in `src/packages/device-profiles/profiles/`, which the
+/// renderer reads too.
 const BUILT_IN: &[&str] = &[
     include_str!("../../src/packages/device-profiles/profiles/knulli.json"),
     include_str!("../../src/packages/device-profiles/profiles/muos.json"),
@@ -77,7 +78,7 @@ fn custom(conn: &Connection) -> rusqlite::Result<Vec<DeviceProfile>> {
     rows.collect()
 }
 
-/// Built-in and saved custom profiles, sorted by name like the Electron build.
+/// Built-in and saved custom profiles, sorted by name.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<DeviceProfile>> {
     let mut profiles = built_in();
     profiles.extend(custom(conn)?);

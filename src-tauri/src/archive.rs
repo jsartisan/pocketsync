@@ -11,7 +11,7 @@ pub const MAX_BUFFERED_ROM_SIZE: u64 = 64 * 1024 * 1024;
 const TOO_LARGE: &str = "Please extract ROMs over 64 MB before importing. They are too large to efficiently process from archives.";
 
 /// The one ROM an archive holds. `rom_filename` is the entry's path inside a zip, and the
-/// entry's base name inside a 7z, as in the Electron build.
+/// entry's base name inside a 7z.
 #[derive(Debug)]
 pub struct ArchivedRom {
     pub rom_filename: String,

@@ -29,9 +29,6 @@ jobs:
       - name: Run oxlint
         run: pnpm run lint:oxlint
 
-      - name: Run ESLint
-        run: pnpm run lint:eslint
-
       - name: Check formatting with Prettier
         run: pnpm run format:check
 
@@ -79,4 +76,4 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the Tauri app
-        run: pnpm tauri:build --debug --no-bundle
+        run: pnpm tauri build --debug --no-bundle
