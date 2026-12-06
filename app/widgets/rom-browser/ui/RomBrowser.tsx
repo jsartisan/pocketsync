@@ -12,7 +12,7 @@ import { RomList } from '@/features/rom-list/ui/RomList';
 import { RomStats } from '@/features/rom-list/ui/RomStats';
 import { AppToolbar } from '@/widgets/app-toolbar/ui/AppToolbar';
 import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
-import { RomFilterMenu } from '@/features/rom-list/ui/RomFilterMenu';
+import { RomFilterPanel } from '@/features/rom-list/ui/RomFilterPanel';
 import { RomSearchField } from '@/features/rom-list/ui/RomSearchField';
 import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
 import { RomFavoritesToggle } from '@/features/rom-list/ui/RomFavoritesToggle';
@@ -26,6 +26,8 @@ import {
   filterRoms,
   type RomListFilters,
 } from '@/features/rom-list/model/rom-list-filters';
+
+import { LibraryScopeChips } from './LibraryScopeChips';
 
 export type RomBrowserScope =
   { mode: 'all' } | { mode: 'tag'; tag: string } | { mode: 'system'; system: SystemCode };
@@ -125,7 +127,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
                 placeholder={text.placeholder}
                 onChange={handleQueryChange}
               />
-              <RomFilterMenu
+              <RomFilterPanel
                 filters={filters}
                 systemOptions={uniqueOptions(
                   allRoms.map((rom) => rom.system),
@@ -136,6 +138,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
                   (region) => region
                 )}
                 showSystemFilter={scope.mode !== 'system'}
+                resultCount={roms.length}
                 onChange={setFilters}
               />
               <RomFavoritesToggle isSelected={favoritesOnly} onChange={handleFavoritesOnlyChange} />
@@ -143,6 +146,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
             </>
           }
         />
+        {isMobile ? <LibraryScopeChips scope={scope} /> : null}
         <RomStats total={total} filtered={roms.length} size={size} label={statsLabel} />
         <div className="min-h-0 flex-1">
           <RomList

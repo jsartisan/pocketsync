@@ -5,7 +5,6 @@ import { LinkButton } from 'ui/components/LinkButton';
 import { useMatchRoute } from '@tanstack/react-router';
 import { IconDeviceGamepad2, IconDots, IconFolder, IconUpload } from '@tabler/icons-react';
 
-import { MobileDevicesSheet } from './MobileDevicesSheet';
 import { MobileMoreSheet } from './MobileMoreSheet';
 import { mobileNavActions, useOpenMobileNavSheet } from '../model/mobile-nav-store';
 
@@ -20,9 +19,8 @@ export function MobileTabBar() {
   const matchRoute = useMatchRoute();
   const { sheet, href } = useOpenMobileNavSheet();
   const onDevicePage =
-    !!matchRoute({ to: '/devices/$deviceId', fuzzy: true }) || !!matchRoute({ to: '/add-device' });
+    !!matchRoute({ to: '/devices', fuzzy: true }) || !!matchRoute({ to: '/add-device' });
 
-  const handleOpenDevices = () => mobileNavActions.open('devices', href);
   const handleOpenMore = () => mobileNavActions.open('more', href);
 
   return (
@@ -34,15 +32,15 @@ export function MobileTabBar() {
         <Icon icon={IconFolder} size="md" />
         Library
       </LinkButton>
-      <Button
+      <LinkButton
+        to="/devices"
         variant="ghost"
         className={tabStyles}
-        data-current={onDevicePage || sheet === 'devices' || undefined}
-        onPress={handleOpenDevices}
+        data-current={onDevicePage || undefined}
       >
         <Icon icon={IconDeviceGamepad2} size="md" />
         Devices
-      </Button>
+      </LinkButton>
       <LinkButton to="/import" variant="ghost" className={tabStyles}>
         <Icon icon={IconUpload} size="md" />
         Import
@@ -56,7 +54,6 @@ export function MobileTabBar() {
         <Icon icon={IconDots} size="md" />
         More
       </Button>
-      <MobileDevicesSheet isOpen={sheet === 'devices'} />
       <MobileMoreSheet isOpen={sheet === 'more'} />
     </nav>
   );

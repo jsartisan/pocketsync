@@ -3,7 +3,6 @@ import { toast } from 'ui/components/Toast';
 import { Button } from 'ui/components/Button';
 import { TextField } from 'ui/components/TextField';
 import { useNavigate } from '@tanstack/react-router';
-import { DialogTitle } from 'ui/components/Dialog';
 
 import type { StorageDevice } from '@/types/device';
 import { useCreateDeviceMutation } from '@/entities/device/hooks/useDeviceMutations';
@@ -17,7 +16,7 @@ export type DeviceAddFormProps = {
   onCancel: () => void;
 };
 
-/** Mounted fresh each time the dialog opens, so the defaults come from the card the user picked. */
+/** Mounted fresh for each pick, so the defaults come from the card the user picked. */
 export function DeviceAddForm({ storageDevice, onCancel }: DeviceAddFormProps) {
   const navigate = useNavigate();
   const createDevice = useCreateDeviceMutation();
@@ -39,13 +38,16 @@ export function DeviceAddForm({ storageDevice, onCancel }: DeviceAddFormProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <DialogTitle>Add Device ({storageDevice.label})</DialogTitle>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-semibold">Set up {storageDevice.label}</h2>
+        <p className="text-muted-foreground truncate text-sm">{storageDevice.mount}</p>
+      </div>
       <TextField label="Device Name" value={name} onChange={setName} />
       <ProfileSelect value={profileId} onChange={setProfileId} />
       <CustomProfileUpload onUploaded={setProfileId} />
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" isDisabled={createDevice.isPending} onPress={onCancel}>
-          Cancel
+          Back
         </Button>
         <Button isPending={createDevice.isPending} onPress={handleSubmit}>
           {createDevice.isPending ? 'Adding...' : 'Add Device'}
