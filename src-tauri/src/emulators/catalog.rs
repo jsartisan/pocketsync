@@ -20,6 +20,7 @@ pub enum EmulatorId {
     Ppsspp,
     Pcsx2,
     Aethersx2,
+    Armsx2,
     Dolphin,
     Duckstation,
     Azahar,
@@ -33,6 +34,7 @@ impl EmulatorId {
             EmulatorId::Ppsspp => "ppsspp",
             EmulatorId::Pcsx2 => "pcsx2",
             EmulatorId::Aethersx2 => "aethersx2",
+            EmulatorId::Armsx2 => "armsx2",
             EmulatorId::Dolphin => "dolphin",
             EmulatorId::Duckstation => "duckstation",
             EmulatorId::Azahar => "azahar",
@@ -151,6 +153,9 @@ pub struct CopyRule {
 pub struct AndroidLaunch {
     /// The activity class, relative to the package when it starts with `.`.
     pub activity: String,
+    /// Activities to try, in order, when the installed version has no `activity`.
+    #[serde(default)]
+    pub fallback_activities: Vec<String>,
     pub action: Option<String>,
     pub category: Option<String>,
     pub data: Option<String>,
@@ -318,7 +323,7 @@ mod tests {
         use EmulatorId::*;
         let emulator_for = |platform, system| player(platform, system).map(Player::emulator);
         assert_eq!(emulator_for(Platform::Macos, "ps2"), Some(Pcsx2));
-        assert_eq!(emulator_for(Platform::Android, "ps2"), Some(Aethersx2));
+        assert_eq!(emulator_for(Platform::Android, "ps2"), Some(Armsx2));
         assert_eq!(emulator_for(Platform::Android, "switch"), Some(Eden));
         assert_eq!(emulator_for(Platform::Macos, "switch"), None);
         assert_eq!(emulator_for(Platform::Android, "gc"), Some(Dolphin));
