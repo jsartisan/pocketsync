@@ -44,6 +44,8 @@ export default [
         ...globals.node,
         structuredClone: 'readonly',
         NodeJS: 'readonly',
+        // Defined by vite.main.config.mjs
+        __STEAMGRIDDB_API_KEY__: 'readonly',
       },
     },
     plugins: {

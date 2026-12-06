@@ -6,7 +6,7 @@ import { TextField as AriaTextField } from 'react-aria-components';
 import { InputGroup, InputGroupAddon, InputGroupInput } from 'ui/components/InputGroup';
 
 import {
-  useHasSteamGridDbKeyQuery,
+  useSteamGridDbKeySourceQuery,
   useRemoveSteamGridDbKeyMutation,
   useSetSteamGridDbKeyMutation,
 } from '@/entities/settings/hooks/useSteamGridDbKey';
@@ -16,7 +16,7 @@ import { SettingRow } from './SettingRow';
 const STEAMGRIDDB_API_PAGE = 'https://www.steamgriddb.com/profile/preferences/api';
 
 export function SteamGridDbKeyRow() {
-  const { data: hasKey } = useHasSteamGridDbKeyQuery();
+  const { data: keySource } = useSteamGridDbKeySourceQuery();
   const setKey = useSetSteamGridDbKeyMutation();
   const removeKey = useRemoveSteamGridDbKeyMutation();
   const [apiKey, setApiKey] = useState('');
@@ -29,13 +29,16 @@ export function SteamGridDbKeyRow() {
     <>
       Adds Steam library art (cover, wide capsule, hero, logo and icon) to each download, for games
       you add to Steam on a Steam Deck.{' '}
+      {keySource === 'built-in'
+        ? 'Uses the key built into Pocketsync. You can enter your own instead. '
+        : null}
       <Button variant="link" className="h-auto p-0" onPress={handleOpenApiPage}>
         Get a free API key
       </Button>
     </>
   );
 
-  if (hasKey) {
+  if (keySource === 'user') {
     return (
       <SettingRow title="SteamGridDB" description={description}>
         <Button

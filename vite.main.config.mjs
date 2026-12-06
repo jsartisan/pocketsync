@@ -14,6 +14,10 @@ export default defineConfig({
       '@romie/ra-hasher': fileURLToPath(new URL('./src/packages/ra-hasher/src', import.meta.url)),
     },
   },
+  define: {
+    // Release builds bake in Pocketsync's SteamGridDB key from the STEAMGRIDDB_API_KEY secret.
+    __STEAMGRIDDB_API_KEY__: JSON.stringify(process.env.STEAMGRIDDB_API_KEY ?? ''),
+  },
   build: {
     sourcemap: true,
     rollupOptions: {

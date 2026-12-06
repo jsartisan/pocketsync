@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { queryKeys } from '@/shared/model/query-keys';
 
-export const useHasSteamGridDbKeyQuery = () =>
+export const useSteamGridDbKeySourceQuery = () =>
   useQuery({
     queryKey: queryKeys.media.steamGridDbKey(),
-    queryFn: () => window.media.hasSteamGridDbKey(),
+    queryFn: () => window.media.steamGridDbKeySource(),
   });
 
 function useInvalidateSteamGridDbKey() {

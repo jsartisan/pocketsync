@@ -10,10 +10,13 @@ import { downloadLibraryMedia, listCovers, mediaFilePath } from '@main/media/med
 import { createSteamGridDbClient } from '@main/media/steamgriddb';
 import { getMediaRoot } from '@main/media/mediaRoot';
 import type { Rom } from '@/types/rom';
+import type { SteamGridDbKeySource } from '@/types/media';
 
 export const MEDIA_SCHEME = 'pocketsync-media';
 
 const getCacheDir = () => path.join(getDatabaseBaseDir(), 'cache', 'libretro-thumbnails');
+
+const BUILT_IN_STEAMGRIDDB_KEY = __STEAMGRIDDB_API_KEY__;
 
 let running: Promise<unknown> | null = null;
 
@@ -25,7 +28,8 @@ function downloadMedia(event: IpcMainInvokeEvent) {
   if (running) return running;
   const sender = event.sender;
   running = (async () => {
-    const apiKey = await integrations.getSteamGridDbApiKey();
+    const apiKey =
+      (await integrations.getSteamGridDbApiKey()) ?? (BUILT_IN_STEAMGRIDDB_KEY || null);
     return downloadLibraryMedia(
       await listRoms(),
       { mediaRoot: getMediaRoot(), cacheDir: getCacheDir() },
@@ -76,10 +80,10 @@ export function registerMediaIpc() {
   ipcMain.handle('media:download', downloadMedia);
   ipcMain.handle('media:covers', async () => listCovers(await listRoms(), getMediaRoot()));
   ipcMain.handle('media:chooseLibraryPath', chooseLibraryPath);
-  ipcMain.handle(
-    'media:hasSteamGridDbKey',
-    async () => (await integrations.getSteamGridDbApiKey()) !== null
-  );
+  ipcMain.handle('media:steamGridDbKeySource', async (): Promise<SteamGridDbKeySource> => {
+    if (await integrations.getSteamGridDbApiKey()) return 'user';
+    return BUILT_IN_STEAMGRIDDB_KEY ? 'built-in' : 'none';
+  });
   ipcMain.handle('media:setSteamGridDbKey', (_, apiKey: unknown) => {
     if (typeof apiKey !== 'string' || !/^[A-Za-z0-9]{16,}$/.test(apiKey.trim())) {
       throw new Error('That does not look like a SteamGridDB API key.');

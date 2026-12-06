@@ -138,7 +138,7 @@ const mediaApi: MediaApi = {
   download: () => ipcRenderer.invoke('media:download'),
   covers: () => ipcRenderer.invoke('media:covers'),
   chooseLibraryPath: () => ipcRenderer.invoke('media:chooseLibraryPath'),
-  hasSteamGridDbKey: () => ipcRenderer.invoke('media:hasSteamGridDbKey'),
+  steamGridDbKeySource: () => ipcRenderer.invoke('media:steamGridDbKeySource'),
   setSteamGridDbKey: (apiKey: string) => ipcRenderer.invoke('media:setSteamGridDbKey', apiKey),
   removeSteamGridDbKey: () => ipcRenderer.invoke('media:removeSteamGridDbKey'),
   onProgress: (callback: (status: MediaDownloadStatus) => void) => {

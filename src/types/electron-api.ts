@@ -3,7 +3,7 @@ import type { DeviceProfile } from '@romie/device-profiles';
 import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
-import type { MediaDownloadStatus } from './media';
+import type { MediaDownloadStatus, SteamGridDbKeySource } from './media';
 
 import type { UserProfile, GameInfoAndUserProgress } from '@retroachievements/api';
 
@@ -68,8 +68,8 @@ export interface MediaApi {
   covers(): Promise<Record<string, number>>;
   /** Asks for the library's Emulation folder. Null when the dialog was cancelled. */
   chooseLibraryPath(): Promise<string | null>;
-  /** Whether a SteamGridDB API key is saved. The key itself never leaves the main process. */
-  hasSteamGridDbKey(): Promise<boolean>;
+  /** Which SteamGridDB key downloads use. The key itself never leaves the main process. */
+  steamGridDbKeySource(): Promise<SteamGridDbKeySource>;
   setSteamGridDbKey(apiKey: string): Promise<void>;
   removeSteamGridDbKey(): Promise<void>;
   onProgress(callback: (status: MediaDownloadStatus) => void): () => void;
