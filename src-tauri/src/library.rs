@@ -138,7 +138,7 @@ pub fn availability(path: &Path) -> Availability {
         };
     }
     Availability {
-        exists: path.exists(),
+        exists: crate::storage::exists(path),
         volume_disconnected: false,
     }
 }
@@ -152,7 +152,7 @@ pub fn remove_roms(conn: &Connection, ids: &[String], delete_file: bool) -> rusq
         if delete_file {
             let path: Option<String> = find.query_row([id], |row| row.get(0)).optional()?;
             if let Some(path) = path.filter(|path| !path.is_empty()) {
-                let _ = std::fs::remove_file(path);
+                let _ = crate::storage::remove_file(Path::new(&path));
             }
         }
         delete.execute([id])?;
@@ -191,7 +191,7 @@ pub fn prune_text_rows(conn: &Connection) -> rusqlite::Result<usize> {
 fn read_head(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut head = Vec::with_capacity(1024);
-    std::fs::File::open(path)
+    crate::storage::open(path)
         .ok()?
         .take(1024)
         .read_to_end(&mut head)

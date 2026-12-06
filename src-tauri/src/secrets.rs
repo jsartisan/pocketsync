@@ -21,7 +21,6 @@ const SERVICE: &str = "app.pocketsync";
 pub struct Keyring;
 
 #[cfg(not(target_os = "android"))]
-
 impl Keyring {
     fn entry(key: &str) -> Result<keyring::Entry, String> {
         keyring::Entry::new(SERVICE, key).map_err(unavailable)

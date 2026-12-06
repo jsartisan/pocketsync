@@ -1,4 +1,3 @@
-use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -9,7 +8,7 @@ use serde::Serialize;
 
 use crate::archive::{self, ArchiveError, ArchivedRom, MAX_BUFFERED_ROM_SIZE};
 use crate::systems::{self, SwitchContentKind};
-use crate::{gamedb, library, rhash, rom_names};
+use crate::{gamedb, library, rhash, rom_names, storage};
 
 const TEXT_SNIFF_LENGTH: usize = 1024;
 const HASH_CHUNK_SIZE: usize = 4 * 1024 * 1024;
@@ -129,11 +128,8 @@ pub fn scan_directory(
     folder_system: Option<&'static str>,
     progress: Progress,
 ) -> ScanOutcome {
-    let mut names: Vec<String> = match fs::read_dir(dir) {
-        Ok(entries) => entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .collect(),
+    let mut names = match storage::read_dir_names(dir) {
+        Ok(names) => names,
         Err(err) => return ScanOutcome::failed(failure(dir, err)),
     };
     // Node's readdir returns names sorted, which decides which of two copies is imported.
@@ -156,15 +152,15 @@ fn scan_entry(
     if filename.starts_with('.') {
         return ScanOutcome::default();
     }
-    let metadata = match fs::metadata(&full_path) {
+    let metadata = match storage::metadata(&full_path) {
         Ok(metadata) => metadata,
         Err(err) => return ScanOutcome::failed(failure(&full_path, err)),
     };
-    if metadata.is_dir() {
+    if metadata.is_dir {
         let system = systems::system_for_folder(filename).or(folder_system);
         return scan_directory(db, &full_path, system, progress);
     }
-    if !metadata.is_file() {
+    if !metadata.is_file {
         return ScanOutcome::default();
     }
 
@@ -200,8 +196,8 @@ fn scan_entry(
 
     progress(filename);
     let mut buffer = None;
-    if metadata.len() <= MAX_BUFFERED_ROM_SIZE {
-        let data = match fs::read(&full_path) {
+    if metadata.len <= MAX_BUFFERED_ROM_SIZE {
+        let data = match storage::read(&full_path) {
             Ok(data) => data,
             Err(err) => return ScanOutcome::failed(failure(&full_path, err)),
         };
@@ -285,9 +281,9 @@ fn lock(db: &Mutex<Connection>) -> Result<MutexGuard<'_, Connection>, String> {
 }
 
 fn import_rom(db: &Mutex<Connection>, rom: &RomFile, system: &'static str) -> Result<(), String> {
-    let size = fs::metadata(&rom.source_path)
+    let size = storage::metadata(&rom.source_path)
         .map_err(|err| err.to_string())?
-        .len() as i64;
+        .len as i64;
     let file_path = rom.source_path.to_string_lossy().into_owned();
     reject_already_imported(&*lock(db)?, &file_path, size)?;
 
@@ -362,7 +358,7 @@ fn hash_bytes(data: &[u8]) -> FileHashes {
 
 /// MD5 and CRC32 in one streamed pass, so disc images never need to fit in memory.
 pub fn hash_file(path: &Path) -> std::io::Result<FileHashes> {
-    let mut file = fs::File::open(path)?;
+    let mut file = storage::open(path)?;
     let mut md5 = Md5::new();
     let mut crc = crc32fast::Hasher::new();
     let mut chunk = vec![0; HASH_CHUNK_SIZE];
@@ -476,6 +472,7 @@ mod tests {
     use super::*;
     use crate::archive::tests::write_zip;
     use std::cell::RefCell;
+    use std::fs;
 
     struct Library {
         dir: tempfile::TempDir,

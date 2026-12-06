@@ -1,8 +1,7 @@
-use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::systems;
+use crate::{storage, systems};
 
 /// Cartridge-sized ROMs are read into memory for RetroAchievements hashing. Anything larger
 /// (disc images, Switch cartridges) is hashed from disk and must not be held in memory.
@@ -36,7 +35,7 @@ pub fn read_rom_from_zip(
     zip_path: &Path,
     folder_system: Option<&str>,
 ) -> Result<Option<ArchivedRom>, ArchiveError> {
-    let file = File::open(zip_path).map_err(error)?;
+    let file = storage::open(zip_path).map_err(error)?;
     let mut zip = zip::ZipArchive::new(file).map_err(error)?;
     let mut found: Option<ArchivedRom> = None;
     for index in 0..zip.len() {
@@ -65,9 +64,11 @@ pub fn read_rom_from_seven_zip(
     archive_path: &Path,
     folder_system: Option<&str>,
 ) -> Result<Option<ArchivedRom>, ArchiveError> {
-    let mut reader =
-        sevenz_rust2::ArchiveReader::open(archive_path, sevenz_rust2::Password::empty())
-            .map_err(error)?;
+    let mut reader = sevenz_rust2::ArchiveReader::new(
+        storage::open(archive_path).map_err(error)?,
+        sevenz_rust2::Password::empty(),
+    )
+    .map_err(error)?;
     let roms: Vec<(String, u64)> = reader
         .archive()
         .files
@@ -92,9 +93,11 @@ pub fn read_rom_from_seven_zip(
 /// The file names in a zip or 7z, read from its index without extracting anything.
 pub fn entry_names(archive_path: &Path) -> Result<Vec<String>, ArchiveError> {
     if systems::extension(&archive_path.to_string_lossy()) == ".7z" {
-        let reader =
-            sevenz_rust2::ArchiveReader::open(archive_path, sevenz_rust2::Password::empty())
-                .map_err(error)?;
+        let reader = sevenz_rust2::ArchiveReader::new(
+            storage::open(archive_path).map_err(error)?,
+            sevenz_rust2::Password::empty(),
+        )
+        .map_err(error)?;
         return Ok(reader
             .archive()
             .files
@@ -103,7 +106,7 @@ pub fn entry_names(archive_path: &Path) -> Result<Vec<String>, ArchiveError> {
             .map(|entry| entry.name().to_string())
             .collect());
     }
-    let zip = zip::ZipArchive::new(File::open(archive_path).map_err(error)?).map_err(error)?;
+    let zip = zip::ZipArchive::new(storage::open(archive_path).map_err(error)?).map_err(error)?;
     Ok(zip
         .file_names()
         .filter(|name| !name.ends_with('/'))
@@ -114,6 +117,7 @@ pub fn entry_names(archive_path: &Path) -> Result<Vec<String>, ArchiveError> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use std::fs::File;
     use std::io::Write;
 
     pub fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
