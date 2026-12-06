@@ -62,6 +62,7 @@ export interface DeviceApi {
   listStorage(): Promise<StorageDevice[]>;
   pickFolder(): Promise<StorageDevice | null>;
   setupSteamDeck(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;
+  addGamesToSteam(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;
   listProfiles(): Promise<DeviceProfile[]>;
   create(data: Omit<Device, 'id' | 'createdAt' | 'updatedAt'>): Promise<Device>;
   update(id: string, deviceUpdate: Partial<Device>): Promise<Device>;

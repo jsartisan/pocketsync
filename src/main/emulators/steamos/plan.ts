@@ -16,7 +16,9 @@ export type SetupStep =
       executable?: boolean;
     }
   | { kind: 'download-zip'; label: string; url: string; dir: string; expect: string }
-  | { kind: 'edit'; label: string; file: string; apply: (current: string | null) => string };
+  | { kind: 'edit'; label: string; file: string; apply: (current: string | null) => string }
+  | { kind: 'edit-bytes'; label: string; file: string; apply: (current: Buffer | null) => Buffer }
+  | { kind: 'copy'; label: string; files: { from: string; to: string }[] };
 
 export interface DeckSetupInput {
   homeDir: string;

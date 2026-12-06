@@ -67,6 +67,7 @@ export function installTauriBridge() {
     listStorage: () => Promise.resolve([]),
     pickFolder: notPortedYet('Choosing a folder'),
     setupSteamDeck: notPortedYet('Setting up the Steam Deck'),
+    addGamesToSteam: notPortedYet('Adding games to Steam'),
     listProfiles: () => Promise.resolve([]),
     create: notPortedYet('Adding devices'),
     update: notPortedYet('Editing devices'),
