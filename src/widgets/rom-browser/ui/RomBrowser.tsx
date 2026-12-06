@@ -98,58 +98,56 @@ export function RomBrowser({ scope }: RomBrowserProps) {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <AppToolbar
-        unavailableCount={missingRoms.length}
-        onFilterUnavailable={handleFilterUnavailable}
-        onRemoveUnavailable={handleRemoveUnavailable}
-        search={
-          <>
-            <RomSearchField
-              value={filters.query}
-              placeholder={text.placeholder}
-              onChange={handleQueryChange}
-            />
-            <RomFilterMenu
-              filters={filters}
-              systemOptions={uniqueOptions(
-                allRoms.map((rom) => rom.system),
-                getSystemDisplayName
-              )}
-              regionOptions={uniqueOptions(
-                allRoms.map((rom) => rom.region),
-                (region) => region
-              )}
-              showSystemFilter={scope.mode !== 'system'}
-              onChange={setFilters}
-            />
-            <RomLayoutPicker value={layout} onChange={handleLayoutChange} />
-          </>
-        }
-      />
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <RomStats total={total} filtered={roms.length} size={size} label={text.label} />
-          <div className="min-h-0 flex-1">
-            <RomList
-              roms={roms}
-              layout={layout}
-              loading={isPending}
-              selectedIds={selectedIds}
-              onSelectionChange={setSelectedIds}
-            />
-          </div>
+    <div className="flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AppToolbar
+          unavailableCount={missingRoms.length}
+          onFilterUnavailable={handleFilterUnavailable}
+          onRemoveUnavailable={handleRemoveUnavailable}
+          search={
+            <>
+              <RomSearchField
+                value={filters.query}
+                placeholder={text.placeholder}
+                onChange={handleQueryChange}
+              />
+              <RomFilterMenu
+                filters={filters}
+                systemOptions={uniqueOptions(
+                  allRoms.map((rom) => rom.system),
+                  getSystemDisplayName
+                )}
+                regionOptions={uniqueOptions(
+                  allRoms.map((rom) => rom.region),
+                  (region) => region
+                )}
+                showSystemFilter={scope.mode !== 'system'}
+                onChange={setFilters}
+              />
+              <RomLayoutPicker value={layout} onChange={handleLayoutChange} />
+            </>
+          }
+        />
+        <RomStats total={total} filtered={roms.length} size={size} label={text.label} />
+        <div className="min-h-0 flex-1">
+          <RomList
+            roms={roms}
+            layout={layout}
+            loading={isPending}
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+          />
         </div>
-        {selectedIds.length > 0 ? (
-          <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2 pt-0">
-            {selectedIds.length === 1 ? (
-              <RomDetailPanel romId={selectedIds[0]} onDeleted={handleClearSelection} />
-            ) : (
-              <RomActionPanel romIds={selectedIds} onDeleted={handleClearSelection} />
-            )}
-          </div>
-        ) : null}
       </div>
+      {selectedIds.length > 0 ? (
+        <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2">
+          {selectedIds.length === 1 ? (
+            <RomDetailPanel romId={selectedIds[0]} onDeleted={handleClearSelection} />
+          ) : (
+            <RomActionPanel romIds={selectedIds} onDeleted={handleClearSelection} />
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
