@@ -1,45 +1,50 @@
-import path from 'path';
 import logger from 'electron-log/main';
 import fs from 'fs/promises';
-import { getConsoleIdForSystem, determineSystem } from '@/utils/systems';
+import { getConsoleIdForSystem } from '@/utils/systems';
 import { RomProcessingError } from '@/errors';
 import {
   extractRegionFromFilename,
   cleanDisplayName,
   ramd5sum,
   md5sum,
-  crc32sum,
+  hashFile,
 } from './romUtils';
-import { addRom } from './romDatabase';
+import { addRom, rejectAlreadyImported } from './romDatabase';
 import { lookupRomByHash } from './romLookup';
 
 import type { Rom, RomFile } from '@/types/rom';
+import type { SystemCode } from '@/types/system';
 
 const log = logger.scope(`rom-process`);
 
 /**
  * Process a ROM file and add it to the database
  * @param romFile - ROM file information
+ * @param system - System the scanner classified the ROM as
  * @returns Promise that resolves to the created ROM metadata
  */
 export async function processRomFile(
-  romFile: RomFile
+  romFile: RomFile,
+  system: SystemCode
 ): Promise<Omit<Rom, 'id' | 'createdAt' | 'updatedAt' | 'numAchievements'>> {
   const { filename, romFilename, sourcePath } = romFile;
-  const fileExtension = path.extname(romFilename);
-
   log.info(`Processing ROM file: ${filename} (${romFilename})`);
 
   try {
-    // Determine system information from extension
-    log.debug(`Determining system from extension ${fileExtension}`);
-    const system = determineSystem(romFile);
+    const { size } = await fs.stat(sourcePath);
+    rejectAlreadyImported(sourcePath, size);
+
     const consoleId = getConsoleIdForSystem(system);
     log.debug(`Detected system: ${system}, consoleId: ${consoleId}`);
 
     const ramd5 = ramd5sum(consoleId, romFile);
-    const md5 = await md5sum({ filePath: romFile.sourcePath, buffer: romFile.romBuffer });
-    const fileCrc32 = await crc32sum({ filePath: romFile.sourcePath });
+    const fileHashes = await hashFile(sourcePath);
+    // An archive's MD5 is of the ROM inside it, so the same game zipped or loose dedupes.
+    const md5 =
+      romFile.isArchive && romFile.romBuffer
+        ? await md5sum({ buffer: romFile.romBuffer })
+        : fileHashes.md5;
+    const fileCrc32 = fileHashes.crc32;
     const hashes = { ramd5, md5, fileCrc32 };
 
     log.debug(
@@ -73,11 +78,6 @@ export async function processRomFile(
     log.debug(`Extracting region from filename`);
     const region = extractRegionFromFilename(romFilename);
     log.debug(`Detected region: ${region}`);
-
-    // Get file size
-    log.debug(`Getting file statistics`);
-    const stats = await fs.stat(sourcePath);
-    const size = stats.size;
 
     // Create metadata object
     const metadata: Omit<Rom, 'id' | 'createdAt' | 'updatedAt' | 'numAchievements'> = {

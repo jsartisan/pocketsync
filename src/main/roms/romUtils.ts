@@ -1,6 +1,7 @@
 import { rhash, ConsoleId, type ConsoleIdValue } from 'node-rcheevos';
 import crypto from 'crypto';
 import fs from 'fs/promises';
+import { createReadStream } from 'fs';
 import path from 'path';
 import CRC32 from 'crc-32';
 import type { PathLike } from 'fs';
@@ -10,6 +11,8 @@ interface HashInput {
   filePath?: string;
   buffer?: Buffer;
 }
+
+const HASH_CHUNK_SIZE = 4 * 1024 * 1024;
 
 // Common region codes found in ROM filenames
 export const REGION_CODES: Record<string, RomRegion> = {
@@ -154,30 +157,38 @@ export function ramd5sum(consoleId: number | null, romFile: RomFile): string | n
   return rhash(consoleId as ConsoleIdValue, romPath || sourcePath);
 }
 
-export async function md5sum({ filePath, buffer }: HashInput): Promise<string> {
-  if (!buffer) {
-    if (!filePath) {
-      throw new Error('Either path or buffer must be provided');
-    }
+/**
+ * MD5 and CRC32 of a file in one streamed pass, so multi-gigabyte disc images and Switch
+ * cartridges never need to fit in memory.
+ */
+export async function hashFile(filePath: string): Promise<{ md5: string; crc32: string }> {
+  const md5 = crypto.createHash('md5');
+  let crc = 0;
 
-    buffer = await fs.readFile(filePath);
+  for await (const chunk of createReadStream(filePath, { highWaterMark: HASH_CHUNK_SIZE })) {
+    md5.update(chunk);
+    crc = CRC32.buf(chunk, crc);
   }
 
-  return crypto.createHash('md5').update(buffer).digest('hex').toLowerCase();
+  return { md5: md5.digest('hex'), crc32: formatCrc32(crc) };
+}
+
+export async function md5sum({ filePath, buffer }: HashInput): Promise<string> {
+  if (buffer) return crypto.createHash('md5').update(buffer).digest('hex');
+  if (!filePath) throw new Error('Either path or buffer must be provided');
+
+  return (await hashFile(filePath)).md5;
 }
 
 export async function crc32sum({ filePath, buffer }: HashInput): Promise<string> {
-  if (!buffer) {
-    if (!filePath) {
-      throw new Error('Either path or buffer must be provided');
-    }
+  if (buffer) return formatCrc32(CRC32.buf(buffer));
+  if (!filePath) throw new Error('Either path or buffer must be provided');
 
-    buffer = await fs.readFile(filePath);
-  }
+  return (await hashFile(filePath)).crc32;
+}
 
-  const crc = CRC32.buf(buffer);
-
-  return (crc >>> 0).toString(16).toLowerCase().padStart(8, '0');
+function formatCrc32(crc: number): string {
+  return (crc >>> 0).toString(16).padStart(8, '0');
 }
 
 /**

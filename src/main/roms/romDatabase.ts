@@ -19,6 +19,19 @@ import { validateRomExists } from './romValidation';
 
 const log = logger.scope('rom-db');
 
+/**
+ * Rejects a file the library already holds at the same path and size, before it is hashed.
+ * Hashing reads the whole file, which for a library of disc images takes minutes.
+ */
+export function rejectAlreadyImported(filePath: string, size: number): void {
+  const existing = roms.findByFilePath(filePath);
+  if (existing?.size !== size) return;
+
+  throw new Error(
+    `ROM "${existing.filename}" already exists (duplicate of "${existing.filename}")`
+  );
+}
+
 export async function addRom(rom: RomDraft): Promise<Rom> {
   log.debug(`Adding ROM: ${rom.filename} (${rom.romFilename})`);
 
