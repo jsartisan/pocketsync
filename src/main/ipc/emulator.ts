@@ -8,9 +8,10 @@ import { roms, settings } from '@main/db/queries';
 import { validateRomExists } from '@main/roms/romValidation';
 import { EMULATORS } from '@main/emulators/catalog';
 import { libraryLayout } from '@main/emulators/libraryLayout';
+import { installErrorMessage, planInstall } from '@main/emulators/install';
 import { buildLaunchCommand, launchErrorMessage } from '@main/emulators/launch';
-import { ensureCore, isInstalled, launch } from '@main/emulators/macos';
-import type { CpuArch } from '@main/emulators/types';
+import { ensureCore, findInstalledApp, installDmg, launch } from '@main/emulators/macos';
+import type { CpuArch, EmulatorId } from '@main/emulators/types';
 import type { ApiResult } from '@/types/electron-api';
 
 const log = logger.scope('emulator');
@@ -51,20 +52,14 @@ async function playRom(romId: string): Promise<ApiResult<void>> {
     'emulators',
     `retroarch-${rom.system}.cfg`
   );
+  const spec = EMULATORS.retroarch.hosts.macos;
   const plan = buildLaunchCommand('macos', 'retroarch', rom, libraryLayout(libraryRoot), {
     homeDir: os.homedir(),
     arch: arch satisfies CpuArch,
+    appPath: spec ? await findInstalledApp(spec) : null,
     appendConfigFile,
   });
   if (!plan.ok) return failure(plan.error.kind, launchErrorMessage(plan.error));
-
-  const spec = EMULATORS.retroarch.hosts.macos;
-  if (!spec || !(await isInstalled(spec))) {
-    return failure(
-      'emulator-not-installed',
-      "RetroArch isn't installed. Get it from retroarch.com."
-    );
-  }
 
   try {
     await ensureCore(plan.launch.core);
@@ -82,6 +77,27 @@ async function playRom(romId: string): Promise<ApiResult<void>> {
   return { success: true, data: undefined };
 }
 
+async function installEmulator(emulatorId: EmulatorId): Promise<ApiResult<void>> {
+  const emulator = EMULATORS[emulatorId];
+  if (process.platform !== 'darwin') {
+    return failure('unsupported-platform', `Installing ${emulator.name} needs a Mac for now.`);
+  }
+  const plan = planInstall('macos', emulator, os.homedir());
+  if (!plan.ok) return failure(plan.error.kind, installErrorMessage(plan.error, emulator));
+
+  try {
+    await installDmg(plan.install);
+  } catch (error) {
+    log.error(`${emulator.name} install failed`, error);
+    return failure(
+      String(error),
+      `Couldn't install ${emulator.name}. Check your connection and try again.`
+    );
+  }
+  return { success: true, data: undefined };
+}
+
 export function registerEmulatorIpc() {
   ipcMain.handle('emulator:play', (_, romId: string) => playRom(romId));
+  ipcMain.handle('emulator:install', (_, emulatorId: EmulatorId) => installEmulator(emulatorId));
 }
