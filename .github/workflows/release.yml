@@ -15,19 +15,22 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: 'npm'
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Run linting and tests
         run: |
-          npm run lint
-          npm test
+          pnpm run lint
+          pnpm test
 
   build:
     needs: validate
@@ -59,11 +62,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: 'npm'
+          cache: 'pnpm'
 
       # Detect pre-release tags (e.g., v1.0.0-rc.1, v1.0.0-beta.2)
       # Pre-releases build artifacts but skip S3 publishing to prevent auto-updates.
@@ -85,7 +91,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y rpm squashfs-tools
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       # Stable releases upload source maps to Sentry during the Vite build
       # (see vite.sentry.mjs), so the Debug IDs land in the files we ship.
@@ -113,15 +119,15 @@ jobs:
 
       - name: Build application (macOS)
         if: runner.os == 'macOS'
-        run: npm run ${{ env.BUILD_CMD }} -- --arch=x64,arm64
+        run: pnpm run ${{ env.BUILD_CMD }} --arch=x64,arm64
 
       - name: Build application (Windows)
         if: runner.os == 'Windows'
-        run: npm run ${{ env.BUILD_CMD }}
+        run: pnpm run ${{ env.BUILD_CMD }}
 
       - name: Build application (Linux)
         if: runner.os == 'Linux'
-        run: npm run ${{ env.BUILD_CMD }}
+        run: pnpm run ${{ env.BUILD_CMD }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7

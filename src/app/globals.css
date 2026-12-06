@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+@plugin 'tailwindcss-react-aria-components';
+
+@import '@fontsource-variable/dm-sans';
+@import '../../packages/ui/styles/globals.css';
+
+@source '../../packages/ui/';
+
+@font-face {
+  font-family: 'Micro5';
+  src: url('@/assets/fonts/Micro5-Regular.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@theme inline {
+  --font-logo: 'Micro5', monospace;
+}
+
+:root {
+  --font-inter: 'DM Sans Variable', sans-serif;
+}
+
+/* The window has no native title bar on macOS, so the top strip drags it. */
+.app-region-drag {
+  -webkit-app-region: drag;
+}
+
+.app-region-no-drag {
+  -webkit-app-region: no-drag;
+}

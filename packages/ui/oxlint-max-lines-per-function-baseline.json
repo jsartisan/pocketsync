@@ -1,0 +1,30 @@
+{
+  "overrides": [
+    {
+      "files": ["components/ImageUploadZone.tsx"],
+      "rules": {
+        "max-lines-per-function": [
+          "warn",
+          {
+            "max": 187,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    },
+    {
+      "files": ["components/PromptInput/PromptInput.tsx"],
+      "rules": {
+        "max-lines-per-function": [
+          "warn",
+          {
+            "max": 196,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    }
+  ]
+}

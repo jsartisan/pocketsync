@@ -1,0 +1,10 @@
+{
+  "name": "@picca.so/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The TypeScript settings every workspace package extends",
+  "scripts": {
+    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern",
+    "lint:fix": "oxlint --fix --no-error-on-unmatched-pattern"
+  }
+}

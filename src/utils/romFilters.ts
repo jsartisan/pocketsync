@@ -36,3 +36,9 @@ export const byAvailability = (filter: AvailabilityFilter) => (rom: Rom) => {
 export const combineFilters = (...predicates: Array<(rom: Rom) => boolean>) => {
   return (rom: Rom) => predicates.every((p) => p(rom));
 };
+
+/** Passes when nothing is picked, or when the ROM matches any picked value. */
+export const anyOf =
+  <T>(values: T[], predicate: (value: T) => (rom: Rom) => boolean) =>
+  (rom: Rom) =>
+    values.length === 0 || values.some((value) => predicate(value)(rom));

@@ -1,0 +1,17 @@
+{
+  "overrides": [
+    {
+      "files": ["components/Sidebar.tsx"],
+      "rules": {
+        "max-lines": [
+          "warn",
+          {
+            "max": 670,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    }
+  ]
+}

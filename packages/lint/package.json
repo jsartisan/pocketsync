@@ -1,0 +1,32 @@
+{
+  "name": "@picca.so/oxlint-config",
+  "version": "0.1.0",
+  "description": "Piccaso's oxlint config and the lint rules for its React conventions",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/piccadotso/ui.git",
+    "directory": "packages/lint"
+  },
+  "type": "module",
+  "exports": {
+    "./oxlintrc.json": "./oxlintrc.json",
+    "./plugin": "./plugin.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "oxlintrc.json"
+  ],
+  "scripts": {
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix"
+  },
+  "peerDependencies": {
+    "oxlint": "^1.86.0",
+    "typescript": ">=5.0.0"
+  },
+  "devDependencies": {
+    "oxlint": "1.86.0",
+    "typescript": "~5.9.3"
+  }
+}

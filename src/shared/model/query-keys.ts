@@ -1,0 +1,22 @@
+export const queryKeys = {
+  roms: {
+    all: ['roms'] as const,
+    list: () => [...queryKeys.roms.all, 'list'] as const,
+    stats: () => [...queryKeys.roms.all, 'stats'] as const,
+    metadata: (romId: string) => [...queryKeys.roms.all, 'metadata', romId] as const,
+  },
+  devices: {
+    all: ['devices'] as const,
+    list: () => [...queryKeys.devices.all, 'list'] as const,
+    profiles: () => [...queryKeys.devices.all, 'profiles'] as const,
+    storage: () => [...queryKeys.devices.all, 'storage'] as const,
+    mount: (deviceId: string) => [...queryKeys.devices.all, 'mount', deviceId] as const,
+  },
+  settings: {
+    all: ['settings'] as const,
+    app: () => [...queryKeys.settings.all, 'app'] as const,
+    retroAchievements: () => [...queryKeys.settings.all, 'retroachievements'] as const,
+    raProfile: () => [...queryKeys.settings.all, 'retroachievements', 'profile'] as const,
+  },
+  darkMode: ['dark-mode'] as const,
+};
