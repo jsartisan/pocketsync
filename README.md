@@ -1,8 +1,10 @@
-<img width="150" height="150" alt="ROMie-Icon" src="https://github.com/user-attachments/assets/17bcea0f-0765-4a2c-b253-98683e3eb12e" />
+<img width="150" height="150" alt="Pocketsync logo" src="docs/public/logo.svg" />
 
-# ROMie
+# Pocketsync
 
-ROMie helps you import, organize, and sync your ROM libraries to portable retro gaming devices. Create custom playlists (tags) of your favorite games and sync them to your device's SD card. ROMie automatically handles the correct folder structure for your device.
+Pocketsync helps you import, organize, and sync your ROM libraries to portable retro gaming devices. Create custom playlists (tags) of your favorite games and sync them to your device's SD card. Pocketsync automatically handles the correct folder structure for your device.
+
+Built on [ROMie](https://github.com/jzimz/romie) (MIT), by JZimz.
 
 ## Features
 
