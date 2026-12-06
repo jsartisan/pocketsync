@@ -1,11 +1,21 @@
 use super::catalog::{EmulatorDef, InstallSource};
 use super::launch::{basename, expand_home};
 
-/// Copy the app bundle out of a disk image into the first install location that accepts it.
+/// What the download is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Archive {
+    /// A disk image holding the bundle at its root under its installed name.
+    Dmg,
+    /// A tarball holding one bundle at its root under any name.
+    TarXz,
+}
+
+/// Copy the app bundle out of a download into the first install location that accepts it.
 #[derive(Debug, PartialEq)]
-pub struct DmgInstall {
+pub struct AppInstall {
     pub url: String,
-    /// The bundle's name at the image's root, the same name it gets once installed.
+    pub archive: Archive,
+    /// The name the bundle gets once installed.
     pub bundle_name: String,
     /// Install locations in order of preference. A present one means there is nothing to do.
     pub destinations: Vec<String>,
@@ -38,18 +48,21 @@ impl InstallError {
     }
 }
 
-pub fn plan_install(emulator: &EmulatorDef, home_dir: &str) -> Result<DmgInstall, InstallError> {
+pub fn plan_install(emulator: &EmulatorDef, home_dir: &str) -> Result<AppInstall, InstallError> {
     let spec = emulator.macos.ok_or(InstallError::UnsupportedHost)?;
-    let Some(InstallSource::Dmg { url }) = spec.install else {
-        return Err(InstallError::NoInstallSource);
+    let (url, archive) = match spec.install {
+        Some(InstallSource::Dmg { url }) => (url, Archive::Dmg),
+        Some(InstallSource::TarXz { url }) => (url, Archive::TarXz),
+        None => return Err(InstallError::NoInstallSource),
     };
     let destinations: Vec<String> = spec
         .app_paths
         .iter()
         .map(|path| expand_home(path, home_dir))
         .collect();
-    Ok(DmgInstall {
+    Ok(AppInstall {
         url: url.to_string(),
+        archive,
         bundle_name: basename(&destinations[0]).to_string(),
         destinations,
     })
@@ -57,15 +70,16 @@ pub fn plan_install(emulator: &EmulatorDef, home_dir: &str) -> Result<DmgInstall
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::{PPSSPP, RETROARCH};
+    use super::super::catalog::{PCSX2, PPSSPP, RETROARCH};
     use super::*;
 
     #[test]
     fn installs_ppsspp_on_macos_from_the_official_universal_dmg_applications_first() {
         assert_eq!(
             plan_install(&PPSSPP, "/Users/pawan"),
-            Ok(DmgInstall {
+            Ok(AppInstall {
                 url: "https://www.ppsspp.org/files/1_20_4/PPSSPP_macOS.dmg".into(),
+                archive: Archive::Dmg,
                 bundle_name: "PPSSPPSDL.app".into(),
                 destinations: vec![
                     "/Applications/PPSSPPSDL.app".into(),
@@ -79,12 +93,29 @@ mod tests {
     fn installs_retroarch_on_macos_from_the_official_stable_dmg_applications_first() {
         assert_eq!(
             plan_install(&RETROARCH, "/Users/pawan"),
-            Ok(DmgInstall {
+            Ok(AppInstall {
                 url: "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg".into(),
+                archive: Archive::Dmg,
                 bundle_name: "RetroArch.app".into(),
                 destinations: vec![
                     "/Applications/RetroArch.app".into(),
                     "/Users/pawan/Applications/RetroArch.app".into()
+                ],
+            })
+        );
+    }
+
+    #[test]
+    fn installs_pcsx2_on_macos_from_the_official_tarball_as_pcsx2_app() {
+        assert_eq!(
+            plan_install(&PCSX2, "/Users/pawan"),
+            Ok(AppInstall {
+                url: "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz".into(),
+                archive: Archive::TarXz,
+                bundle_name: "PCSX2.app".into(),
+                destinations: vec![
+                    "/Applications/PCSX2.app".into(),
+                    "/Users/pawan/Applications/PCSX2.app".into()
                 ],
             })
         );

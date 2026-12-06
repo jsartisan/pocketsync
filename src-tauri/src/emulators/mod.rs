@@ -397,7 +397,7 @@ pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
         Ok(plan) => plan,
         Err(error) => return failure(error.kind(), error.message(emulator)),
     };
-    match macos::install_dmg(&plan) {
+    match macos::install_app(&plan) {
         Ok(_) => ApiResult::ok(()),
         Err(error) => failure(
             error,
