@@ -3,6 +3,9 @@ packages:
 
 engineStrict: true
 
+# Electron Forge and its native-module rebuild expect a flat node_modules
+nodeLinker: hoisted
+
 onlyBuiltDependencies:
   - better-sqlite3
   - electron

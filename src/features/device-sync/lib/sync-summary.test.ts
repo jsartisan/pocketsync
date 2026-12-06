@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+
+import { SyncError } from '@/errors';
+import type { Rom } from '@/types/rom';
+import type { SyncSkipReason, SyncStatus } from '@/types/electron-api';
+
+import { summarizeSync } from './sync-summary';
+
+const rom = { id: 'r' } as Rom;
+const skip = (reason: SyncSkipReason['reason']): SyncSkipReason => ({ rom, reason, details: '' });
+
+function status(totalFiles: number, filesSkipped: SyncSkipReason[] = [], failed = 0): SyncStatus {
+  return {
+    phase: 'done',
+    totalFiles,
+    filesProcessed: totalFiles,
+    progressPercent: 100,
+    filesSkipped,
+    filesFailed: Array.from({ length: failed }, () => ({ rom, error: new SyncError('x') })),
+  };
+}
+
+const texts = (s: SyncStatus) => summarizeSync(s).map(({ text }) => text);
+
+describe('summarizeSync', () => {
+  it('reports an empty selection', () => {
+    expect(texts(status(0))).toEqual(['No files found matching your criteria']);
+  });
+
+  it('reports a clean copy', () => {
+    expect(texts(status(3))).toEqual(['Copied 3 files', 'All files copied successfully']);
+  });
+
+  it('reports every file already on the card', () => {
+    expect(texts(status(2, [skip('file_exists'), skip('file_exists')]))).toEqual([
+      'Skipped all 2 files (already exist)',
+      'No new files to copy',
+    ]);
+  });
+
+  it('asks to reconnect when the drive dropped mid-sync', () => {
+    expect(texts(status(3, [skip('volume_unreachable')]))).toEqual([
+      'Copied 2 files',
+      'Skipped 1 (drive not connected)',
+      'Reconnect the drive and sync again to copy the rest',
+    ]);
+  });
+
+  it('lists failures without a success line', () => {
+    expect(texts(status(4, [skip('unsupported_format')], 1))).toEqual([
+      'Copied 2 files',
+      'Skipped 1 (unsupported extension)',
+      '1 failed to copy',
+    ]);
+  });
+
+  it('reports a total failure', () => {
+    expect(texts(status(2, [], 2))).toEqual(['All 2 files failed to copy', 'No files were copied']);
+  });
+});

@@ -60,7 +60,7 @@ export function AppSidebar() {
   const handleToggleDarkMode = () => void toggleDarkMode();
 
   return (
-    <Sidebar collapsible="none" className="bg-sidebar">
+    <Sidebar collapsible="none" className="bg-sidebar shrink-0">
       <SidebarHeader className="app-region-drag h-8 shrink-0 p-0" />
       <SidebarContent className="gap-4 py-1">
         <SidebarGroup className="flex flex-col gap-0.5">

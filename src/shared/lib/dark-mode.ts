@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import type { AppTheme } from '@/types/settings';
+
 let isDark = false;
 const listeners = new Set<() => void>();
 
@@ -17,6 +19,16 @@ export function initDarkMode() {
 
 export async function toggleDarkMode() {
   apply(await window.darkMode.toggle());
+}
+
+/** Points the main process's native theme at `theme`; the `.dark` class follows. */
+export async function applyTheme(theme: AppTheme) {
+  if (theme === 'system') {
+    await window.darkMode.system();
+    apply(await window.darkMode.value());
+    return;
+  }
+  if ((theme === 'dark') !== (await window.darkMode.value())) await toggleDarkMode();
 }
 
 function subscribe(listener: () => void) {

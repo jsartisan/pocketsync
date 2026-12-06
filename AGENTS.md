@@ -24,35 +24,37 @@ Pocketsync is a ROM manager app built using Electron with Vue.js and TypeScript.
 ## Tech Stack
 
 - **Runtime:** Electron 45.x
-- **Frontend:** Vue 3 with Composition API (`<script setup lang="ts">`)
+- **Frontend:** React 19, the same stack as Pawan's Piccaso app (`piccadotso/platform`, `apps/studio`)
 - **Language:** TypeScript
-- **UI Components:** PrimeVue 4.x
-- **State Management:** Pinia
+- **UI Components:** `packages/ui`, Piccaso's React Aria + Tailwind CSS v4 kit (shadcn-style), copied in as the `ui` workspace package. Icons from `@tabler/icons-react`
+- **Routing:** TanStack Router, code-based routes with hash history (`src/router.tsx`, `src/routes/`)
+- **Data and state:** React Query for everything read over IPC, Valtio for client-only UI state
+- **Package manager:** pnpm workspaces (`packages/*`)
 - **Storage:** SQLite via better-sqlite3 and Drizzle ORM (`src/main/db/`). LowDB is only kept to migrate old `roms.json` libraries
 - **Build Tool:** Vite 8 via Electron Forge 8
 
 ## Development Setup
 
-Requires Node 26 LTS (see `.nvmrc`; `nvm use`, `fnm use`, or `mise use node@26`). `npm install` refuses other versions via `engine-strict` in `.npmrc`, and CI reads the same `.nvmrc`.
+Requires Node 26 LTS (see `.nvmrc`; `nvm use`, `fnm use`, or `mise use node@26`). `pnpm install` refuses other versions via `engineStrict` in `pnpm-workspace.yaml`, and CI reads the same `.nvmrc`.
 
 ```bash
 # Install dependencies
-npm install
+pnpm install
 
 # Start development server
-npm start
+pnpm start
 
 # Build for production
-npm run package
+pnpm package
 
 # Type checking
-npm run lint
+pnpm lint
 
 # Run tests
-npm test
+pnpm test
 
 # Build RetroAchievements game database
-npm run build:game-db
+pnpm build:game-db
 ```
 
 ## Project Structure
@@ -67,15 +69,17 @@ src/
 │   ├── analytics/          # Sentry integration
 │   ├── themes/             # Theme management
 │   └── updater/            # Auto-update logic
-├── components/             # Vue components
-├── views/                  # Page-level Vue components
-├── layouts/                # Layout components
-├── stores/                 # Pinia stores
-├── composables/            # Vue composables
-├── router/                 # Vue Router configuration
+├── app/                    # Renderer providers, global CSS, app shell (FSD layer)
+├── pages/                  # One slice per screen, kept thin (FSD layer)
+├── widgets/                # Compound blocks: sidebar, toolbar, ROM browser (FSD layer)
+├── features/               # User interactions: sync, import, settings, ROM detail (FSD layer)
+├── entities/               # ROM, device and settings hooks and UI (FSD layer)
+├── shared/                 # Query client, query keys, small shared UI (FSD layer)
+├── routes/                 # TanStack Router route definitions
+├── router.tsx              # Route tree and hash history
+├── renderer.tsx            # Renderer entry
 ├── utils/                  # Utility functions
 ├── types/                  # TypeScript type definitions
-├── styles/                 # Global styles and style guide
 ├── data/                   # Static data
 │   └── ra/                 # RetroAchievements game database (JSON files)
 ├── packages/               # Internal packages (workspace packages)
@@ -96,7 +100,7 @@ Agent rules live in `.agents/rules/`, and Claude Code loads them through the `.c
 
 The working method comes from pstack, vendored under `.agents/` (skills in `.agents/skills/`, agents in `.agents/agents/`, exposed to Claude Code through the `.claude/skills` and `.claude/agents` symlinks). [`pstack.md`](.agents/rules/pstack.md) says how it is vendored and where this repo overrides it.
 
-- To prove a change works, launch the Electron app (`npm start`) and check the change there, and run `npm test` (Vitest). Run `npm run lint` before you call a change done.
+- To prove a change works, launch the Electron app (`pnpm start`) and check the change there, and run `pnpm test` (Vitest). Run `pnpm lint` before you call a change done.
 - Cloud checkouts can be shallow. When `git rev-parse --is-shallow-repository` prints `true`, run `git fetch --unshallow` before you search history or merge the base branch.
 
 ## Code Style
@@ -104,51 +108,44 @@ The working method comes from pstack, vendored under `.agents/` (skills in `.age
 ### General Principles
 
 - Use TypeScript for all code - prioritize type safety
-- Use Vue 3 Composition API with `<script setup lang="ts">`
-- Use `defineProps` and `defineEmits` for component props and events
-- Prefer PrimeVue components over custom UI implementations
+- React function components, one per file, PascalCase file names, props declared as a named `XxxProps` type
+- The renderer follows Piccaso's Feature-Sliced Design: `app → pages → widgets → features → entities → shared`. A layer imports only from layers below it, and a slice never imports from another slice in the same layer
+- No `useEffect` or `useLayoutEffect`. Use derived values, event handlers, React Query, `key` resets, and `useSyncExternalStore` for IPC event subscriptions (see `src/shared/lib/app-update.ts`). `useMountEffect` from `ui/hooks/useMountEffect` is the escape hatch
+- IPC reads and writes go through React Query hooks in `entities/*/hooks`. Query keys live only in `src/shared/model/query-keys.ts`. A mutation sets `meta: { errorMessage }` and the query client toasts its failure
 - Prefer early `continue`/`return` with a counter over building intermediate filtered arrays
-- Keep logic out of templates — use handler functions in `<script setup>` instead of inline expressions on event bindings
+- Keep logic out of JSX: use named handler functions instead of inline expressions on event props
 
 ### Styling
 
-- **Preprocessor:** LESS
-- **Class naming:** BEM (Block Element Modifier) - `.block__element--modifier`
-- **Units:** Use REM values (root font size is 14px)
-- **Design tokens:** Use PrimeVue CSS variables (e.g., `--p-primary-color`, `--p-surface-0`)
+- Tailwind CSS v4 utility classes with the ui kit's theme tokens (`bg-background`, `text-muted-foreground`, `bg-sidebar`). No hex colours outside data such as system badge colours
+- Merge classes with `cn()` from `ui/lib/utils`
+- Keep `packages/ui` as Piccaso ships it. When a visual bug comes from a kit component, fix it in the component
 
-### Component Structure
+### UI components
 
-```vue
-<template>
-  <div class="component-name">
-    <div class="component-name__element">
-      <!-- content -->
-    </div>
-  </div>
-</template>
+Read `packages/ui/components/INDEX.md` before writing UI. All reusable UI comes from `ui/components/<Name>`. Never write raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<a>` or `<table>` in renderer code; oxlint rejects them. Icons are Tabler icons wrapped in `<Icon icon={IconName} size="sm" />`.
 
-<script setup lang="ts">
-// Imports
-import { ref } from 'vue';
+```tsx
+import { Icon } from 'ui/components/Icon';
+import { Button } from 'ui/components/Button';
+import { IconRefresh } from '@tabler/icons-react';
 
-// Props/Emits
-const props = defineProps<{
-  value: string;
-}>();
+import { useRefreshRomsMutation } from '@/entities/rom/hooks/useRomMutations';
 
-// Component logic
-</script>
+export type RefreshButtonProps = {
+  label: string;
+};
 
-<style lang="less" scoped>
-.component-name {
-  padding: 1rem;
-
-  &__element {
-    margin-top: 0.5rem;
-  }
+export function RefreshButton({ label }: RefreshButtonProps) {
+  const refresh = useRefreshRomsMutation();
+  const handlePress = () => refresh.mutate();
+  return (
+    <Button variant="outline" onPress={handlePress} isDisabled={refresh.isPending}>
+      <Icon icon={IconRefresh} size="sm" />
+      {label}
+    </Button>
+  );
 }
-</style>
 ```
 
 ## Architecture Decisions
@@ -167,23 +164,11 @@ Device profiles map system codes to target directories on SD cards. Located in `
 - User credentials never leave the local machine
 - All ROM operations happen locally (no cloud upload)
 
-## PrimeVue Design System
+## Linting
 
-This project uses PrimeVue's Aura theme. Common design tokens:
-
-**Colors:**
-
-- `--p-primary-color` - Primary brand color
-- `--p-surface-0` through `--p-surface-950` - Surface/background colors
-- `--p-text-color`, `--p-text-muted-color` - Text colors
-- `--p-content-background`, `--p-content-border-color` - Content containers
-
-**Spacing:**
-
-- Use `--p-button-padding-x`, `--p-form-field-padding-y`, etc. for consistency
-- Border radius: `--p-border-radius-sm`, `--p-border-radius-md`, etc.
-
-For full PrimeVue component documentation: https://primevue.org
+- `oxlint` with Piccaso's shared config (`packages/lint`) lints the whole repo, and its React rules (no effects, no raw interactive HTML, one component per file) apply to the renderer layers
+- ESLint stays for `src/main`, `src/preload.ts` and `scripts/` because of the Drizzle plugin
+- `packages/` is copied from Piccaso, so prettier and oxlint skip it
 
 ## Development Workflow
 
@@ -216,19 +201,21 @@ ipcMain.handle('channel-name', async (event, arg) => {
 const result = await window.electron.ipcRenderer.invoke('channel-name', arg);
 ```
 
-### Store Usage
+### Data hooks
 
 ```typescript
-import { useRomsStore } from '@/stores/roms';
+import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
+import { useUpdateRomMutation } from '@/entities/rom/hooks/useRomMutations';
 
-const romsStore = useRomsStore();
-await romsStore.loadRoms();
+const { data: roms = [], isPending } = useRomsQuery();
+const updateRom = useUpdateRomMutation();
+updateRom.mutate({ id, update: { favorite: true } });
 ```
 
 ### Error Handling
 
 - Main process errors should be logged via `electron-log`
-- User-facing errors should use PrimeVue Toast for notifications
+- User-facing errors use `toast` from `ui/components/Toast`; failed mutations are toasted by the query client
 - Always validate file operations (disk space, permissions, etc.)
 
 ## Quirks & Known Issues
@@ -241,6 +228,8 @@ await romsStore.loadRoms();
 ## Resources
 
 - [Electron Documentation](https://www.electronjs.org/docs)
-- [Vue 3 Documentation](https://vuejs.org)
-- [PrimeVue Components](https://primevue.org)
+- [React Documentation](https://react.dev)
+- [React Aria Components](https://react-spectrum.adobe.com/react-aria/)
+- [TanStack Router](https://tanstack.com/router) and [TanStack Query](https://tanstack.com/query)
+- [Valtio](https://valtio.dev)
 - [RetroAchievements API](https://api-docs.retroachievements.org)
