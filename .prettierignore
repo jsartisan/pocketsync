@@ -30,3 +30,8 @@ packages/
 
 # Lockfile
 pnpm-lock.yaml
+
+# Tauri
+dist-tauri/
+src-tauri/target/
+src-tauri/gen/
