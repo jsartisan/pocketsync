@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use rusqlite::{Connection, Row};
-use serde::Serialize;
+use rusqlite::{Connection, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// A `roms` row as the renderer's `Rom` type expects it. Dates are epoch milliseconds.
@@ -28,6 +28,8 @@ pub struct Rom {
     notes: Option<String>,
     file_path_exists: bool,
     volume_disconnected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    num_achievements: Option<i64>,
 }
 
 fn json_column<T: serde::de::DeserializeOwned>(
@@ -47,6 +49,12 @@ pub fn list_roms(conn: &Connection) -> rusqlite::Result<Vec<Rom>> {
     let rows = stmt.query_map([], |row| {
         let file_path: String = row.get(6)?;
         let availability = availability(Path::new(&file_path));
+        let ramd5: Option<String> = row.get(12)?;
+        let verified: bool = row.get(13)?;
+        let num_achievements = ramd5
+            .as_deref()
+            .filter(|_| verified)
+            .map(|hash| crate::gamedb::lookup(hash).map_or(0, |game| game.num_achievements));
         Ok(Rom {
             id: row.get(0)?,
             created_at: row.get(1)?,
@@ -59,22 +67,23 @@ pub fn list_roms(conn: &Connection) -> rusqlite::Result<Vec<Rom>> {
             size: row.get(9)?,
             md5: row.get(10)?,
             file_crc32: row.get(11)?,
-            ramd5: row.get(12)?,
-            verified: row.get(13)?,
+            ramd5,
+            verified,
             tags: json_column(row, 14)?,
             favorite: row.get(15)?,
             notes: row.get(16)?,
             file_path_exists: availability.exists,
             volume_disconnected: availability.volume_disconnected,
+            num_achievements,
             file_path,
         })
     })?;
     rows.collect()
 }
 
-struct Availability {
-    exists: bool,
-    volume_disconnected: bool,
+pub struct Availability {
+    pub exists: bool,
+    pub volume_disconnected: bool,
 }
 
 /// The external volume a path lives on, matching the Electron build's `getVolumeRoot`.
@@ -118,7 +127,7 @@ fn is_unmounted_mount_point(_dir: &Path) -> bool {
     false
 }
 
-fn availability(path: &Path) -> Availability {
+pub fn availability(path: &Path) -> Availability {
     let volume_ok = volume_root(path)
         .map(|root| root.exists() && !is_unmounted_mount_point(&root))
         .unwrap_or(true);
@@ -132,6 +141,55 @@ fn availability(path: &Path) -> Availability {
         exists: path.exists(),
         volume_disconnected: false,
     }
+}
+
+/// Removes ROMs from the library, and their files too when `delete_file` is set. A file that
+/// can't be deleted still leaves the library.
+pub fn remove_roms(conn: &Connection, ids: &[String], delete_file: bool) -> rusqlite::Result<()> {
+    let mut find = conn.prepare("SELECT filePath FROM roms WHERE id = ?1")?;
+    let mut delete = conn.prepare("DELETE FROM roms WHERE id = ?1")?;
+    for id in ids {
+        if delete_file {
+            let path: Option<String> = find.query_row([id], |row| row.get(0)).optional()?;
+            if let Some(path) = path.filter(|path| !path.is_empty()) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        delete.execute([id])?;
+    }
+    Ok(())
+}
+
+/// The fields of a ROM the renderer edits. Missing fields keep their value.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RomUpdate {
+    display_name: Option<String>,
+    tags: Option<Vec<String>>,
+    favorite: Option<bool>,
+    notes: Option<String>,
+}
+
+pub fn update_rom(conn: &Connection, id: &str, update: RomUpdate) -> rusqlite::Result<()> {
+    let tags = update
+        .tags
+        .map(|tags| serde_json::to_string(&tags).expect("tags serialize"));
+    conn.execute(
+        "UPDATE roms SET displayName = COALESCE(?2, displayName), tags = COALESCE(?3, tags),
+                         favorite = COALESCE(?4, favorite), notes = COALESCE(?5, notes), updatedAt = ?6
+         WHERE id = ?1",
+        rusqlite::params![
+            id,
+            update.display_name,
+            tags,
+            update.favorite,
+            update.notes,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_millis() as i64)
+        ],
+    )?;
+    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -287,6 +345,65 @@ mod tests {
         assert_eq!(stats.system_counts["gb"], 2);
         assert_eq!(stats.tag_stats["tag:handheld"].rom_count, 2);
         assert_eq!(stats.tag_stats["tag:rpg"].total_size_bytes, 50);
+    }
+
+    #[test]
+    fn verified_roms_carry_their_achievement_count() {
+        let (_dir, conn) = seeded();
+        conn.execute(
+            "UPDATE roms SET verified = 1, ramd5 = 'b4c6bcd0b0db9d2cc0f47e2fbb86a97b' WHERE id = 'a'",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE roms SET ramd5 = 'b4c6bcd0b0db9d2cc0f47e2fbb86a97b' WHERE id = 'b'",
+            [],
+        )
+        .unwrap();
+        let json = serde_json::to_value(list_roms(&conn).unwrap()).unwrap();
+        let by_id = |id: &str| {
+            json.as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(by_id("a")["numAchievements"], 28);
+        assert!(by_id("b").get("numAchievements").is_none());
+    }
+
+    #[test]
+    fn removes_roms_and_optionally_their_files() {
+        let (dir, conn) = seeded();
+        remove_roms(&conn, &["b".into(), "c".into()], false).unwrap();
+        let ids: Vec<String> = list_roms(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(ids, ["a"]);
+        remove_roms(&conn, &["a".into()], true).unwrap();
+        assert!(list_roms(&conn).unwrap().is_empty());
+        assert!(!dir.path().join("Tetris.gb").exists());
+    }
+
+    #[test]
+    fn updates_only_the_fields_given() {
+        let (_dir, conn) = seeded();
+        let update: RomUpdate =
+            serde_json::from_value(serde_json::json!({ "tags": ["rpg"], "favorite": true }))
+                .unwrap();
+        update_rom(&conn, "a", update).unwrap();
+        let rom = list_roms(&conn)
+            .unwrap()
+            .into_iter()
+            .find(|r| r.id == "a")
+            .unwrap();
+        assert_eq!(rom.tags.as_deref(), Some(&["rpg".to_string()][..]));
+        assert_eq!(rom.favorite, Some(true));
+        assert_eq!(rom.display_name, "Tetris");
+        assert!(rom.updated_at > 2);
     }
 
     #[test]
