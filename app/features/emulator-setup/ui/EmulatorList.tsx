@@ -1,4 +1,4 @@
-import { IconDeviceGamepad2, IconDownload, IconInfoCircle } from '@tabler/icons-react';
+import { IconDeviceGamepad2, IconDownload, IconInfoCircle, IconRefresh } from '@tabler/icons-react';
 import { Alert, AlertDescription, AlertIcon } from 'ui/components/Alert';
 import { Button } from 'ui/components/Button';
 import { Card, CardContent, CardHeader, CardTitle } from 'ui/components/Card';
@@ -13,7 +13,10 @@ import { useInstallEmulatorsMutation } from '@/entities/emulator/hooks/useInstal
 
 import { EmulatorRow } from './EmulatorRow';
 
-/** Every emulator the library needs on this device, with installs one at a time or all at once. */
+/**
+ * Every emulator the library needs on this device, with installs and updates one at a time or all
+ * at once.
+ */
 export function EmulatorList() {
   const { data: overview, isPending } = useEmulatorsQuery();
   const installEmulators = useInstallEmulatorsMutation();
@@ -22,11 +25,13 @@ export function EmulatorList() {
   if (!overview) return null;
 
   const missing = overview.emulators.filter((emulator) => emulator.state === 'missing');
+  const outdated = overview.emulators.filter((emulator) => emulator.state === 'update-available');
   const installingIds = new Set((installEmulators.variables ?? []).map((emulator) => emulator.id));
   const busy = installEmulators.isPending;
 
   const handleInstall = (emulator: EmulatorStatus) => installEmulators.mutate([emulator]);
   const handleInstallAll = () => installEmulators.mutate(missing);
+  const handleUpdateAll = () => installEmulators.mutate(outdated);
 
   if (overview.emulators.length === 0 && overview.systemsWithoutEmulator.length === 0) {
     return (
@@ -62,16 +67,32 @@ export function EmulatorList() {
               />
             ))}
           </ul>
-          {missing.length > 0 ? (
-            <Button
-              className="mt-2 w-full"
-              isPending={busy}
-              isDisabled={busy}
-              onPress={handleInstallAll}
-            >
-              <Icon icon={IconDownload} size="xs" />
-              Install all missing ({missing.length})
-            </Button>
+          {missing.length > 0 || outdated.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {missing.length > 0 ? (
+                <Button
+                  className="grow"
+                  isPending={busy}
+                  isDisabled={busy}
+                  onPress={handleInstallAll}
+                >
+                  <Icon icon={IconDownload} size="xs" />
+                  Install all missing ({missing.length})
+                </Button>
+              ) : null}
+              {outdated.length > 0 ? (
+                <Button
+                  className="grow"
+                  variant={missing.length > 0 ? 'outline' : 'default'}
+                  isPending={busy}
+                  isDisabled={busy}
+                  onPress={handleUpdateAll}
+                >
+                  <Icon icon={IconRefresh} size="xs" />
+                  Update all ({outdated.length})
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </CardContent>
       </Card>

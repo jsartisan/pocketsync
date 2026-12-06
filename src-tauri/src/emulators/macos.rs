@@ -89,22 +89,38 @@ fn copy_bundle(bundle: &Path, destination: &str) -> Result<(), String> {
     fs::rename(&staging, destination).map_err(|err| err.to_string())
 }
 
+/// Swaps the installed bundle for the new one. The old app stays in place until the new one is
+/// fully copied, and comes back if the swap fails.
+fn replace_bundle(bundle: &Path, installed: &str) -> Result<(), String> {
+    let staging = format!("{installed}.partial");
+    let previous = format!("{installed}.previous");
+    let _ = fs::remove_dir_all(&staging);
+    let _ = fs::remove_dir_all(&previous);
+    run("/usr/bin/ditto", &[bundle.as_os_str(), staging.as_ref()])?;
+    fs::rename(installed, &previous).map_err(|err| err.to_string())?;
+    if let Err(err) = fs::rename(&staging, installed) {
+        let _ = fs::rename(&previous, installed);
+        return Err(err.to_string());
+    }
+    let _ = fs::remove_dir_all(&previous);
+    Ok(())
+}
+
+/// The version the installed app reports in its Info.plist, such as `1.22.2` or `v2.8.2`.
+pub fn app_version(app_path: &str) -> Option<String> {
+    let info: plist::Dictionary =
+        plist::from_file(Path::new(app_path).join("Contents/Info.plist")).ok()?;
+    info.get("CFBundleShortVersionString")?
+        .as_string()
+        .map(str::to_owned)
+}
+
 /// Downloads the app and copies its bundle into the first writable destination, returning where
 /// it landed. Does nothing when any destination already holds the app.
 pub fn install_app(
     install: &AppInstall,
     on_progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<String, String> {
-    match install.archive {
-        Archive::Dmg => install_dmg(install, on_progress),
-        Archive::TarXz | Archive::Zip => install_archive(install, on_progress),
-    }
-}
-
-fn install_archive(
-    install: &AppInstall,
-    on_progress: &mut dyn FnMut(DownloadProgress),
-) -> Result<String, String> {
     if let Some(present) = install
         .destinations
         .iter()
@@ -113,84 +129,96 @@ fn install_archive(
         return Ok(present.clone());
     }
     let destination = writable_destination(&install.destinations)?;
+    with_downloaded_bundle(install, on_progress, |bundle| {
+        copy_bundle(bundle, &destination)
+    })?;
+    Ok(destination)
+}
+
+/// Downloads the app and puts the new bundle where the old one is installed.
+pub fn update_app(
+    install: &AppInstall,
+    installed: &str,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> Result<(), String> {
+    with_downloaded_bundle(install, on_progress, |bundle| {
+        replace_bundle(bundle, installed)
+    })
+}
+
+/// Downloads the archive or disk image, then hands the app bundle inside it to `place`.
+fn with_downloaded_bundle(
+    install: &AppInstall,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+    place: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let temp = TempDir::new("pocketsync-install-")?;
-    let archive = temp.0.join("download");
+    let download = temp
+        .0
+        .join(install.url.rsplit('/').next().unwrap_or("download"));
+    fs::write(
+        &download,
+        download_with_progress(&install.url, on_progress)?,
+    )
+    .map_err(|err| err.to_string())?;
     let extracted = temp.0.join("extracted");
-    fs::create_dir_all(&extracted).map_err(|err| err.to_string())?;
-    fs::write(&archive, download_with_progress(&install.url, on_progress)?)
-        .map_err(|err| err.to_string())?;
+    if install.archive != Archive::Dmg {
+        fs::create_dir_all(&extracted).map_err(|err| err.to_string())?;
+    }
     match install.archive {
-        Archive::Zip => run(
-            "/usr/bin/ditto",
-            &[
-                "-x".as_ref(),
-                "-k".as_ref(),
-                archive.as_os_str(),
-                extracted.as_os_str(),
-            ],
-        )?,
-        _ => run(
-            "/usr/bin/tar",
-            &[
-                "-xJf".as_ref(),
-                archive.as_os_str(),
-                "-C".as_ref(),
-                extracted.as_os_str(),
-            ],
-        )?,
+        Archive::Dmg => {
+            run(
+                "/usr/bin/hdiutil",
+                &[
+                    "attach".as_ref(),
+                    "-nobrowse".as_ref(),
+                    "-readonly".as_ref(),
+                    "-noautoopen".as_ref(),
+                    "-mountpoint".as_ref(),
+                    extracted.as_os_str(),
+                    download.as_os_str(),
+                ],
+            )?;
+            let bundle = extracted.join(&install.bundle_name);
+            let placed = if bundle.exists() {
+                place(&bundle)
+            } else {
+                Err(format!(
+                    "Disk image did not contain {}",
+                    install.bundle_name
+                ))
+            };
+            let _ = run(
+                "/usr/bin/hdiutil",
+                &["detach".as_ref(), extracted.as_os_str(), "-force".as_ref()],
+            );
+            placed
+        }
+        Archive::Zip => {
+            run(
+                "/usr/bin/ditto",
+                &[
+                    "-x".as_ref(),
+                    "-k".as_ref(),
+                    download.as_os_str(),
+                    extracted.as_os_str(),
+                ],
+            )?;
+            place(&find_bundle(&extracted)?)
+        }
+        Archive::TarXz => {
+            run(
+                "/usr/bin/tar",
+                &[
+                    "-xJf".as_ref(),
+                    download.as_os_str(),
+                    "-C".as_ref(),
+                    extracted.as_os_str(),
+                ],
+            )?;
+            place(&find_bundle(&extracted)?)
+        }
     }
-    copy_bundle(&find_bundle(&extracted)?, &destination)?;
-    Ok(destination)
-}
-
-fn install_dmg(
-    install: &AppInstall,
-    on_progress: &mut dyn FnMut(DownloadProgress),
-) -> Result<String, String> {
-    if let Some(present) = install
-        .destinations
-        .iter()
-        .find(|destination| Path::new(destination).exists())
-    {
-        return Ok(present.clone());
-    }
-    let destination = writable_destination(&install.destinations)?;
-
-    let temp = TempDir::new("pocketsync-install-")?;
-    let image_name = install.url.rsplit('/').next().unwrap_or("image.dmg");
-    let image = temp.0.join(image_name);
-    let mount_point = temp.0.join("mount");
-    fs::write(&image, download_with_progress(&install.url, on_progress)?)
-        .map_err(|err| err.to_string())?;
-    run(
-        "/usr/bin/hdiutil",
-        &[
-            "attach".as_ref(),
-            "-nobrowse".as_ref(),
-            "-readonly".as_ref(),
-            "-noautoopen".as_ref(),
-            "-mountpoint".as_ref(),
-            mount_point.as_os_str(),
-            image.as_os_str(),
-        ],
-    )?;
-    let copied = copy_bundle(&mount_point.join(&install.bundle_name), &destination);
-    let _ = run(
-        "/usr/bin/hdiutil",
-        &[
-            "detach".as_ref(),
-            mount_point.as_os_str(),
-            "-force".as_ref(),
-        ],
-    );
-    copied?;
-    if !Path::new(&destination).exists() {
-        return Err(format!(
-            "Disk image did not contain {}",
-            install.bundle_name
-        ));
-    }
-    Ok(destination)
 }
 
 /// Downloads the core from the libretro buildbot unless RetroArch already has it.
@@ -255,6 +283,24 @@ pub fn spawn(command: &LaunchCommand) -> Result<std::process::Child, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_version_an_installed_app_reports() {
+        let temp = TempDir::new("pocketsync-test-").unwrap();
+        let app = temp.0.join("PCSX2.app");
+        fs::create_dir_all(app.join("Contents")).unwrap();
+        let mut info = plist::Dictionary::new();
+        info.insert("CFBundleShortVersionString".into(), "v2.8.2".into());
+        plist::to_file_binary(app.join("Contents/Info.plist"), &info).unwrap();
+        assert_eq!(
+            app_version(&app.to_string_lossy()).as_deref(),
+            Some("v2.8.2")
+        );
+        assert_eq!(
+            app_version(&temp.0.join("Missing.app").to_string_lossy()),
+            None
+        );
+    }
 
     #[test]
     fn finds_the_app_at_the_archive_root_or_one_folder_down() {

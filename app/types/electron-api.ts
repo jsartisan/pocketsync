@@ -161,6 +161,8 @@ export interface EmulatorApi {
   play(romId: string): Promise<PlayResult>;
   /** Downloads the emulator's official build and installs it. Does nothing when it is installed. */
   install(emulatorId: EmulatorId): Promise<ApiResult<void>>;
+  /** Replaces the installed emulator with its newest official build, or installs it when missing. */
+  update(emulatorId: EmulatorId): Promise<ApiResult<void>>;
   /**
    * Installs the game on this device: its emulator when missing, then a copy of the game with its
    * BIOS, media and saves in the local library. Play uses the copy from then on.

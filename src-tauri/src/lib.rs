@@ -505,6 +505,22 @@ async fn emulator_play(app: AppHandle, rom_id: String) -> CommandResult<emulator
     Ok(result)
 }
 
+fn emit_install_progress(
+    app: &AppHandle,
+    emulator_id: emulators::catalog::EmulatorId,
+) -> impl FnMut(emulators::DownloadProgress) + '_ {
+    move |progress| {
+        let _ = app.emit(
+            "emulator:install-progress",
+            serde_json::json!({
+                "emulatorId": emulator_id,
+                "received": progress.received,
+                "total": progress.total,
+            }),
+        );
+    }
+}
+
 #[tauri::command]
 async fn emulator_install(
     app: AppHandle,
@@ -512,16 +528,27 @@ async fn emulator_install(
 ) -> CommandResult<api::ApiResult<()>> {
     let host = emulator_host(&app)?;
     blocking(move || {
-        emulators::install(emulator_id, &host, &mut |progress| {
-            let _ = app.emit(
-                "emulator:install-progress",
-                serde_json::json!({
-                    "emulatorId": emulator_id,
-                    "received": progress.received,
-                    "total": progress.total,
-                }),
-            );
-        })
+        emulators::install(
+            emulator_id,
+            &host,
+            &mut emit_install_progress(&app, emulator_id),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn emulator_update(
+    app: AppHandle,
+    emulator_id: emulators::catalog::EmulatorId,
+) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        emulators::update(
+            emulator_id,
+            &host,
+            &mut emit_install_progress(&app, emulator_id),
+        )
     })
     .await
 }
@@ -1114,6 +1141,7 @@ pub fn run() {
             saves_resolve,
             emulator_play,
             emulator_install,
+            emulator_update,
             emulator_overview,
             install_game,
             system_files_status,

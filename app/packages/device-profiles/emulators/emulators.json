@@ -11,7 +11,8 @@
         "binary": "Contents/MacOS/RetroArch",
         "install": {
           "dmg": "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg"
-        }
+        },
+        "version": "1.22.2"
       },
       "linux": {
         "flatpak": "org.libretro.RetroArch"
@@ -22,6 +23,7 @@
         "install": {
           "apk": "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk"
         },
+        "version": "1.22.2",
         "launch": {
           "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
           "extras": {
@@ -68,7 +70,8 @@
         "binary": "Contents/MacOS/PPSSPPSDL",
         "install": {
           "dmg": "https://www.ppsspp.org/files/1_20_4/PPSSPP_macOS.dmg"
-        }
+        },
+        "version": "1.20.4"
       },
       "linux": {
         "flatpak": "org.ppsspp.PPSSPP"
@@ -79,6 +82,7 @@
         "install": {
           "apk": "https://www.ppsspp.org/files/1_20_4/ppsspp.apk"
         },
+        "version": "1.20.4",
         "launch": {
           "activity": ".PpssppActivity",
           "action": "android.intent.action.VIEW",
@@ -98,7 +102,8 @@
         "binary": "Contents/MacOS/PCSX2",
         "install": {
           "tarXz": "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz"
-        }
+        },
+        "version": "2.8.2"
       },
       "linux": {
         "flatpak": "net.pcsx2.PCSX2"
@@ -149,7 +154,8 @@
         "binary": "Contents/MacOS/Dolphin",
         "install": {
           "dmg": "https://dl.dolphin-emu.org/releases/2609b/dolphin-2609b-universal.dmg"
-        }
+        },
+        "version": "2609b"
       },
       "linux": {
         "flatpak": "org.DolphinEmu.dolphin-emu"
@@ -160,6 +166,7 @@
         "install": {
           "apk": "https://dl.dolphin-emu.org/releases/2609b/dolphin-2609b.apk"
         },
+        "version": "2609b",
         "launch": {
           "activity": ".ui.main.TvMainActivity",
           "action": "android.intent.action.MAIN",
@@ -213,7 +220,8 @@
         "binary": "Contents/MacOS/azahar",
         "install": {
           "zip": "https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar-macos-universal-2127.1.zip"
-        }
+        },
+        "version": "2127.1"
       },
       "linux": {
         "flatpak": "org.azahar_emu.Azahar"
@@ -238,6 +246,7 @@
         "install": {
           "apk": "https://stable.eden-emu.dev/v0.2.1/Eden-Android-v0.2.1-standard.apk"
         },
+        "version": "0.2.1",
         "launch": {
           "activity": "org.yuzu.yuzu_emu.activities.EmulationActivity",
           "action": "android.nfc.action.TECH_DISCOVERED",
