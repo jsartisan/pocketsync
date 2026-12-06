@@ -5,6 +5,7 @@ import {
   removeDevice,
   checkDeviceMount,
   uploadProfile,
+  pairNetworkDevice,
 } from '@main/devices/deviceService';
 
 import { listDeviceProfiles, addDevice } from '@main/roms/romDatabase';
@@ -19,4 +20,5 @@ export function registerDeviceIpc() {
   ipcMain.handle('device:update', (_, id, data) => updateDevice(id, data));
   ipcMain.handle('device:checkDeviceMount', (_, deviceId) => checkDeviceMount(deviceId));
   ipcMain.handle('device:uploadProfile', uploadProfile);
+  ipcMain.handle('device:pairNetwork', (_, input) => pairNetworkDevice(input));
 }

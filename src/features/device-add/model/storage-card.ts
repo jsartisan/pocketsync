@@ -1,4 +1,4 @@
-import type { Device, StorageDevice } from '@/types/device';
+import { isRemoteDevice, type Device, type StorageDevice } from '@/types/device';
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
@@ -10,5 +10,7 @@ export function formatStorageSize(bytes: number) {
 }
 
 export function deviceUsingStorage(storage: StorageDevice, devices: Device[]) {
-  return devices.find((device) => device.deviceInfo.uuid === storage.uuid);
+  return devices.find(
+    ({ deviceInfo }) => !isRemoteDevice(deviceInfo) && deviceInfo.uuid === storage.uuid
+  );
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { queryKeys } from '@/shared/model/query-keys';
-import type { Device } from '@/types/device';
+import type { Device, PairNetworkDeviceRequest } from '@/types/device';
 
 function useInvalidateDevices() {
   const queryClient = useQueryClient();
@@ -50,5 +50,17 @@ export function useUploadDeviceProfileMutation() {
     },
     onSettled: invalidate,
     meta: { errorMessage: 'Failed to upload device profile.' },
+  });
+}
+
+export function usePairNetworkDeviceMutation() {
+  const invalidate = useInvalidateDevices();
+  return useMutation({
+    mutationFn: async (request: PairNetworkDeviceRequest) => {
+      const result = await window.device.pairNetwork(request);
+      if (!result.success) throw new Error(result.userMessage ?? result.error);
+      return result.data;
+    },
+    onSettled: invalidate,
   });
 }

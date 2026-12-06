@@ -19,7 +19,7 @@ import type {
   ImportStatus,
 } from '@/types/electron-api';
 import type { Rom } from '@/types/rom';
-import type { Device } from '@/types/device';
+import type { Device, PairNetworkDeviceRequest } from '@/types/device';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
 import { SENTRY_DSN, crashReportingEnabledFromArgv } from './sentry.config';
 
@@ -59,6 +59,8 @@ const deviceApi: DeviceApi = {
   update: (id: string, data: Partial<Device>) => ipcRenderer.invoke('device:update', id, data),
   checkDeviceMount: (deviceId: string) => ipcRenderer.invoke('device:checkDeviceMount', deviceId),
   uploadProfile: () => ipcRenderer.invoke('device:uploadProfile'),
+  pairNetwork: (request: PairNetworkDeviceRequest) =>
+    ipcRenderer.invoke('device:pairNetwork', request),
 };
 
 const syncApi: SyncApi = {

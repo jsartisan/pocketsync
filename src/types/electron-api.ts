@@ -1,7 +1,7 @@
 import { SyncError } from '@/errors';
 import type { DeviceProfile } from '@romie/device-profiles';
 import type { Rom, RomDatabaseStats } from './rom';
-import type { Device, StorageDevice } from '@/types/device';
+import type { Device, PairNetworkDeviceRequest, StorageDevice } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
 
 import type { UserProfile, GameInfoAndUserProgress } from '@retroachievements/api';
@@ -58,6 +58,7 @@ export interface DeviceApi {
   remove(id: string): Promise<ApiResult<void>>;
   checkDeviceMount(deviceId: string): Promise<DeviceMountStatus>;
   uploadProfile(): Promise<ApiResult<DeviceProfile>>;
+  pairNetwork(request: PairNetworkDeviceRequest): Promise<ApiResult<Device>>;
 }
 
 export interface SettingsApi {

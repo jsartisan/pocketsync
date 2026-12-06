@@ -2,7 +2,7 @@ import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqli
 import { sql } from 'drizzle-orm';
 import type { SystemCode } from '@/types/system';
 import type { DeviceSystemProfile } from '@romie/device-profiles';
-import type { StorageDevice } from '@/types/device';
+import type { DeviceConnection } from '@/types/device';
 import type { RomRegion } from '@/types/rom';
 
 // Base columns included in all tables
@@ -62,7 +62,7 @@ export const devices = sqliteTable(
     profileId: text().notNull(),
     // TODO: Add FK constraint after refactoring device profile seeding
     // .references(() => deviceProfiles.id, { onDelete: 'restrict' }),
-    deviceInfo: text({ mode: 'json' }).notNull().$type<StorageDevice>(),
+    deviceInfo: text({ mode: 'json' }).notNull().$type<DeviceConnection>(),
   },
   (table) => [index('devices_profile_id_idx').on(table.profileId)]
 );
