@@ -115,3 +115,35 @@ export function usePlayRomMutation() {
     meta: { errorToast: false },
   });
 }
+
+export type InstallRomVariables = { romId: string; name: string };
+
+/** Installs the game on this device, toasting its progress. */
+export function useInstallRomMutation() {
+  const invalidate = useInvalidateRoms();
+  return useMutation({
+    mutationFn: async ({ romId }: InstallRomVariables) =>
+      unwrap(await window.emulator.installGame(romId)),
+    onMutate: ({ romId, name }) => {
+      toast.loading(`Installing ${name}…`, { id: `install-rom-${romId}` });
+    },
+    onSuccess: (_, { romId, name }) => {
+      toast.success(`${name} is installed on this device.`, { id: `install-rom-${romId}` });
+    },
+    onError: (error, { romId }) => {
+      toast.error(error.message, { id: `install-rom-${romId}` });
+    },
+    onSettled: invalidate,
+    meta: { errorToast: false },
+  });
+}
+
+/** Deletes the game's local copy. The library's file stays. */
+export function useRemoveInstalledRomMutation() {
+  const invalidate = useInvalidateRoms();
+  return useMutation({
+    mutationFn: async (romId: string) => unwrap(await window.emulator.removeGame(romId)),
+    onSettled: invalidate,
+    meta: { errorMessage: 'Failed to remove the game from this device.' },
+  });
+}

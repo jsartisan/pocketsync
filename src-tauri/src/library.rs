@@ -81,6 +81,38 @@ pub fn list_roms(conn: &Connection) -> rusqlite::Result<Vec<Rom>> {
     rows.collect()
 }
 
+#[cfg(test)]
+impl Rom {
+    pub fn for_test(file_path: &str, system: &str) -> Self {
+        let filename = Path::new(file_path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Rom {
+            id: filename.clone(),
+            created_at: 0,
+            updated_at: 0,
+            system: system.into(),
+            display_name: filename.clone(),
+            region: "USA".into(),
+            file_path: file_path.into(),
+            rom_filename: filename.clone(),
+            filename,
+            size: 0,
+            md5: String::new(),
+            file_crc32: String::new(),
+            ramd5: None,
+            verified: false,
+            tags: None,
+            favorite: None,
+            notes: None,
+            file_path_exists: true,
+            volume_disconnected: false,
+            num_achievements: None,
+        }
+    }
+}
+
 pub struct Availability {
     pub exists: bool,
     pub volume_disconnected: bool,

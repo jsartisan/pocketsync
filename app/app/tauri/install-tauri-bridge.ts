@@ -186,6 +186,9 @@ export function installTauriBridge() {
   window.emulator = {
     play: (romId) => invoke<PlayResult>('emulator_play', { romId }),
     install: (emulatorId) => invoke<ApiResult<void>>('emulator_install', { emulatorId }),
+    installGame: (romId) => invoke<ApiResult<void>>('install_game', { romId }),
+    removeGame: (romId) => invoke<ApiResult<void>>('install_remove', { romId }),
+    installedGames: () => invoke<string[]>('install_list'),
   };
 
   window.ra = {

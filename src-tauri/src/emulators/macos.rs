@@ -155,8 +155,8 @@ pub fn prepare(step: &PreLaunch) -> Result<(), String> {
     }
 }
 
-/// Starts the emulator detached, so it outlives a Pocketsync restart.
-pub fn spawn(command: &LaunchCommand) -> Result<(), String> {
+/// Starts the emulator in its own process group, so it outlives a Pocketsync restart.
+pub fn spawn(command: &LaunchCommand) -> Result<std::process::Child, String> {
     let mut child = Command::new(&command.command);
     child
         .args(&command.args)
@@ -165,5 +165,5 @@ pub fn spawn(command: &LaunchCommand) -> Result<(), String> {
         .stderr(Stdio::null());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut child, 0);
-    child.spawn().map(drop).map_err(|err| err.to_string())
+    child.spawn().map_err(|err| err.to_string())
 }
