@@ -486,10 +486,18 @@ async fn media_download(app: AppHandle) -> CommandResult<media::MediaDownloadSta
     result
 }
 
+/// Where covers are read from: the master library, then the local library that installed games
+/// were copied to, so their covers still show while the library drive is unplugged.
+fn cover_roots(app: &AppHandle) -> CommandResult<Vec<PathBuf>> {
+    let library = media_root(&app.state::<Db>(), &app.state::<DataPaths>())?;
+    let local = PathBuf::from(installs::local_root(&home_dir(app)?)).join("media");
+    Ok(vec![library, local])
+}
+
 #[tauri::command]
-fn media_covers(db: State<Db>, paths: State<DataPaths>) -> CommandResult<HashMap<String, i64>> {
-    let roms = with_db(&db, media::list_roms)?;
-    Ok(media::list_covers(&roms, &media_root(&db, &paths)?))
+fn media_covers(app: AppHandle) -> CommandResult<HashMap<String, i64>> {
+    let roms = with_db(&app.state::<Db>(), media::list_roms)?;
+    Ok(media::list_covers(&roms, &cover_roots(&app)?))
 }
 
 #[tauri::command]
@@ -612,20 +620,17 @@ fn cover_response(app: &AppHandle, request_path: &str) -> tauri::http::Response<
         return not_found();
     };
     let id = percent_encoding::percent_decode_str(id).decode_utf8_lossy();
-    let db = app.state::<Db>();
-    let paths = app.state::<DataPaths>();
-    let file = with_db(&db, |conn| media::find_rom(conn, &id))
+    let rom = with_db(&app.state::<Db>(), |conn| media::find_rom(conn, &id))
         .ok()
-        .flatten()
-        .and_then(|rom| {
-            let root = media_root(&db, &paths).ok()?;
-            Some(media::media_file_path(
-                &root,
-                &rom,
-                libretro::MediaKind::Covers,
-            ))
-        });
-    match file.and_then(|file| std::fs::read(file).ok()) {
+        .flatten();
+    let roots = cover_roots(app).unwrap_or_default();
+    let bytes = rom.and_then(|rom| {
+        roots.iter().find_map(|root| {
+            let file = media::media_file_path(root, &rom, libretro::MediaKind::Covers);
+            std::fs::read(file).ok()
+        })
+    });
+    match bytes {
         Some(bytes) => tauri::http::Response::builder()
             .header("Content-Type", "image/png")
             .header("Cache-Control", "max-age=31536000, immutable")
