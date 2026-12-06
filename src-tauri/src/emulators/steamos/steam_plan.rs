@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::plan::{SetupStep, StepAction};
 use super::shortcuts::{merge_shortcuts, shortcut_app_id, SteamShortcut};
-use crate::emulators::catalog::RETROARCH;
+use crate::emulators::catalog::{emulator, player, Player, STEAMOS_CORES};
 use crate::emulators::launch::{basename, dirname, expand_home, join};
 
 /// Steam's library art, in the order the media folder lists it.
@@ -74,29 +74,35 @@ fn extname(path: &str) -> &str {
     }
 }
 
-/// One shortcut per game that RetroArch can play, launching it straight into its core.
+/// The Flatpak arguments that open `rom_path` in the system's emulator, RetroArch straight into its core.
+fn launch_options(player: Player, rom_path: &str, cores_dir: &str) -> Option<String> {
+    let app_id = emulator(player.emulator()).steamos?.app_id;
+    Some(match player {
+        Player::Libretro { core } => format!(
+            "run {app_id} -L {} {}",
+            quote(&join(cores_dir, &format!("{core}_libretro.so"))),
+            quote(rom_path)
+        ),
+        Player::Standalone(_) => format!("run {app_id} {}", quote(rom_path)),
+    })
+}
+
+/// One shortcut per game that has an emulator, launching it straight into the game.
 pub fn plan_steam_shortcuts(input: SteamShortcutsInput) -> Vec<SetupStep> {
-    let spec = RETROARCH.steamos.expect("RetroArch has a SteamOS host");
-    let cores_dir = expand_home(spec.cores_dir, input.home_dir);
+    let cores_dir = expand_home(STEAMOS_CORES.dir, input.home_dir);
 
     let entries: Vec<(&SteamGame, SteamShortcut)> = input
         .games
         .iter()
         .filter_map(|game| {
-            let core = RETROARCH.core(&game.system)?;
-            let core_path = join(&cores_dir, &format!("{core}_libretro.so"));
+            let launch_options = launch_options(player(&game.system)?, &game.rom_path, &cores_dir)?;
             Some((
                 game,
                 SteamShortcut {
                     app_name: game.app_name.clone(),
                     exe: quote("flatpak"),
                     start_dir: quote(input.home_dir),
-                    launch_options: format!(
-                        "run {} -L {} {}",
-                        spec.app_id,
-                        quote(&core_path),
-                        quote(&game.rom_path)
-                    ),
+                    launch_options,
                     icon: None,
                 },
             ))
@@ -160,7 +166,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn launches_retroarch_with_the_system_core_and_copies_art_under_the_shortcut_id() {
+    fn launches_retroarch_cores_and_standalone_ppsspp_and_copies_art_under_the_shortcut_id() {
         let games = [
             SteamGame {
                 app_name: "Super Metroid".into(),
@@ -170,6 +176,12 @@ mod tests {
                     ArtKind::Grid,
                     "/lib/media/snes/steam/grid/Super Metroid.jpg".to_string(),
                 )]),
+            },
+            SteamGame {
+                app_name: "Patapon".into(),
+                system: "psp".into(),
+                rom_path: "/home/deck/Emulation/roms/psp/Patapon.iso".into(),
+                art: BTreeMap::new(),
             },
             SteamGame {
                 app_name: "Unplayable".into(),
@@ -191,7 +203,7 @@ mod tests {
                 _ => None,
             })
             .expect("a shortcuts.vdf edit");
-        assert_eq!(edit.0.label, "Add 1 game to Steam account 42");
+        assert_eq!(edit.0.label, "Add 2 games to Steam account 42");
         let parsed = vdf::parse(&(edit.1)(None).unwrap()).unwrap();
         let Some(VdfValue::Map(shortcuts)) = vdf::get(&parsed, "shortcuts") else {
             panic!("no shortcuts");
@@ -202,6 +214,15 @@ mod tests {
         assert_eq!(
             vdf::get(entry, "LaunchOptions"),
             Some(&VdfValue::Str("run org.libretro.RetroArch -L \"/home/deck/.var/app/org.libretro.RetroArch/config/retroarch/cores/snes9x_libretro.so\" \"/home/deck/Emulation/roms/snes/Super Metroid.sfc\"".into()))
+        );
+        let VdfValue::Map(psp) = &shortcuts[1].1 else {
+            panic!("entry is not a map");
+        };
+        assert_eq!(
+            vdf::get(psp, "LaunchOptions"),
+            Some(&VdfValue::Str(
+                "run org.ppsspp.PPSSPP \"/home/deck/Emulation/roms/psp/Patapon.iso\"".into()
+            ))
         );
 
         let copy = steps
@@ -221,10 +242,10 @@ mod tests {
         );
     }
 
-    /// `tests/fixtures/shortcuts.vdf` comes from the TypeScript writer; regenerate it with
-    /// `pnpm exec tsx src-tauri/tests/fixtures/make-shortcuts-vdf.ts`.
+    /// `tests/fixtures/shortcuts.vdf` was written by the Electron build's TypeScript writer, which
+    /// is gone. The fixture is frozen, and the Rust writer must keep matching it byte for byte.
     #[test]
-    fn writes_the_same_shortcuts_vdf_bytes_as_the_electron_build() {
+    fn writes_the_same_shortcuts_vdf_bytes_as_the_fixture() {
         let existing = vdf::serialize(&vec![(
             "shortcuts".into(),
             VdfValue::Map(vec![(

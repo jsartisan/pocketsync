@@ -4,8 +4,6 @@
   "ignorePatterns": [
     "**/dist",
     "**/coverage",
-    ".vite/**",
-    "out/**",
     "drizzle/**",
     "docs/.vitepress/**",
     ".agents/**",
@@ -18,22 +16,16 @@
   },
   "overrides": [
     {
-      "files": [
-        "src/main/**",
-        "src/preload.ts",
-        "src/packages/**",
-        "scripts/**",
-        "*.{js,mjs,cjs,ts}"
-      ],
+      "files": ["app/packages/**", "scripts/**", "*.{js,mjs,cjs,ts}"],
       "rules": {
         "no-console": "off"
       }
     },
     {
       "files": [
-        "src/{app,pages,widgets,features,entities,shared,routes}/**/*.{ts,tsx}",
-        "src/router.tsx",
-        "src/renderer.tsx"
+        "app/{app,pages,widgets,features,entities,shared,routes}/**/*.{ts,tsx}",
+        "app/router.tsx",
+        "app/renderer.tsx"
       ],
       "rules": {
         "piccaso/no-barrel-imports": "error",

@@ -1,0 +1,153 @@
+import { useState } from 'react';
+import { toast } from 'ui/components/Toast';
+
+import type { Rom } from '@/types/rom';
+import type { SystemCode } from '@/types/system';
+import type { LibraryLayout } from '@/types/settings';
+import { getSystemDisplayName } from '@/utils/systems';
+import { RomList } from '@/features/rom-list/ui/RomList';
+import { RomStats } from '@/features/rom-list/ui/RomStats';
+import { AppToolbar } from '@/widgets/app-toolbar/ui/AppToolbar';
+import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
+import { RomFilterMenu } from '@/features/rom-list/ui/RomFilterMenu';
+import { RomSearchField } from '@/features/rom-list/ui/RomSearchField';
+import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
+import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
+import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
+import { RomDetailPanel } from '@/features/rom-detail/ui/RomDetailPanel';
+import { RomActionPanel } from '@/features/rom-actions/ui/RomActionPanel';
+import { useRemoveRomsMutation } from '@/entities/rom/hooks/useRomMutations';
+import {
+  EMPTY_FILTERS,
+  filterRoms,
+  type RomListFilters,
+} from '@/features/rom-list/model/rom-list-filters';
+
+export type RomBrowserScope =
+  | { mode: 'all' }
+  | { mode: 'favorites' }
+  | { mode: 'tag'; tag: string }
+  | { mode: 'system'; system: SystemCode };
+
+export type RomBrowserProps = {
+  scope: RomBrowserScope;
+};
+
+function romsInScope(roms: Rom[], scope: RomBrowserScope) {
+  switch (scope.mode) {
+    case 'favorites':
+      return roms.filter((rom) => rom.favorite);
+    case 'tag':
+      return roms.filter((rom) => (rom.tags ?? []).includes(scope.tag));
+    case 'system':
+      return roms.filter((rom) => rom.system === scope.system);
+    case 'all':
+      return roms;
+  }
+}
+
+function scopeText(scope: RomBrowserScope) {
+  switch (scope.mode) {
+    case 'favorites':
+      return { placeholder: 'Search your favorites', label: 'favorites' };
+    case 'tag':
+      return { placeholder: `Search ${scope.tag}`, label: `ROMs tagged "${scope.tag}"` };
+    case 'system': {
+      const name = getSystemDisplayName(scope.system);
+      return { placeholder: `Search ${name}`, label: `${name} ROMs` };
+    }
+    case 'all':
+      return { placeholder: 'Search your library', label: 'ROMs' };
+  }
+}
+
+function uniqueOptions<T extends string>(values: T[], label: (value: T) => string) {
+  return [...new Set(values.filter(Boolean))]
+    .map((id) => ({ id, label: label(id) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The ROM list screens: toolbar, search and filters, the list, and a detail pane for the selection. */
+export function RomBrowser({ scope }: RomBrowserProps) {
+  const { data: allRoms = [], isPending } = useRomsQuery();
+  const removeRoms = useRemoveRomsMutation();
+  const { data: settings } = useAppSettingsQuery();
+  const updateSettings = useUpdateAppSettingsMutation();
+  const layout = settings?.libraryLayout ?? 'list';
+  const [filters, setFilters] = useState<RomListFilters>(EMPTY_FILTERS);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const missingRoms = allRoms.filter((rom) => !rom.filePathExists && !rom.volumeDisconnected);
+  const { roms, size, total } = filterRoms(romsInScope(allRoms, scope), filters);
+  const text = scopeText(scope);
+
+  const handleQueryChange = (query: string) => setFilters({ ...filters, query });
+  const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
+  const handleClearSelection = () => setSelectedIds([]);
+  const handleLayoutChange = (libraryLayout: LibraryLayout) =>
+    updateSettings.mutate({ libraryLayout });
+  const handleRemoveUnavailable = () =>
+    removeRoms.mutate(
+      { ids: missingRoms.map((rom) => rom.id) },
+      {
+        onSuccess: () => {
+          setFilters({ ...filters, availability: [] });
+          toast.success('Unavailable ROMs removed.');
+        },
+      }
+    );
+
+  return (
+    <div className="flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AppToolbar
+          unavailableCount={missingRoms.length}
+          onFilterUnavailable={handleFilterUnavailable}
+          onRemoveUnavailable={handleRemoveUnavailable}
+          search={
+            <>
+              <RomSearchField
+                value={filters.query}
+                placeholder={text.placeholder}
+                onChange={handleQueryChange}
+              />
+              <RomFilterMenu
+                filters={filters}
+                systemOptions={uniqueOptions(
+                  allRoms.map((rom) => rom.system),
+                  getSystemDisplayName
+                )}
+                regionOptions={uniqueOptions(
+                  allRoms.map((rom) => rom.region),
+                  (region) => region
+                )}
+                showSystemFilter={scope.mode !== 'system'}
+                onChange={setFilters}
+              />
+              <RomLayoutPicker value={layout} onChange={handleLayoutChange} />
+            </>
+          }
+        />
+        <RomStats total={total} filtered={roms.length} size={size} label={text.label} />
+        <div className="min-h-0 flex-1">
+          <RomList
+            roms={roms}
+            layout={layout}
+            loading={isPending}
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+          />
+        </div>
+      </div>
+      {selectedIds.length > 0 ? (
+        <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2">
+          {selectedIds.length === 1 ? (
+            <RomDetailPanel romId={selectedIds[0]} onDeleted={handleClearSelection} />
+          ) : (
+            <RomActionPanel romIds={selectedIds} onDeleted={handleClearSelection} />
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}

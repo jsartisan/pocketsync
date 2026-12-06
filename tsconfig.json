@@ -6,13 +6,11 @@
     "target": "ESNext",
     "baseUrl": ".",
     "paths": {
-      "@romie/device-profiles": ["src/packages/device-profiles/src"],
-      "@romie/ra-hasher": ["src/packages/ra-hasher/src"],
-      "@main/*": ["src/main/*"],
-      "@/*": ["src/*"]
+      "@romie/device-profiles": ["app/packages/device-profiles/src"],
+      "@/*": ["app/*"]
     },
     "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.js", "src/**/*.d.ts"],
+  "include": ["db/**/*.ts", "app/**/*.ts", "app/**/*.tsx", "app/**/*.js", "app/**/*.d.ts"],
   "exclude": ["node_modules", "dist", "drizzle"]
 }

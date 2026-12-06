@@ -1,11 +1,11 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
-import viteConfig from './vite.main.config.mjs';
+import viteConfig from './vite.renderer.config.mjs';
 
 export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      include: ['src/**/*.test.ts'],
+      include: ['app/**/*.test.ts'],
     },
   })
 );

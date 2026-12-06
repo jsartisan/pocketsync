@@ -1,10 +1,10 @@
-//! Sentry crash reporting, gated by the `crashReporting` setting the same way as the Electron build.
+//! Sentry crash reporting, gated by the `crashReporting` setting.
 
 use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
-/// Must match `SENTRY_DSN` in `src/sentry.config.ts`; a test keeps them in step.
+/// Must match `SENTRY_DSN` in `app/sentry.config.ts`; a test keeps them in step.
 pub const SENTRY_DSN: &str = "https://fc0b9d6fbe7a083656e37330fa41d02d@o4509907309035520.ingest.us.sentry.io/4509907312574464";
 
 /// Reads the opt-out before the database is migrated. On by default only when we know the user
@@ -46,7 +46,7 @@ pub fn init(enabled: bool) -> Option<sentry::ClientInitGuard> {
     )))
 }
 
-/// Defines `window.crashReporting` before the renderer's own scripts run, as Electron's preload does.
+/// Defines `window.crashReporting` before the renderer's own scripts run.
 pub fn init_script(enabled: bool) -> String {
     format!(
         "Object.defineProperty(window, 'crashReporting', {{ value: Object.freeze({{ enabled: {} }}), writable: false }});",
@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn the_dsn_matches_the_renderer_config() {
-        let config = include_str!("../../src/sentry.config.ts");
+        let config = include_str!("../../app/sentry.config.ts");
         assert!(config.contains(SENTRY_DSN));
     }
 

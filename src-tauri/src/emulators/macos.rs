@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 
 use super::catalog::MacHost;
 use super::install::DmgInstall;
-use super::launch::{expand_home, serialize_retroarch_config, Core, LaunchCommand};
+use super::launch::{expand_home, Core, LaunchCommand, PreLaunch};
 use super::{download, run, unzip_flat};
 
 /// The first of the spec's app bundles present on disk.
@@ -121,7 +121,7 @@ pub fn install_dmg(install: &DmgInstall) -> Result<String, String> {
 }
 
 /// Downloads the core from the libretro buildbot unless RetroArch already has it.
-pub fn ensure_core(core: &Core) -> Result<(), String> {
+fn ensure_core(core: &Core) -> Result<(), String> {
     let file = Path::new(&core.file);
     if file.exists() {
         return Ok(());
@@ -138,17 +138,25 @@ pub fn ensure_core(core: &Core) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes the per-launch config, creates the save folders, and starts the emulator detached.
-pub fn launch(command: &LaunchCommand, append_config_file: &str) -> Result<(), String> {
-    let config = Path::new(append_config_file);
-    if let Some(dir) = config.parent() {
-        fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+pub fn prepare(step: &PreLaunch) -> Result<(), String> {
+    match step {
+        PreLaunch::EnsureCore(core) => ensure_core(core),
+        PreLaunch::CreateDir(dir) => fs::create_dir_all(dir).map_err(|err| err.to_string()),
+        PreLaunch::WriteFile { path, contents } => {
+            if let Some(dir) = Path::new(path).parent() {
+                fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+            }
+            fs::write(path, contents).map_err(|err| err.to_string())
+        }
+        PreLaunch::Run { command, args } => {
+            let args: Vec<&std::ffi::OsStr> = args.iter().map(|arg| arg.as_ref()).collect();
+            run(command, &args)
+        }
     }
-    fs::write(config, serialize_retroarch_config(&command.append_config))
-        .map_err(|err| err.to_string())?;
-    for dir in &command.create_dirs {
-        fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-    }
+}
+
+/// Starts the emulator detached, so it outlives a Pocketsync restart.
+pub fn spawn(command: &LaunchCommand) -> Result<(), String> {
     let mut child = Command::new(&command.command);
     child
         .args(&command.args)

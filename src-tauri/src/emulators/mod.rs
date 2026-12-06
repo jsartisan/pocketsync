@@ -13,8 +13,13 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::api::ApiResult;
 use crate::library;
-use catalog::{emulator, EmulatorId, RETROARCH};
-use launch::{build_launch_command, CpuArch, LaunchCommand, LaunchPaths, LibraryLayout};
+use serde::Serialize;
+
+use catalog::{emulator, EmulatorId};
+use launch::{
+    build_launch_command, CpuArch, LaunchCommand, LaunchError, LaunchPaths, LibraryLayout,
+    PreLaunch,
+};
 
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
     let response = reqwest::blocking::get(url).map_err(|err| err.to_string())?;
@@ -84,7 +89,7 @@ pub fn library_root(conn: &Connection, data_dir: &Path) -> rusqlite::Result<Stri
 /// Facts about the machine Pocketsync runs on.
 pub struct Host {
     pub home_dir: String,
-    /// Where the app keeps its own files, Electron's `userData`.
+    /// Where the app keeps its own files.
     pub app_data_dir: String,
     /// The folder that holds romie.db.
     pub data_dir: std::path::PathBuf,
@@ -94,19 +99,60 @@ fn failure(error: impl Into<String>, user_message: impl Into<String>) -> ApiResu
     ApiResult::fail(error, user_message)
 }
 
-pub struct ReadyLaunch {
-    command: LaunchCommand,
-    append_config_file: String,
+/// The emulator a failed launch needs, so the renderer can offer to install it by name.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct MissingEmulator {
+    pub id: EmulatorId,
+    pub name: &'static str,
 }
+
+/// The renderer's `PlayResult`: an `ApiResult`, or the failure that names the emulator to install.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum PlayResult {
+    Done(ApiResult<()>),
+    EmulatorMissing {
+        success: bool,
+        error: &'static str,
+        #[serde(rename = "userMessage")]
+        user_message: String,
+        emulator: MissingEmulator,
+    },
+}
+
+impl PlayResult {
+    fn fail(error: impl Into<String>, user_message: impl Into<String>) -> Self {
+        PlayResult::Done(failure(error, user_message))
+    }
+}
+
+impl From<LaunchError> for PlayResult {
+    fn from(error: LaunchError) -> Self {
+        match error {
+            LaunchError::EmulatorNotInstalled(id) => PlayResult::EmulatorMissing {
+                success: false,
+                error: error.kind(),
+                user_message: error.message(),
+                emulator: MissingEmulator {
+                    id,
+                    name: emulator(id).name,
+                },
+            },
+            _ => PlayResult::fail(error.kind(), error.message()),
+        }
+    }
+}
+
+pub struct ReadyLaunch(LaunchCommand);
 
 /// Checks the ROM and builds its launch command. Reads the database, touches no network.
 pub fn prepare_play(
     conn: &Connection,
     rom_id: &str,
     host: &Host,
-) -> Result<ReadyLaunch, ApiResult<()>> {
+) -> Result<ReadyLaunch, PlayResult> {
     if !cfg!(target_os = "macos") {
-        return Err(failure(
+        return Err(PlayResult::fail(
             "unsupported-platform",
             "Playing games is only supported on macOS for now.",
         ));
@@ -115,71 +161,73 @@ pub fn prepare_play(
         "aarch64" => CpuArch::Arm64,
         "x86_64" => CpuArch::X64,
         other => {
-            return Err(failure(
+            return Err(PlayResult::fail(
                 "unsupported-arch",
                 format!("Playing games isn't supported on {other} Macs."),
             ))
         }
     };
-    let db_failure = |err: rusqlite::Error| failure(err.to_string(), "Couldn't read your library.");
+    let db_failure =
+        |err: rusqlite::Error| PlayResult::fail(err.to_string(), "Couldn't read your library.");
     let rom = library::list_roms(conn)
         .map_err(db_failure)?
         .into_iter()
         .find(|rom| rom.id == rom_id)
-        .ok_or_else(|| failure("rom-not-found", "This ROM is no longer in your library."))?;
+        .ok_or_else(|| {
+            PlayResult::fail("rom-not-found", "This ROM is no longer in your library.")
+        })?;
     let availability = library::availability(Path::new(&rom.file_path));
     if availability.volume_disconnected {
-        return Err(failure(
+        return Err(PlayResult::fail(
             "volume-disconnected",
             "The drive with this ROM isn't connected. Plug it in and try again.",
         ));
     }
     if !availability.exists {
-        return Err(failure(
+        return Err(PlayResult::fail(
             "rom-file-missing",
             format!("The ROM file is missing: {}", rom.file_path),
         ));
     }
     let root = library_root(conn, &host.data_dir).map_err(db_failure)?;
-    // One file per system, so a second launch can't rewrite the first one's save folders before RetroArch reads them.
-    let append_config_file = launch::join(
-        &launch::join(&host.app_data_dir, "emulators"),
-        &format!("retroarch-{}.cfg", rom.system),
-    );
+    let player = launch::player_for(&rom.system)?;
     let paths = LaunchPaths {
         home_dir: host.home_dir.clone(),
         arch,
-        app_path: RETROARCH
+        app_path: emulator(player.emulator())
             .macos
             .and_then(|spec| macos::find_installed_app(&spec, &host.home_dir)),
-        append_config_file: append_config_file.clone(),
+        config_dir: launch::join(&host.app_data_dir, "emulators"),
     };
     let command = build_launch_command(
-        &RETROARCH,
+        player,
         &rom.system,
         &rom.file_path,
         &LibraryLayout::new(&root),
         &paths,
-    )
-    .map_err(|error| failure(error.kind(), error.message(&RETROARCH)))?;
-    Ok(ReadyLaunch {
-        command,
-        append_config_file,
-    })
+    )?;
+    Ok(ReadyLaunch(command))
 }
 
-/// Fetches the core if needed and starts RetroArch.
-pub fn play(ready: ReadyLaunch) -> ApiResult<()> {
-    if let Err(error) = macos::ensure_core(&ready.command.core) {
-        return failure(
-            error,
-            "Couldn't download the RetroArch core for this system.",
-        );
+/// Fetches what the emulator needs, such as a core, and starts it.
+pub fn play(ready: ReadyLaunch) -> PlayResult {
+    let command = ready.0;
+    let name = emulator(command.emulator).name;
+    for step in &command.prepare {
+        if let Err(error) = macos::prepare(step) {
+            let message = match step {
+                PreLaunch::EnsureCore(_) => {
+                    "Couldn't download the RetroArch core for this system.".to_string()
+                }
+                _ => format!("Couldn't start {name}."),
+            };
+            return PlayResult::fail(error, message);
+        }
     }
-    if let Err(error) = macos::launch(&ready.command, &ready.append_config_file) {
-        return failure(error, "Couldn't start RetroArch.");
+    if let Err(error) = macos::spawn(&command) {
+        return PlayResult::fail(error, format!("Couldn't start {name}."));
     }
-    ApiResult::ok(())
+    PlayResult::Done(ApiResult::ok(()))
 }
 
 /// Downloads the emulator's official build and installs it. Does nothing when it is installed.
@@ -204,5 +252,24 @@ pub fn install(id: EmulatorId, home_dir: &str) -> ApiResult<()> {
                 emulator.name
             ),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_emulator_reaches_the_renderer_with_its_id_and_name() {
+        let result = PlayResult::from(LaunchError::EmulatorNotInstalled(EmulatorId::Ppsspp));
+        assert_eq!(
+            serde_json::to_value(&result).unwrap(),
+            serde_json::json!({
+                "success": false,
+                "error": "emulator-not-installed",
+                "userMessage": "PPSSPP isn't installed.",
+                "emulator": { "id": "ppsspp", "name": "PPSSPP" },
+            })
+        );
     }
 }

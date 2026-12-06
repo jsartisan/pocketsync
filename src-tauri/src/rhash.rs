@@ -102,11 +102,9 @@ mod tests {
         rom
     }
 
-    /// Expected hashes come from `node-rcheevos`, the hasher the Electron build imports with.
-    /// The TypeScript `@romie/ra-hasher` gives the same hashes for every case except Nintendo
-    /// DS, whose TypeScript hasher is disabled as unverified.
+    /// Expected hashes come from `node-rcheevos`, the hasher the Electron build used.
     #[test]
-    fn matches_the_electron_hasher_on_each_system() {
+    fn matches_node_rcheevos_on_each_system() {
         let z64 = concat(&[&[0x80, 0x37, 0x12, 0x40], &gen(4092, 3)]);
         let cases: Vec<(u32, &str, Vec<u8>, &str)> = vec![
             (

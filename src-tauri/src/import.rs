@@ -14,8 +14,8 @@ use crate::{gamedb, library, rhash, rom_names};
 const TEXT_SNIFF_LENGTH: usize = 1024;
 const HASH_CHUNK_SIZE: usize = 4 * 1024 * 1024;
 
-/// What `rom.scan` resolves with, matching the renderer's `RomImportResult`. Like the Electron
-/// build, `imported` stays empty; the renderer refetches the library after a scan.
+/// What `rom.scan` resolves with, matching the renderer's `RomImportResult`. `imported` stays
+/// empty; the renderer refetches the library after a scan.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RomImportResult {
@@ -255,7 +255,7 @@ fn import_archive(
 }
 
 /// A file whose first KB has no control characters is text, such as a cheat list named `.gb`.
-fn is_plain_text(data: &[u8]) -> bool {
+pub(crate) fn is_plain_text(data: &[u8]) -> bool {
     let sample = &data[..data.len().min(TEXT_SNIFF_LENGTH)];
     !sample.is_empty()
         && sample
@@ -263,7 +263,7 @@ fn is_plain_text(data: &[u8]) -> bool {
             .all(|&byte| byte >= 0x20 || matches!(byte, 0x09 | 0x0a | 0x0d))
 }
 
-/// The library row for one ROM, as the Electron build's `processRomFile` builds it.
+/// The library row for one ROM.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RomDraft {
     pub system: String,
@@ -665,6 +665,26 @@ mod tests {
     }
 
     #[test]
+    fn readme_files_in_system_folders_are_not_imported_as_genesis_games() {
+        let lib = library();
+        let roms = lib.roms();
+        for folder in ["wiiu", "retroarch", "genesis"] {
+            fs::create_dir_all(roms.join(folder)).unwrap();
+            fs::write(
+                roms.join(folder).join("README.md"),
+                "# Put your games here\n\nCafé ✓ — see https://es-de.org\n",
+            )
+            .unwrap();
+        }
+        fs::write(roms.join("genesis/Sonic.md"), rom_bytes(1)).unwrap();
+        let (result, _) = lib.import();
+        assert_eq!(result.total_processed, 1);
+        let rows = lib.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "Sonic.md");
+    }
+
+    #[test]
     fn skips_switch_updates_and_dlc() {
         let lib = library();
         let roms = lib.roms();
@@ -768,7 +788,7 @@ mod tests {
         .map(|(path, system)| (path.to_string(), system.to_string()))
         .collect();
         assert_eq!(imported, expected);
-        // A disc image small enough to buffer can't get a GameCube RA hash, in Electron too.
+        // A disc image small enough to buffer can't get a GameCube RA hash.
         assert_eq!(result.failed.len(), 1);
         assert!(result.failed[0].file.ends_with("Some Game (USA).nkit.iso"));
     }

@@ -288,6 +288,31 @@ mod tests {
     }
 
     #[test]
+    fn installs_ppsspp_from_flathub_for_psp_games_instead_of_a_retroarch_core() {
+        let mut deck = deck();
+        let systems = ["psp", "snes"].map(String::from).to_vec();
+        let steps = plan(&systems);
+        let installs: Vec<_> = steps
+            .iter()
+            .map(|step| step.label.as_str())
+            .filter(|label| label.starts_with("Install") || label.starts_with("Download"))
+            .collect();
+        assert_eq!(
+            installs,
+            [
+                "Install RetroArch",
+                "Install PPSSPP",
+                "Download the snes9x core",
+                "Install ES-DE"
+            ]
+        );
+        run_deck_setup(&steps, &mut deck);
+        assert!(deck.commands.contains(
+            &"flatpak install --user --noninteractive --or-update flathub org.ppsspp.PPSSPP".into()
+        ));
+    }
+
+    #[test]
     fn picks_the_steam_deck_app_image_from_the_release_info() {
         let release = serde_json::json!({ "stable": { "packages": [
             { "name": "LinuxAppImage", "url": "a", "md5": "1" },

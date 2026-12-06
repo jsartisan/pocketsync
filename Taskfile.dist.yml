@@ -2,19 +2,14 @@ version: '3'
 
 tasks:
   dev:
-    desc: 'Check and install everything the app needs, then start it (Electron)'
+    desc: 'Check and install Node, pnpm, Rust, the webview libraries and dependencies, then start the app'
     cmds:
       - node scripts/dev.mjs
 
-  dev:tauri:
-    desc: 'Same as dev, plus Rust and the system webview libraries, then start the Tauri build'
-    cmds:
-      - node scripts/dev.mjs --tauri
-
   setup:
-    desc: 'Check and install everything, including the Tauri tools, without starting the app'
+    desc: 'Check and install everything without starting the app'
     cmds:
-      - node scripts/dev.mjs --tauri --setup-only
+      - node scripts/dev.mjs --setup-only
 
   test:
     desc: 'Run the Vitest suite and the Rust tests'

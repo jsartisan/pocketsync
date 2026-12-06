@@ -1,9 +1,7 @@
 # Build outputs
-out/
 dist/
 **/dist/
 build/
-.vite/
 
 # Dependencies
 node_modules/
@@ -17,7 +15,7 @@ node_modules/
 drizzle/
 
 # Large data files
-src/data/ra/*.json
+app/data/ra/*.json
 
 # Logs
 *.log

@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const tauri = args.includes('--tauri');
 const setupOnly = args.includes('--setup-only');
 const isMac = platform() === 'darwin';
 const isLinux = platform() === 'linux';
@@ -194,10 +193,8 @@ function ensureDeps() {
 
 ensureNode();
 ensurePnpm();
-if (tauri) {
-  ensureRust();
-  ensureTauriSystemLibs();
-}
+ensureRust();
+ensureTauriSystemLibs();
 ensureDeps();
 
 if (setupOnly) {
@@ -205,6 +202,5 @@ if (setupOnly) {
   process.exit(0);
 }
 
-const script = tauri ? 'tauri:dev' : 'start';
-log(`Starting the app (pnpm ${script})...`);
-process.exit(spawnSync('pnpm', [script], { stdio: 'inherit', cwd: root }).status ?? 1);
+log('Starting the app (pnpm tauri dev)...');
+process.exit(spawnSync('pnpm', ['tauri', 'dev'], { stdio: 'inherit', cwd: root }).status ?? 1);

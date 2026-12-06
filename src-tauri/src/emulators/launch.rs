@@ -1,4 +1,6 @@
-use super::catalog::{EmulatorDef, EmulatorId};
+use super::catalog::{
+    emulator, player, EmulatorId, Player, Standalone, MACOS_CORES, PPSSPP_BUNDLE_ID,
+};
 use crate::systems;
 
 /// Joins with `/`, as every host that launches games (macOS, SteamOS) spells paths.
@@ -67,9 +69,10 @@ pub enum CpuArch {
 pub struct LaunchPaths {
     pub home_dir: String,
     pub arch: CpuArch,
-    /// The app bundle found on disk, or `None` when the emulator isn't installed.
+    /// The emulator's app bundle found on disk, or `None` when it isn't installed.
     pub app_path: Option<String>,
-    pub append_config_file: String,
+    /// Pocketsync's own folder for per-launch emulator config.
+    pub config_dir: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -78,15 +81,29 @@ pub struct Core {
     pub download_url: String,
 }
 
+/// One thing that must be true before the emulator starts. Each converges when run again.
+#[derive(Debug, PartialEq)]
+pub enum PreLaunch {
+    /// Download the libretro core unless it is on disk.
+    EnsureCore(Core),
+    CreateDir(String),
+    WriteFile {
+        path: String,
+        contents: String,
+    },
+    Run {
+        command: String,
+        args: Vec<String>,
+    },
+}
+
 #[derive(Debug, PartialEq)]
 pub struct LaunchCommand {
+    pub emulator: EmulatorId,
     pub command: String,
     pub args: Vec<String>,
-    /// RetroArch settings layered over the user's own config for this launch only.
-    pub append_config: Vec<(&'static str, String)>,
-    /// Save folders that must exist before the emulator starts.
-    pub create_dirs: Vec<String>,
-    pub core: Core,
+    /// Run in order before spawning `command`.
+    pub prepare: Vec<PreLaunch>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -105,68 +122,107 @@ impl LaunchError {
         }
     }
 
-    pub fn message(&self, emulator: &EmulatorDef) -> String {
+    pub fn message(&self) -> String {
         match self {
             LaunchError::UnsupportedSystem(system) => {
                 format!("No emulator for {} yet.", systems::display_name(system))
             }
-            LaunchError::UnsupportedHost(_) => {
-                format!("{} can't run on this computer yet.", emulator.name)
+            LaunchError::UnsupportedHost(id) => {
+                format!("{} can't run on this computer yet.", emulator(*id).name)
             }
-            LaunchError::EmulatorNotInstalled(_) => format!("{} isn't installed.", emulator.name),
+            LaunchError::EmulatorNotInstalled(id) => {
+                format!("{} isn't installed.", emulator(*id).name)
+            }
         }
     }
 }
 
-/// The macOS command that opens `rom_path` in the emulator with the library's save folders.
+/// The emulator that plays `system`, or the error that says there is none.
+pub fn player_for(system: &str) -> Result<Player, LaunchError> {
+    player(system).ok_or_else(|| LaunchError::UnsupportedSystem(system.to_string()))
+}
+
+/// The macOS command that opens `rom_path` in the system's emulator with the library's save folders.
 pub fn build_launch_command(
-    emulator: &EmulatorDef,
+    player: Player,
     system: &str,
     rom_path: &str,
     layout: &LibraryLayout,
     paths: &LaunchPaths,
 ) -> Result<LaunchCommand, LaunchError> {
-    let spec = emulator
-        .macos
-        .ok_or(LaunchError::UnsupportedHost(emulator.id))?;
-    let core = emulator
-        .core(system)
-        .ok_or_else(|| LaunchError::UnsupportedSystem(system.to_string()))?;
+    let id = player.emulator();
+    let spec = emulator(id).macos.ok_or(LaunchError::UnsupportedHost(id))?;
     let app_path = paths
         .app_path
         .as_deref()
-        .ok_or(LaunchError::EmulatorNotInstalled(emulator.id))?;
+        .ok_or(LaunchError::EmulatorNotInstalled(id))?;
+    let command = join(app_path, spec.binary);
+    let saves = layout.saves(id, system);
+    let rom = rom_path.to_string();
 
-    let saves = layout.saves(emulator.id, system);
-    let states = layout.states(emulator.id, system);
-    let core_file = join(
-        &expand_home(spec.cores_dir, &paths.home_dir),
-        &format!("{core}_libretro.dylib"),
-    );
-    let download = match paths.arch {
-        CpuArch::Arm64 => spec.core_download_arm64,
-        CpuArch::X64 => spec.core_download_x64,
-    };
-    Ok(LaunchCommand {
-        command: join(app_path, spec.binary),
-        args: vec![
-            "-L".into(),
-            core_file.clone(),
-            "--appendconfig".into(),
-            paths.append_config_file.clone(),
-            rom_path.to_string(),
-        ],
-        append_config: vec![
-            ("system_directory", layout.bios()),
-            ("savefile_directory", saves.clone()),
-            ("savestate_directory", states.clone()),
-            ("sort_savefiles_enable", "false".into()),
-            ("sort_savestates_enable", "false".into()),
-        ],
-        create_dirs: vec![saves, states],
-        core: Core {
-            file: core_file,
-            download_url: download.replace("{core}", core),
+    Ok(match player {
+        Player::Libretro { core } => {
+            let states = layout.states(id, system);
+            let core_file = join(
+                &expand_home(MACOS_CORES.dir, &paths.home_dir),
+                &format!("{core}_libretro.dylib"),
+            );
+            let download = match paths.arch {
+                CpuArch::Arm64 => MACOS_CORES.download_arm64,
+                CpuArch::X64 => MACOS_CORES.download_x64,
+            };
+            // One file per system, so a second launch can't rewrite the first one's save folders before RetroArch reads them.
+            let config_file = join(&paths.config_dir, &format!("retroarch-{system}.cfg"));
+            let config = [
+                ("system_directory", layout.bios()),
+                ("savefile_directory", saves.clone()),
+                ("savestate_directory", states.clone()),
+                ("sort_savefiles_enable", "false".into()),
+                ("sort_savestates_enable", "false".into()),
+            ];
+            LaunchCommand {
+                emulator: id,
+                command,
+                args: vec![
+                    "-L".into(),
+                    core_file.clone(),
+                    "--appendconfig".into(),
+                    config_file.clone(),
+                    rom,
+                ],
+                prepare: vec![
+                    PreLaunch::EnsureCore(Core {
+                        file: core_file,
+                        download_url: download.replace("{core}", core),
+                    }),
+                    PreLaunch::WriteFile {
+                        path: config_file,
+                        contents: serialize_retroarch_config(&config),
+                    },
+                    PreLaunch::CreateDir(saves),
+                    PreLaunch::CreateDir(states),
+                ],
+            }
+        }
+        // PPSSPP keeps saves (PSP/SAVEDATA), states (PSP/PPSSPP_STATE) and its config (PSP/SYSTEM)
+        // in one memory stick folder, and on macOS reads its location only from this user default.
+        Player::Standalone(Standalone::Ppsspp) => LaunchCommand {
+            emulator: id,
+            command,
+            args: vec![rom],
+            prepare: vec![
+                PreLaunch::CreateDir(saves.clone()),
+                PreLaunch::Run {
+                    command: "/usr/bin/defaults".into(),
+                    args: vec![
+                        "write".into(),
+                        PPSSPP_BUNDLE_ID.into(),
+                        "UserPreferredMemoryStickDirectoryPath".into(),
+                        "-string".into(),
+                        saves,
+                    ],
+                },
+            ],
         },
     })
 }
@@ -181,8 +237,9 @@ pub fn serialize_retroarch_config(config: &[(&str, String)]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::RETROARCH;
     use super::*;
+
+    const CONFIG_DIR: &str = "/Users/pawan/Library/Application Support/Pocketsync/emulators";
 
     fn layout() -> LibraryLayout {
         LibraryLayout::new("/Volumes/SSD/Emulation")
@@ -193,9 +250,19 @@ mod tests {
             home_dir: "/Users/pawan".into(),
             arch: CpuArch::Arm64,
             app_path: Some("/Applications/RetroArch.app".into()),
-            append_config_file:
-                "/Users/pawan/Library/Application Support/Pocketsync/emulators/retroarch.cfg".into(),
+            config_dir: CONFIG_DIR.into(),
         }
+    }
+
+    fn ppsspp_paths() -> LaunchPaths {
+        LaunchPaths {
+            app_path: Some("/Applications/PPSSPPSDL.app".into()),
+            ..paths()
+        }
+    }
+
+    fn build(system: &str, rom: &str, paths: &LaunchPaths) -> Result<LaunchCommand, LaunchError> {
+        build_launch_command(player_for(system)?, system, rom, &layout(), paths)
     }
 
     #[test]
@@ -215,50 +282,71 @@ mod tests {
     #[test]
     fn launches_a_snes_rom_in_retroarch_with_snes9x_and_library_save_folders() {
         let rom = "/Volumes/SSD/Emulation/roms/snes/Super Metroid.sfc";
-        let paths = paths();
-        let launch = build_launch_command(&RETROARCH, "snes", rom, &layout(), &paths).unwrap();
+        let launch = build("snes", rom, &paths()).unwrap();
         let core_file =
             "/Users/pawan/Library/Application Support/RetroArch/cores/snes9x_libretro.dylib";
+        let config_file = format!("{CONFIG_DIR}/retroarch-snes.cfg");
+        assert_eq!(launch.emulator, EmulatorId::Retroarch);
         assert_eq!(
             launch.command,
             "/Applications/RetroArch.app/Contents/MacOS/RetroArch"
         );
         assert_eq!(
             launch.args,
-            [
-                "-L",
-                core_file,
-                "--appendconfig",
-                &paths.append_config_file,
-                rom
-            ]
+            ["-L", core_file, "--appendconfig", &config_file, rom]
         );
         assert_eq!(
-            launch.append_config,
+            launch.prepare,
             [
-                (
-                    "system_directory",
-                    "/Volumes/SSD/Emulation/bios".to_string()
-                ),
-                (
-                    "savefile_directory",
-                    "/Volumes/SSD/Emulation/saves/retroarch/snes".into()
-                ),
-                (
-                    "savestate_directory",
-                    "/Volumes/SSD/Emulation/states/retroarch/snes".into()
-                ),
-                ("sort_savefiles_enable", "false".into()),
-                ("sort_savestates_enable", "false".into()),
+                PreLaunch::EnsureCore(Core {
+                    file: core_file.into(),
+                    download_url:
+                        "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/snes9x_libretro.dylib.zip"
+                            .into(),
+                }),
+                PreLaunch::WriteFile {
+                    path: config_file,
+                    contents: [
+                        "system_directory = \"/Volumes/SSD/Emulation/bios\"\n",
+                        "savefile_directory = \"/Volumes/SSD/Emulation/saves/retroarch/snes\"\n",
+                        "savestate_directory = \"/Volumes/SSD/Emulation/states/retroarch/snes\"\n",
+                        "sort_savefiles_enable = \"false\"\n",
+                        "sort_savestates_enable = \"false\"\n",
+                    ]
+                    .concat(),
+                },
+                PreLaunch::CreateDir("/Volumes/SSD/Emulation/saves/retroarch/snes".into()),
+                PreLaunch::CreateDir("/Volumes/SSD/Emulation/states/retroarch/snes".into()),
             ]
         );
+    }
+
+    #[test]
+    fn launches_a_psp_iso_in_standalone_ppsspp_with_its_memory_stick_in_the_library() {
+        let rom = "/Volumes/SSD/Emulation/roms/psp/Patapon.iso";
+        let launch = build("psp", rom, &ppsspp_paths()).unwrap();
+        let memstick = "/Volumes/SSD/Emulation/saves/ppsspp/psp";
         assert_eq!(
-            launch.core,
-            Core {
-                file: core_file.into(),
-                download_url:
-                    "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/snes9x_libretro.dylib.zip"
-                        .into(),
+            launch,
+            LaunchCommand {
+                emulator: EmulatorId::Ppsspp,
+                command: "/Applications/PPSSPPSDL.app/Contents/MacOS/PPSSPPSDL".into(),
+                args: vec![rom.into()],
+                prepare: vec![
+                    PreLaunch::CreateDir(memstick.into()),
+                    PreLaunch::Run {
+                        command: "/usr/bin/defaults".into(),
+                        args: [
+                            "write",
+                            "org.ppsspp.ppsspp",
+                            "UserPreferredMemoryStickDirectoryPath",
+                            "-string",
+                            memstick,
+                        ]
+                        .map(String::from)
+                        .to_vec(),
+                    },
+                ],
             }
         );
     }
@@ -270,25 +358,27 @@ mod tests {
             app_path: Some(app.into()),
             ..paths()
         };
-        let launch =
-            build_launch_command(&RETROARCH, "gba", "/roms/a.gba", &layout(), &paths).unwrap();
+        let launch = build("gba", "/roms/a.gba", &paths).unwrap();
         assert_eq!(launch.command, format!("{app}/Contents/MacOS/RetroArch"));
     }
 
     #[test]
-    fn returns_a_typed_error_when_retroarch_is_not_installed() {
+    fn names_the_missing_emulator_when_it_is_not_installed() {
         let paths = LaunchPaths {
             app_path: None,
             ..paths()
         };
-        let error =
-            build_launch_command(&RETROARCH, "gba", "/roms/a.gba", &layout(), &paths).unwrap_err();
+        let error = build("gba", "/roms/a.gba", &paths).unwrap_err();
         assert_eq!(
             error,
             LaunchError::EmulatorNotInstalled(EmulatorId::Retroarch)
         );
         assert_eq!(error.kind(), "emulator-not-installed");
-        assert_eq!(error.message(&RETROARCH), "RetroArch isn't installed.");
+        assert_eq!(error.message(), "RetroArch isn't installed.");
+
+        let error = build("psp", "/roms/a.iso", &paths).unwrap_err();
+        assert_eq!(error, LaunchError::EmulatorNotInstalled(EmulatorId::Ppsspp));
+        assert_eq!(error.message(), "PPSSPP isn't installed.");
     }
 
     #[test]
@@ -297,20 +387,21 @@ mod tests {
             arch: CpuArch::X64,
             ..paths()
         };
-        let launch =
-            build_launch_command(&RETROARCH, "gba", "/roms/a.gba", &layout(), &paths).unwrap();
+        let launch = build("gba", "/roms/a.gba", &paths).unwrap();
+        let PreLaunch::EnsureCore(core) = &launch.prepare[0] else {
+            panic!("expected the core download first");
+        };
         assert_eq!(
-            launch.core.download_url,
+            core.download_url,
             "https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mgba_libretro.dylib.zip"
         );
     }
 
     #[test]
-    fn returns_a_typed_error_for_a_system_retroarch_has_no_core_for() {
-        let error = build_launch_command(&RETROARCH, "ps2", "/roms/a.iso", &layout(), &paths())
-            .unwrap_err();
+    fn returns_a_typed_error_for_a_system_with_no_emulator() {
+        let error = build("ps2", "/roms/a.iso", &paths()).unwrap_err();
         assert_eq!(error, LaunchError::UnsupportedSystem("ps2".into()));
-        assert_eq!(error.message(&RETROARCH), "No emulator for PS2 yet.");
+        assert_eq!(error.message(), "No emulator for PS2 yet.");
     }
 
     #[test]

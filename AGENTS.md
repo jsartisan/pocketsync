@@ -6,7 +6,7 @@ Pocketsync is built on [ROMie](https://github.com/jzimz/romie) (MIT, by JZimz). 
 
 ## Project Overview
 
-Pocketsync is a ROM manager app built using Electron with Vue.js and TypeScript. Its main purpose is to let users import and organize their ROM libraries easily. The key value proposition is the ability to create and sync playlists (tags) of ROMs to an SD card, which can then be plugged into a portable retro handheld device.
+Pocketsync is a ROM manager app built with Tauri 2, a Rust backend and a React and TypeScript renderer. Its main purpose is to let users import and organize their ROM libraries easily. The key value proposition is the ability to create and sync playlists (tags) of ROMs to an SD card, which can then be plugged into a portable retro handheld device.
 
 **Core Features:**
 
@@ -23,34 +23,31 @@ Pocketsync is a ROM manager app built using Electron with Vue.js and TypeScript.
 
 ## Tech Stack
 
-- **Runtime:** Electron 45.x
+- **Runtime:** Tauri 2, with the backend in Rust (`src-tauri/`)
 - **Frontend:** React 19, the same stack as Pawan's Piccaso app (`piccadotso/platform`, `apps/studio`)
-- **Language:** TypeScript
+- **Language:** TypeScript in the renderer, Rust in the backend
 - **UI Components:** `packages/ui`, Piccaso's React Aria + Tailwind CSS v4 kit (shadcn-style), copied in as the `ui` workspace package. Icons from `@tabler/icons-react`
-- **Routing:** TanStack Router, code-based routes with hash history (`src/router.tsx`, `src/routes/`)
-- **Data and state:** React Query for everything read over IPC, Valtio for client-only UI state
+- **Routing:** TanStack Router, code-based routes with hash history (`app/router.tsx`, `app/routes/`)
+- **Data and state:** React Query for everything read from Rust commands, Valtio for client-only UI state
 - **Package manager:** pnpm workspaces (`packages/*`)
-- **Storage:** SQLite via better-sqlite3 and Drizzle ORM (`src/main/db/`). LowDB is only kept to migrate old `roms.json` libraries
-- **Build Tool:** Vite 8 via Electron Forge 8
+- **Storage:** SQLite through rusqlite (`src-tauri/src/db.rs`). The Drizzle schema in `db/schema.ts` generates the SQL migrations in `drizzle/` (`pnpm db:generate`), and `src-tauri/build.rs` embeds them
+- **Build Tool:** Vite 8 for the renderer, the Tauri CLI for the app
 
 ## Development Setup
 
 Requires Node 26 LTS (see `.nvmrc`; `nvm use`, `fnm use`, or `mise use node@26`). `pnpm install` refuses other versions via `engineStrict` in `pnpm-workspace.yaml`, and CI reads the same `.nvmrc`.
 
 ```bash
-# Check and install Node 26, pnpm and dependencies, then start the Electron app
+# Check and install Node 26, pnpm, Rust, the webview libraries and dependencies, then start the app
 task dev           # or: pnpm dev
 
-# Same, plus Rust and the webview libraries, then start the Tauri build
-task dev:tauri     # or: pnpm dev:tauri
-
-# Build for production
+# Build the installers for your platform (tauri build)
 pnpm package
 
-# Type checking
+# oxlint, type check and Prettier
 pnpm lint
 
-# Run tests
+# Run the Vitest suite; task test also runs the Rust tests
 pnpm test
 
 # Build RetroAchievements game database
@@ -60,16 +57,16 @@ pnpm build:game-db
 ## Project Structure
 
 ```
-src/
-├── main/                   # Electron main process
-│   ├── ipc/                # IPC handlers (rom, device, settings, sync, etc.)
-│   ├── roms/               # ROM import, database, scanning, lookup
-│   ├── retroachievements/  # RetroAchievements API integration
-│   ├── devices/            # Device detection and management
-│   ├── analytics/          # Sentry integration
-│   ├── themes/             # Theme management
-│   └── updater/            # Auto-update logic
-├── app/                    # Renderer providers, global CSS, app shell (FSD layer)
+src-tauri/                  # Tauri app and Rust backend
+├── src/lib.rs              # Commands the renderer invokes, app setup
+├── src/                    # Import, library, devices, sync, media, RetroAchievements, secrets
+├── tests/fixtures/         # Fixtures for the Rust tests
+├── vendor/rcheevos/        # Vendored RetroAchievements hashing library
+└── tauri.conf.json         # Window, build and bundle config
+db/schema.ts                # Drizzle schema that generates drizzle/ migrations
+drizzle/                    # SQL migrations, embedded into the Rust build
+app/
+├── app/                    # Renderer providers, global CSS, app shell, Tauri bridge (FSD layer, so app/app/)
 ├── pages/                  # One slice per screen, kept thin (FSD layer)
 ├── widgets/                # Compound blocks: sidebar, toolbar, ROM browser (FSD layer)
 ├── features/               # User interactions: sync, import, settings, ROM detail (FSD layer)
@@ -100,7 +97,7 @@ Agent rules live in `.agents/rules/`, and Claude Code loads them through the `.c
 
 The working method comes from pstack, vendored under `.agents/` (skills in `.agents/skills/`, agents in `.agents/agents/`, exposed to Claude Code through the `.claude/skills` and `.claude/agents` symlinks). [`pstack.md`](.agents/rules/pstack.md) says how it is vendored and where this repo overrides it.
 
-- To prove a change works, launch the Electron app (`pnpm start`) and check the change there, and run `pnpm test` (Vitest). Run `pnpm lint` before you call a change done.
+- To prove a change works, launch the Tauri app (`pnpm dev`) and check the change there, and run `pnpm test` (Vitest) and `cargo test` in `src-tauri/`. Run `pnpm lint`, `cargo clippy --all-targets` and `cargo fmt --check` before you call a change done.
 - Cloud checkouts can be shallow. When `git rev-parse --is-shallow-repository` prints `true`, run `git fetch --unshallow` before you search history or merge the base branch.
 
 ## Code Style
@@ -110,8 +107,8 @@ The working method comes from pstack, vendored under `.agents/` (skills in `.age
 - Use TypeScript for all code - prioritize type safety
 - React function components, one per file, PascalCase file names, props declared as a named `XxxProps` type
 - The renderer follows Piccaso's Feature-Sliced Design: `app → pages → widgets → features → entities → shared`. A layer imports only from layers below it, and a slice never imports from another slice in the same layer
-- No `useEffect` or `useLayoutEffect`. Use derived values, event handlers, React Query, `key` resets, and `useSyncExternalStore` for IPC event subscriptions (see `src/shared/lib/app-update.ts`). `useMountEffect` from `ui/hooks/useMountEffect` is the escape hatch
-- IPC reads and writes go through React Query hooks in `entities/*/hooks`. Query keys live only in `src/shared/model/query-keys.ts`. A mutation sets `meta: { errorMessage }` and the query client toasts its failure
+- No `useEffect` or `useLayoutEffect`. Use derived values, event handlers, React Query, `key` resets, and `useSyncExternalStore` for IPC event subscriptions (see `app/shared/lib/app-update.ts`). `useMountEffect` from `ui/hooks/useMountEffect` is the escape hatch
+- IPC reads and writes go through React Query hooks in `entities/*/hooks`. Query keys live only in `app/shared/model/query-keys.ts`. A mutation sets `meta: { errorMessage }` and the query client toasts its failure
 - Prefer early `continue`/`return` with a counter over building intermediate filtered arrays
 - Keep logic out of JSX: use named handler functions instead of inline expressions on event props
 
@@ -152,7 +149,7 @@ export function RefreshButton({ label }: RefreshButtonProps) {
 
 ### Device Profiles
 
-Device profiles map system codes to target directories on SD cards. Built-in profiles are JSON data files in `src/packages/device-profiles/profiles/`, read by both the Electron code and the Rust backend; users can also upload custom profiles. Profiles define:
+Device profiles map system codes to target directories on SD cards. Built-in profiles are JSON data files in `app/packages/device-profiles/profiles/`, embedded into the Rust backend and read by the renderer; users can also upload custom profiles. Profiles define:
 
 - System folder mappings
 - File organization structure
@@ -160,14 +157,14 @@ Device profiles map system codes to target directories on SD cards. Built-in pro
 
 ### Security
 
-- RetroAchievements API keys are encrypted using Electron's `safeStorage`
+- RetroAchievements and SteamGridDB API keys are stored in the OS keychain through the `keyring` crate (`src-tauri/src/secrets.rs`)
 - User credentials never leave the local machine
 - All ROM operations happen locally (no cloud upload)
 
 ## Linting
 
 - `oxlint` with Piccaso's shared config (`packages/lint`) lints the whole repo, and its React rules (no effects, no raw interactive HTML, one component per file) apply to the renderer layers
-- ESLint stays for `src/main`, `src/preload.ts` and `scripts/` because of the Drizzle plugin
+- Rust code is checked with `cargo clippy --all-targets` and formatted with `cargo fmt`
 - `packages/` is copied from Piccaso, so prettier and oxlint skip it
 
 ## Development Workflow
@@ -188,17 +185,24 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ## Common Patterns
 
-### IPC Communication
+### Tauri commands
+
+The renderer calls Rust through the `window.*` APIs typed in `app/types/electron-api.ts`. `app/app/tauri/install-tauri-bridge.ts` installs them before the app renders, and each one invokes a Tauri command.
+
+```rust
+// src-tauri/src/lib.rs, registered in tauri::generate_handler!
+#[tauri::command]
+fn rom_stats(db: State<Db>) -> CommandResult<library::RomStats> {
+    with_db(&db, library::rom_stats)
+}
+```
 
 ```typescript
-// Main process (src/main/ipc/)
-ipcMain.handle('channel-name', async (event, arg) => {
-  // Handle request
-  return result;
-});
-
-// Renderer process
-const result = await window.electron.ipcRenderer.invoke('channel-name', arg);
+// app/app/tauri/install-tauri-bridge.ts
+window.rom = {
+  stats: () => invoke<RomDatabaseStats>('rom_stats'),
+  // ...
+};
 ```
 
 ### Data hooks
@@ -214,7 +218,7 @@ updateRom.mutate({ id, update: { favorite: true } });
 
 ### Error Handling
 
-- Main process errors should be logged via `electron-log`
+- Rust errors are logged with the `log` crate (`log::error!`), which `tauri-plugin-log` writes to stdout and the app's log folder
 - User-facing errors use `toast` from `ui/components/Toast`; failed mutations are toasted by the query client
 - Always validate file operations (disk space, permissions, etc.)
 
@@ -223,11 +227,11 @@ updateRom.mutate({ id, update: { favorite: true } });
 - Device detection is manual (user selects SD card path)
 - ROM verification against RA database happens during import
 - Large ROM collections (>1000 files) may slow down initial load
-- The Tauri build hashes every system, Nintendo DS included, with the vendored rcheevos library. The old TypeScript hasher in `src/packages/ra-hasher` still has DS disabled, and its DS hash is wrong, so leave it off
+- RetroAchievements hashes come from the vendored rcheevos library, for every system, Nintendo DS included
 
 ## Resources
 
-- [Electron Documentation](https://www.electronjs.org/docs)
+- [Tauri Documentation](https://v2.tauri.app)
 - [React Documentation](https://react.dev)
 - [React Aria Components](https://react-spectrum.adobe.com/react-aria/)
 - [TanStack Router](https://tanstack.com/router) and [TanStack Query](https://tanstack.com/query)

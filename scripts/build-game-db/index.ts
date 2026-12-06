@@ -14,10 +14,10 @@ import 'dotenv/config';
 import { type GameList } from '@retroachievements/api';
 import { fetchGamesForSystem } from './gameFetch';
 import { createGamesHashMap } from './gameHash';
-import { RA_SYSTEMS } from '../../src/utils/systems';
+import { RA_SYSTEMS } from '../../app/utils/systems';
 
 const { log } = console;
-const DATA_DIR = 'src/data/ra';
+const DATA_DIR = 'app/data/ra';
 
 // Ensure data directory exists
 if (!fs.existsSync(DATA_DIR)) {
