@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -113,6 +114,55 @@ pub fn remove_value(conn: &Connection, key: &str) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// The master library folder that holds `path`: the folder with a `roms` folder in it, found at
+/// `path` or above it. `/Volumes/SSD/Emulation/roms/snes/a.sfc` and `/Volumes/SSD/Emulation` both
+/// give `/Volumes/SSD/Emulation`.
+pub fn library_folder_of(path: &Path) -> Option<PathBuf> {
+    path.ancestors().find_map(|dir| {
+        if dir.join("roms").is_dir() {
+            return Some(dir.to_path_buf());
+        }
+        let is_roms = dir
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("roms"));
+        is_roms
+            .then(|| dir.parent().map(Path::to_path_buf))
+            .flatten()
+    })
+}
+
+/// Saves the library folder most of `paths` sit in, unless one is saved already, so covers, saves
+/// and the scan cache go to the master library rather than the app data folder.
+pub fn adopt_library_path<'a>(
+    conn: &Connection,
+    paths: impl IntoIterator<Item = &'a Path>,
+) -> rusqlite::Result<Option<String>> {
+    if get_value(conn, "libraryPath")?.is_some_and(|path| !path.is_empty()) {
+        return Ok(None);
+    }
+    let mut counts: BTreeMap<PathBuf, usize> = BTreeMap::new();
+    for path in paths {
+        if let Some(folder) = library_folder_of(path) {
+            *counts.entry(folder).or_default() += 1;
+        }
+    }
+    let Some((folder, _)) = counts.into_iter().max_by_key(|(_, count)| *count) else {
+        return Ok(None);
+    };
+    let folder = folder.to_string_lossy().into_owned();
+    set_value(conn, "libraryPath", &folder)?;
+    Ok(Some(folder))
+}
+
+/// [`adopt_library_path`] over the imported games, for a library imported before one was saved.
+pub fn adopt_library_path_from_roms(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    let mut stmt = conn.prepare("SELECT filePath FROM roms")?;
+    let files = stmt
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    adopt_library_path(conn, files.iter().map(Path::new))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,5 +202,32 @@ mod tests {
         assert!(!saved.crash_reporting);
         assert_eq!(saved.system_order, Some(vec!["snes".into(), "gba".into()]));
         assert_eq!(get(&conn).unwrap(), saved);
+    }
+
+    #[test]
+    fn adopts_the_folder_above_roms_as_the_library_once() {
+        let (dir, conn) = conn();
+        let library = dir.path().join("SSD/Emulation");
+        std::fs::create_dir_all(library.join("roms/snes")).unwrap();
+        let game = library.join("roms/snes/smw.sfc");
+        let stray = dir.path().join("Downloads/zelda.sfc");
+
+        assert_eq!(adopt_library_path(&conn, [stray.as_path()]).unwrap(), None);
+        assert_eq!(get(&conn).unwrap().library_path, None);
+
+        let expected = library.to_string_lossy().into_owned();
+        assert_eq!(
+            adopt_library_path(&conn, [stray.as_path(), game.as_path()]).unwrap(),
+            Some(expected.clone())
+        );
+        assert_eq!(get(&conn).unwrap().library_path, Some(expected.clone()));
+        assert_eq!(library_folder_of(&library), Some(library.clone()));
+
+        let elsewhere = dir.path().join("Other/roms/gba/a.gba");
+        assert_eq!(
+            adopt_library_path(&conn, [elsewhere.as_path()]).unwrap(),
+            None
+        );
+        assert_eq!(get(&conn).unwrap().library_path, Some(expected));
     }
 }

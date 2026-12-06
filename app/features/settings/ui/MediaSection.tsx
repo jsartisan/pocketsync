@@ -26,7 +26,7 @@ export function MediaSection() {
   const libraryDescription = settings?.libraryPath ? (
     <span className="font-mono text-xs break-all">{settings.libraryPath}</span>
   ) : (
-    'Pick the Emulation folder of your master library. Until then, covers are kept in the app data folder.'
+    'The Emulation folder of your master library, the one with roms in it. Pocketsync finds it when you import games from it, or you can pick it here.'
   );
 
   return (

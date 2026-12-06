@@ -31,11 +31,18 @@ export function useRemoveRomsMutation() {
   });
 }
 
+/** An import can also save the library folder it was imported from, so it refetches settings too. */
 export function useScanRomsMutation() {
-  const invalidate = useInvalidateRoms();
+  const queryClient = useQueryClient();
+  const invalidateRoms = useInvalidateRoms();
+  const handleSettled = () =>
+    Promise.all([
+      invalidateRoms(),
+      queryClient.invalidateQueries({ queryKey: queryKeys.settings.app() }),
+    ]);
   return useMutation({
     mutationFn: () => window.rom.scan(),
-    onSettled: invalidate,
+    onSettled: handleSettled,
     meta: { errorMessage: 'Failed to import ROMs.' },
   });
 }

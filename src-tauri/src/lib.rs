@@ -119,6 +119,11 @@ async fn rom_scan(app: AppHandle) -> CommandResult<import::RomImportResult> {
         };
         let db = app.state::<Db>();
         let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+        if let Some(folder) = with_db(&db, |conn| {
+            settings::adopt_library_path(conn, [dir.as_path()])
+        })? {
+            log::info!("Using {folder} as the library folder, found from the imported folder");
+        }
         let library_root = with_db(&db, |conn| emulators::library_root(conn, &data_dir))?;
         let progress = |file: &str| {
             let status = import::ImportStatus {
@@ -829,6 +834,13 @@ pub fn run() {
                 Ok(0) => {}
                 Ok(pruned) => log::info!("Removed {pruned} text files imported as ROMs"),
                 Err(err) => log::error!("Failed to prune text rows: {err}"),
+            }
+            match settings::adopt_library_path_from_roms(&conn) {
+                Ok(Some(folder)) => log::info!(
+                    "Using {folder} as the library folder, found from the imported games"
+                ),
+                Ok(None) => {}
+                Err(err) => log::error!("Failed to find the library folder: {err}"),
             }
             app.manage(Db(Mutex::new(conn)));
             app.manage(DataPaths { db_path });
