@@ -4,6 +4,7 @@ import { importRoute } from './routes/import';
 import { libraryRoute } from './routes/library';
 import { tagRoute } from './routes/tag';
 import { systemRoute } from './routes/system';
+import { collectionRoute } from './routes/collection';
 import { deviceRoute } from './routes/device';
 import { devicesRoute } from './routes/devices';
 import { emulatorsRoute } from './routes/emulators';
@@ -20,6 +21,7 @@ const routeTree = rootRoute.addChildren([
   tagRoute,
   deviceRoute,
   systemRoute,
+  collectionRoute,
 ]);
 
 // The renderer loads from a file:// URL when packaged, so routes live in the hash.

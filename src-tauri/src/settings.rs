@@ -18,6 +18,42 @@ const STYLES: &[&str] = &[
 const LAYOUTS: &[&str] = &["list", "grid", "details"];
 const THEMES: &[&str] = &["light", "dark", "system"];
 
+/// The filters a smart collection saves: the library's filter chips, without the search text.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CollectionFilters {
+    systems: Vec<String>,
+    regions: Vec<String>,
+    achievements: Vec<String>,
+    availability: Vec<String>,
+}
+
+/// A saved set of library filters that lists whatever games match it now.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartCollection {
+    id: String,
+    name: String,
+    filters: CollectionFilters,
+}
+
+/// Collections with a blank id or name, or an id seen earlier in the list, are dropped.
+fn valid_collections(collections: Vec<SmartCollection>) -> Vec<SmartCollection> {
+    let mut seen = std::collections::HashSet::new();
+    let mut kept = Vec::new();
+    for mut collection in collections {
+        collection.name = collection.name.trim().to_string();
+        if collection.id.is_empty() || collection.name.is_empty() {
+            continue;
+        }
+        if !seen.insert(collection.id.clone()) {
+            continue;
+        }
+        kept.push(collection);
+    }
+    kept
+}
+
 /// The renderer's `AppSettings`, read from the key/value `settings` table.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +68,7 @@ pub struct AppSettings {
     crash_reporting: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     library_path: Option<String>,
+    smart_collections: Vec<SmartCollection>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -43,6 +80,7 @@ pub struct SettingsUpdate {
     library_layout: Option<String>,
     favorites_only: Option<bool>,
     crash_reporting: Option<bool>,
+    smart_collections: Option<Vec<SmartCollection>>,
 }
 
 fn one_of(value: Option<&String>, allowed: &[&str]) -> Option<String> {
@@ -65,6 +103,11 @@ pub fn get(conn: &Connection) -> rusqlite::Result<AppSettings> {
         favorites_only: all.get("favoritesOnly").map(String::as_str) == Some("true"),
         crash_reporting: all.get("crashReporting").map(String::as_str) != Some("false"),
         library_path: all.get("libraryPath").filter(|p| !p.is_empty()).cloned(),
+        smart_collections: all
+            .get("smartCollections")
+            .and_then(|raw| serde_json::from_str(raw).ok())
+            .map(valid_collections)
+            .unwrap_or_default(),
     })
 }
 
@@ -90,6 +133,12 @@ pub fn update(conn: &Connection, update: SettingsUpdate) -> rusqlite::Result<App
     }
     if let Some(enabled) = update.crash_reporting {
         next.push(("crashReporting", enabled.to_string()));
+    }
+    if let Some(collections) = update.smart_collections {
+        next.push((
+            "smartCollections",
+            serde_json::to_string(&valid_collections(collections)).expect("collections serialize"),
+        ));
     }
     for (key, value) in next {
         conn.execute(
@@ -186,6 +235,36 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let conn = crate::db::open(&dir.path().join("romie.db")).unwrap();
         (dir, conn)
+    }
+
+    #[test]
+    fn saves_smart_collections_and_drops_blank_or_repeated_ones() {
+        let (_dir, conn) = conn();
+        let collection = |id: &str, name: &str| SmartCollection {
+            id: id.into(),
+            name: name.into(),
+            filters: CollectionFilters {
+                systems: vec!["snes".into()],
+                ..CollectionFilters::default()
+            },
+        };
+        let saved = update(
+            &conn,
+            SettingsUpdate {
+                smart_collections: Some(vec![
+                    collection("a", "  SNES picks "),
+                    collection("b", "   "),
+                    collection("a", "Again"),
+                ]),
+                ..SettingsUpdate::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(saved.smart_collections, vec![collection("a", "SNES picks")]);
+        assert_eq!(
+            get(&conn).unwrap().smart_collections,
+            saved.smart_collections
+        );
     }
 
     #[test]

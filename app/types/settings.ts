@@ -1,4 +1,5 @@
 import type { SystemCode } from '@/types/system';
+import type { AchievementFilter, AvailabilityFilter } from '@/utils/romFilters';
 
 export type AppTheme = 'light' | 'dark' | 'system';
 
@@ -37,6 +38,21 @@ export interface WindowState {
   isMaximized: boolean;
 }
 
+/** The library filter chips a smart collection saves. Search text is not saved. */
+export type CollectionFilters = {
+  systems: SystemCode[];
+  regions: string[];
+  achievements: NonNullable<AchievementFilter>[];
+  availability: NonNullable<AvailabilityFilter>[];
+};
+
+/** A saved set of library filters that lists whatever games match it now. */
+export type SmartCollection = {
+  id: string;
+  name: string;
+  filters: CollectionFilters;
+};
+
 export interface AppSettings {
   theme: AppTheme;
   style: AppStyle;
@@ -49,6 +65,8 @@ export interface AppSettings {
   libraryPath?: string;
   /** Send crash and error reports to Sentry. Defaults to on; takes effect after restart. */
   crashReporting?: boolean;
+  /** Saved filters shown under Collections in the sidebar. */
+  smartCollections?: SmartCollection[];
 }
 
 export interface RetroAchievementsConfig {

@@ -5,6 +5,7 @@ import {
   IconBrandGithub,
   IconCpu,
   IconDeviceGamepad2,
+  IconFilterStar,
   IconFolder,
   IconMoon,
   IconPlus,
@@ -33,7 +34,7 @@ import { useNavData } from '../model/nav-data';
 const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
 
 export function AppSidebar() {
-  const { totalRoms, devices, systems, tags } = useNavData();
+  const { totalRoms, devices, systems, tags, collections } = useNavData();
   const updateSettings = useUpdateAppSettingsMutation();
   const isDark = useIsDarkMode();
 
@@ -78,6 +79,25 @@ export function AppSidebar() {
                 >
                   <Icon icon={IconDeviceGamepad2} size="sm" />
                   <span className="box-trim truncate">{device.name}</span>
+                </LinkButton>
+              ))}
+            </div>
+          </SidebarGroup>
+        ) : null}
+        {collections.length > 0 ? (
+          <SidebarGroup className="flex flex-col gap-1">
+            <SidebarSectionHeader label="Collections" />
+            <div className="flex flex-col gap-0.5">
+              {collections.map((collection) => (
+                <LinkButton
+                  key={collection.id}
+                  to="/collections/$collectionId"
+                  params={{ collectionId: collection.id }}
+                  variant="ghost"
+                  className={sidebarNavLinkStyles}
+                >
+                  <Icon icon={IconFilterStar} size="sm" />
+                  <span className="box-trim truncate">{collection.name}</span>
                 </LinkButton>
               ))}
             </div>
