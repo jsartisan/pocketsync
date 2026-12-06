@@ -365,19 +365,36 @@ fn emulator_host(app: &AppHandle) -> CommandResult<emulators::Host> {
             .to_string_lossy()
             .into_owned(),
         data_dir: app.state::<DataPaths>().data_dir().to_path_buf(),
+        cache_dir: app
+            .path()
+            .app_cache_dir()
+            .map_err(|err| err.to_string())?
+            .to_string_lossy()
+            .into_owned(),
     })
 }
 
 #[tauri::command]
 async fn emulator_play(app: AppHandle, rom_id: String) -> CommandResult<emulators::PlayResult> {
     let host = emulator_host(&app)?;
-    let ready = match with_db(&app.state::<Db>(), |conn| {
-        Ok(emulators::prepare_play(conn, &rom_id, &host))
-    })? {
-        Ok(ready) => ready,
-        Err(refused) => return Ok(refused),
+    #[cfg(target_os = "android")]
+    let result = blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            Ok(emulators::play_on_android(conn, &rom_id, &host))
+        })
+    })
+    .await??;
+    #[cfg(not(target_os = "android"))]
+    let result = {
+        let ready = match with_db(&app.state::<Db>(), |conn| {
+            Ok(emulators::prepare_play(conn, &rom_id, &host))
+        })? {
+            Ok(ready) => ready,
+            Err(refused) => return Ok(refused),
+        };
+        blocking(move || emulators::play(ready)).await?
     };
-    blocking(move || emulators::play(ready)).await
+    Ok(result)
 }
 
 #[tauri::command]
@@ -385,9 +402,9 @@ async fn emulator_install(
     app: AppHandle,
     emulator_id: emulators::catalog::EmulatorId,
 ) -> CommandResult<api::ApiResult<()>> {
-    let home = home_dir(&app)?;
+    let host = emulator_host(&app)?;
     blocking(move || {
-        emulators::install(emulator_id, &home, &mut |progress| {
+        emulators::install(emulator_id, &host, &mut |progress| {
             let _ = app.emit(
                 "emulator:install-progress",
                 serde_json::json!({
@@ -832,7 +849,9 @@ fn database_path(app: &tauri::App) -> PathBuf {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(storage::android::init());
+    let builder = builder
+        .plugin(storage::android::init())
+        .plugin(emulators::android::plugin::init());
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

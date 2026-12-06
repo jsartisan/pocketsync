@@ -10,6 +10,7 @@ use crate::emulators::catalog::EmulatorId;
 use crate::emulators::launch::{join, LibraryLayout};
 use crate::library::{self, Rom};
 use crate::libretro::{file_stem, MediaKind};
+use crate::storage;
 use crate::systems;
 
 const MEDIA_KINDS: [MediaKind; 3] = [
@@ -18,10 +19,16 @@ const MEDIA_KINDS: [MediaKind; 3] = [
     MediaKind::Titlescreens,
 ];
 
-/// The local library on this device.
+/// The local library on this device. Android keeps it in shared storage, where emulator apps can
+/// open the games.
 pub fn local_root(home_dir: &str) -> String {
+    if cfg!(target_os = "android") {
+        return ANDROID_LOCAL_ROOT.to_string();
+    }
     join(home_dir, "Pocketsync")
 }
+
+const ANDROID_LOCAL_ROOT: &str = "/storage/emulated/0/Pocketsync";
 
 /// Where a game file lives in a library with the standard layout.
 pub fn rom_path(root: &str, system: &str, filename: &str) -> String {
@@ -111,12 +118,13 @@ fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     let name = to.file_name().unwrap_or_default().to_string_lossy();
     let partial = to.with_file_name(format!(".{name}.partial"));
-    fs::copy(from, &partial)?;
-    let modified = fs::metadata(from)?.modified()?;
-    fs::File::options()
-        .write(true)
-        .open(&partial)?
-        .set_modified(modified)?;
+    let mut copy = fs::File::create(&partial)?;
+    std::io::copy(&mut storage::open(from)?, &mut copy)?;
+    // A library drive Android reaches only through the folder picker has no modified times.
+    if let Ok(modified) = fs::metadata(from).and_then(|meta| meta.modified()) {
+        copy.set_modified(modified)?;
+    }
+    drop(copy);
     fs::rename(&partial, to)
 }
 
@@ -155,6 +163,11 @@ pub fn copy_newer(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Meets the local save folders with the library's, newest copy of each file winning on both
 /// sides. Does nothing while the library drive is unplugged.
 pub fn sync_saves(folders: &[SaveFolder], library_root: &str) -> std::io::Result<()> {
+    // Writing to a library drive on Android goes through the folder picker's grant, which save
+    // sync doesn't use yet, so saves stay on the phone.
+    if cfg!(target_os = "android") {
+        return Ok(());
+    }
     if !library::availability(Path::new(library_root)).exists {
         return Ok(());
     }
@@ -168,8 +181,8 @@ pub fn sync_saves(folders: &[SaveFolder], library_root: &str) -> std::io::Result
 
 pub fn run_install(plan: &InstallPlan, library_root: &str) -> std::io::Result<()> {
     let (from, to) = (Path::new(&plan.rom.0), Path::new(&plan.rom.1));
-    let same_size = match (fs::metadata(from), fs::metadata(to)) {
-        (Ok(source), Ok(copy)) => source.len() == copy.len(),
+    let same_size = match (storage::metadata(from), fs::metadata(to)) {
+        (Ok(source), Ok(copy)) => source.len == copy.len(),
         _ => false,
     };
     if !same_size {
