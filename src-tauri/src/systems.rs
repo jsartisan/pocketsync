@@ -24,7 +24,7 @@ pub const RA_CONSOLE_ARCADE: u32 = 27;
 fn registry() -> &'static BTreeMap<String, System> {
     static REGISTRY: OnceLock<BTreeMap<String, System>> = OnceLock::new();
     REGISTRY.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/utils/systems/systems.json"))
+        serde_json::from_str(include_str!("../../app/utils/systems/systems.json"))
             .expect("systems.json is valid")
     })
 }
@@ -33,7 +33,7 @@ pub fn get(code: &str) -> Option<&'static System> {
     registry().get(code)
 }
 
-/// `SYSTEM_CODES` in `src/types/system.ts`, in its order, each with `ESDE_SYSTEM_FOLDERS`' folder.
+/// `SYSTEM_CODES` in `app/types/system.ts`, in its order, each with its ES-DE folder.
 const CODES_AND_ESDE_FOLDERS: &[(&str, &str)] = &[
     ("nes", "nes"),
     ("snes", "snes"),

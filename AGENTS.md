@@ -27,7 +27,7 @@ Pocketsync is a ROM manager app built with Tauri 2, a Rust backend and a React a
 - **Frontend:** React 19, the same stack as Pawan's Piccaso app (`piccadotso/platform`, `apps/studio`)
 - **Language:** TypeScript in the renderer, Rust in the backend
 - **UI Components:** `packages/ui`, Piccaso's React Aria + Tailwind CSS v4 kit (shadcn-style), copied in as the `ui` workspace package. Icons from `@tabler/icons-react`
-- **Routing:** TanStack Router, code-based routes with hash history (`src/router.tsx`, `src/routes/`)
+- **Routing:** TanStack Router, code-based routes with hash history (`app/router.tsx`, `app/routes/`)
 - **Data and state:** React Query for everything read from Rust commands, Valtio for client-only UI state
 - **Package manager:** pnpm workspaces (`packages/*`)
 - **Storage:** SQLite through rusqlite (`src-tauri/src/db.rs`). The Drizzle schema in `db/schema.ts` generates the SQL migrations in `drizzle/` (`pnpm db:generate`), and `src-tauri/build.rs` embeds them
@@ -65,8 +65,8 @@ src-tauri/                  # Tauri app and Rust backend
 └── tauri.conf.json         # Window, build and bundle config
 db/schema.ts                # Drizzle schema that generates drizzle/ migrations
 drizzle/                    # SQL migrations, embedded into the Rust build
-src/
-├── app/                    # Renderer providers, global CSS, app shell, Tauri bridge (FSD layer)
+app/
+├── app/                    # Renderer providers, global CSS, app shell, Tauri bridge (FSD layer, so app/app/)
 ├── pages/                  # One slice per screen, kept thin (FSD layer)
 ├── widgets/                # Compound blocks: sidebar, toolbar, ROM browser (FSD layer)
 ├── features/               # User interactions: sync, import, settings, ROM detail (FSD layer)
@@ -107,8 +107,8 @@ The working method comes from pstack, vendored under `.agents/` (skills in `.age
 - Use TypeScript for all code - prioritize type safety
 - React function components, one per file, PascalCase file names, props declared as a named `XxxProps` type
 - The renderer follows Piccaso's Feature-Sliced Design: `app → pages → widgets → features → entities → shared`. A layer imports only from layers below it, and a slice never imports from another slice in the same layer
-- No `useEffect` or `useLayoutEffect`. Use derived values, event handlers, React Query, `key` resets, and `useSyncExternalStore` for IPC event subscriptions (see `src/shared/lib/app-update.ts`). `useMountEffect` from `ui/hooks/useMountEffect` is the escape hatch
-- IPC reads and writes go through React Query hooks in `entities/*/hooks`. Query keys live only in `src/shared/model/query-keys.ts`. A mutation sets `meta: { errorMessage }` and the query client toasts its failure
+- No `useEffect` or `useLayoutEffect`. Use derived values, event handlers, React Query, `key` resets, and `useSyncExternalStore` for IPC event subscriptions (see `app/shared/lib/app-update.ts`). `useMountEffect` from `ui/hooks/useMountEffect` is the escape hatch
+- IPC reads and writes go through React Query hooks in `entities/*/hooks`. Query keys live only in `app/shared/model/query-keys.ts`. A mutation sets `meta: { errorMessage }` and the query client toasts its failure
 - Prefer early `continue`/`return` with a counter over building intermediate filtered arrays
 - Keep logic out of JSX: use named handler functions instead of inline expressions on event props
 
@@ -149,7 +149,7 @@ export function RefreshButton({ label }: RefreshButtonProps) {
 
 ### Device Profiles
 
-Device profiles map system codes to target directories on SD cards. Built-in profiles are JSON data files in `src/packages/device-profiles/profiles/`, embedded into the Rust backend and read by the renderer; users can also upload custom profiles. Profiles define:
+Device profiles map system codes to target directories on SD cards. Built-in profiles are JSON data files in `app/packages/device-profiles/profiles/`, embedded into the Rust backend and read by the renderer; users can also upload custom profiles. Profiles define:
 
 - System folder mappings
 - File organization structure
@@ -187,7 +187,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ### Tauri commands
 
-The renderer calls Rust through the `window.*` APIs typed in `src/types/electron-api.ts`. `src/app/tauri/install-tauri-bridge.ts` installs them before the app renders, and each one invokes a Tauri command.
+The renderer calls Rust through the `window.*` APIs typed in `app/types/electron-api.ts`. `app/app/tauri/install-tauri-bridge.ts` installs them before the app renders, and each one invokes a Tauri command.
 
 ```rust
 // src-tauri/src/lib.rs, registered in tauri::generate_handler!
@@ -198,7 +198,7 @@ fn rom_stats(db: State<Db>) -> CommandResult<library::RomStats> {
 ```
 
 ```typescript
-// src/app/tauri/install-tauri-bridge.ts
+// app/app/tauri/install-tauri-bridge.ts
 window.rom = {
   stats: () => invoke<RomDatabaseStats>('rom_stats'),
   // ...

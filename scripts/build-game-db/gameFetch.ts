@@ -11,7 +11,7 @@ import {
 } from '@retroachievements/api';
 
 const { log } = console;
-const DATA_DIR = 'src/data/ra';
+const DATA_DIR = 'app/data/ra';
 const SYSTEMS_FILE = path.join(DATA_DIR, 'all-systems.json');
 const { RA_USERNAME, RA_API_KEY } = process.env;
 
