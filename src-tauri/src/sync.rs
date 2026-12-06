@@ -224,13 +224,23 @@ fn sanitize_filename(name: &str) -> String {
 /// A disc image imported with a sampled fingerprint has no CRC32 yet, so the source is read now.
 fn source_crc32(rom: &Rom) -> std::io::Result<String> {
     if rom.file_crc32.is_empty() {
-        return crc32_file(Path::new(&rom.file_path));
+        return crc32_of(crate::storage::open(Path::new(&rom.file_path))?);
     }
     Ok(rom.file_crc32.clone())
 }
 
+/// Copies a ROM out of the library, which may sit on a drive only `storage` can open.
+fn copy_file_out(source: &Path, destination: &Path) -> std::io::Result<u64> {
+    let mut from = crate::storage::open(source)?;
+    let mut to = std::fs::File::create(destination)?;
+    std::io::copy(&mut from, &mut to)
+}
+
 pub fn crc32_file(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
+    crc32_of(std::fs::File::open(path)?)
+}
+
+fn crc32_of(mut file: impl Read) -> std::io::Result<String> {
     let mut hasher = crc32fast::Hasher::new();
     let mut buffer = vec![0; 1 << 20];
     loop {
@@ -345,7 +355,7 @@ fn copy_rom(
             .notify();
         return Ok(());
     }
-    if let Err(err) = std::fs::copy(&rom.file_path, &destination) {
+    if let Err(err) = copy_file_out(Path::new(&rom.file_path), &destination) {
         notifier
             .fail(rom, format!("Failed to copy {}: {err}", rom.filename))
             .notify();

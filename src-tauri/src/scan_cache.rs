@@ -33,9 +33,11 @@ pub struct ScanCache {
     dirty: bool,
 }
 
-pub fn mtime_ms(metadata: &fs::Metadata) -> i64 {
-    metadata
-        .modified()
+/// Read from the open file, so it also works for a drive only `storage` can open.
+pub fn mtime_ms(path: &Path) -> i64 {
+    crate::storage::open(path)
+        .and_then(|file| file.metadata())
+        .and_then(|metadata| metadata.modified())
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |elapsed| elapsed.as_millis() as i64)

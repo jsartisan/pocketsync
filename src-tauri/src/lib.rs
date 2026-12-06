@@ -8,6 +8,7 @@ mod emulators;
 mod gamedb;
 mod http;
 mod import;
+mod installs;
 mod integrations;
 mod library;
 mod libretro;
@@ -381,6 +382,40 @@ async fn emulator_install(
 ) -> CommandResult<api::ApiResult<()>> {
     let home = home_dir(&app)?;
     blocking(move || emulators::install(emulator_id, &home)).await
+}
+
+#[tauri::command]
+async fn install_game(app: AppHandle, rom_id: String) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    let ready = match with_db(&app.state::<Db>(), |conn| {
+        Ok(emulators::prepare_install_game(conn, &rom_id, &host))
+    })? {
+        Ok(ready) => ready,
+        Err(refused) => return Ok(refused),
+    };
+    blocking(move || emulators::install_game(ready)).await
+}
+
+#[tauri::command]
+async fn install_remove(app: AppHandle, rom_id: String) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            Ok(emulators::remove_installed_game(conn, &rom_id, &host))
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn install_list(app: AppHandle) -> CommandResult<Vec<String>> {
+    let home = home_dir(&app)?;
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            emulators::installed_games(conn, &home)
+        })
+    })
+    .await?
 }
 
 fn media_root(db: &State<Db>, paths: &DataPaths) -> CommandResult<PathBuf> {
@@ -844,6 +879,9 @@ pub fn run() {
             sync_cancel,
             emulator_play,
             emulator_install,
+            install_game,
+            install_remove,
+            install_list,
             media_download,
             media_download_rom,
             media_covers,

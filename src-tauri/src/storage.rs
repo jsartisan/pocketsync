@@ -1,8 +1,14 @@
-//! Folder picking. Desktop uses the native dialog. Android's picker answers with a document-tree
-//! URI instead of a path, so the app asks for all-files access and reads the same folder through
-//! its path under `/storage`, which keeps import, sync and media on plain `std::fs`.
+//! Folder picking and file access for the library. Desktop uses the native dialog and `std::fs`.
+//!
+//! Android's picker answers with a document-tree URI. A folder on the phone or an SD card also
+//! has a path under `/storage`, which all-files access lets the app read directly. A USB drive
+//! does not: Android mounts it without making it visible to apps, so `/storage/<volume id>` never
+//! exists. Paths on such a volume are still stored as `/storage/<volume id>/...`, and the calls
+//! here reach them through the tree the user granted in the picker.
 
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 
 use tauri::AppHandle;
 
@@ -18,6 +24,84 @@ pub fn pick_folder(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, Stri
 #[cfg(target_os = "android")]
 pub fn pick_folder(app: &AppHandle, _title: &str) -> Result<Option<PathBuf>, String> {
     android::pick_folder(app)
+}
+
+pub struct Meta {
+    pub is_dir: bool,
+    pub is_file: bool,
+    pub len: u64,
+}
+
+/// The names in a folder, in no particular order.
+pub fn read_dir_names(path: &Path) -> io::Result<Vec<String>> {
+    #[cfg(target_os = "android")]
+    if let Some(document) = document_id(path) {
+        return android::list_dir(&document);
+    }
+    std::fs::read_dir(path)?
+        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+        .collect()
+}
+
+pub fn metadata(path: &Path) -> io::Result<Meta> {
+    #[cfg(target_os = "android")]
+    if let Some(document) = document_id(path) {
+        return android::stat(&document);
+    }
+    let metadata = std::fs::metadata(path)?;
+    Ok(Meta {
+        is_dir: metadata.is_dir(),
+        is_file: metadata.is_file(),
+        len: metadata.len(),
+    })
+}
+
+pub fn open(path: &Path) -> io::Result<File> {
+    #[cfg(target_os = "android")]
+    if let Some(document) = document_id(path) {
+        return android::open(&document, "r");
+    }
+    File::open(path)
+}
+
+pub fn read(path: &Path) -> io::Result<Vec<u8>> {
+    let mut data = Vec::new();
+    open(path)?.read_to_end(&mut data)?;
+    Ok(data)
+}
+
+pub fn exists(path: &Path) -> bool {
+    metadata(path).is_ok()
+}
+
+pub fn remove_file(path: &Path) -> io::Result<()> {
+    #[cfg(target_os = "android")]
+    if let Some(document) = document_id(path) {
+        return android::delete(&document);
+    }
+    std::fs::remove_file(path)
+}
+
+/// The external-storage document behind a path on a volume apps can't see, such as
+/// `6864-D0A8:Emulation/roms` for `/storage/6864-D0A8/Emulation/roms`.
+#[cfg(target_os = "android")]
+fn document_id(path: &Path) -> Option<String> {
+    let (volume, relative) = volume_document(path)?;
+    if Path::new("/storage").join(&volume).exists() {
+        return None;
+    }
+    Some(format!("{volume}:{relative}"))
+}
+
+/// Splits `/storage/<volume>/<relative>` for any volume but the phone's own storage.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn volume_document(path: &Path) -> Option<(String, String)> {
+    let rest = path.to_str()?.strip_prefix("/storage/")?;
+    let (volume, relative) = rest.split_once('/').unwrap_or((rest, ""));
+    if volume.is_empty() || matches!(volume, "emulated" | "self") {
+        return None;
+    }
+    Some((volume.to_string(), relative.trim_matches('/').to_string()))
 }
 
 const EXTERNAL_STORAGE_TREE: &str = "content://com.android.externalstorage.documents/tree/";
@@ -48,13 +132,19 @@ pub fn tree_uri_to_path(uri: &str) -> Option<PathBuf> {
 
 #[cfg(target_os = "android")]
 pub mod android {
+    use std::fs::File;
+    use std::io;
+    use std::os::fd::FromRawFd;
     use std::path::PathBuf;
+    use std::sync::OnceLock;
 
-    use serde::Deserialize;
+    use serde::{de::DeserializeOwned, Deserialize, Serialize};
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
-    use tauri::{AppHandle, Manager, Runtime, Wry};
+    use tauri::{AppHandle, Wry};
 
-    struct Storage<R: Runtime>(PluginHandle<R>);
+    use super::Meta;
+
+    static PLUGIN: OnceLock<PluginHandle<Wry>> = OnceLock::new();
 
     #[derive(Deserialize)]
     struct Access {
@@ -66,45 +156,115 @@ pub mod android {
         uri: Option<String>,
     }
 
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Document<'a> {
+        doc_id: &'a str,
+        mode: Option<&'a str>,
+    }
+
+    #[derive(Deserialize)]
+    struct Listing {
+        names: Vec<String>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Stat {
+        exists: bool,
+        is_dir: bool,
+        size: u64,
+    }
+
+    #[derive(Deserialize)]
+    struct Opened {
+        fd: i32,
+    }
+
+    #[derive(Deserialize)]
+    struct Done {}
+
     /// Registers `StoragePlugin.kt` from the Android project.
-    pub fn init<R: Runtime>() -> TauriPlugin<R> {
-        Builder::<R>::new("pocketsync-storage")
-            .setup(|app, api| {
+    pub fn init() -> TauriPlugin<Wry> {
+        Builder::<Wry>::new("pocketsync-storage")
+            .setup(|_app, api| {
                 let handle = api.register_android_plugin("app.pocketsync", "StoragePlugin")?;
-                app.manage(Storage(handle));
+                let _ = PLUGIN.set(handle);
                 Ok(())
             })
             .build()
     }
 
-    fn handle(app: &AppHandle) -> Result<&PluginHandle<Wry>, String> {
-        app.try_state::<Storage<Wry>>()
-            .map(|state| &state.inner().0)
-            .ok_or_else(|| "The Android storage plugin is not loaded".to_string())
+    fn call<T: DeserializeOwned>(command: &str, args: impl Serialize) -> Result<T, String> {
+        PLUGIN
+            .get()
+            .ok_or_else(|| "The Android storage plugin is not loaded".to_string())?
+            .run_mobile_plugin::<T>(command, args)
+            .map_err(|err| err.to_string())
+    }
+
+    fn document_call<T: DeserializeOwned>(
+        command: &str,
+        doc_id: &str,
+        mode: Option<&str>,
+    ) -> io::Result<T> {
+        call(command, Document { doc_id, mode }).map_err(io::Error::other)
+    }
+
+    pub fn list_dir(doc_id: &str) -> io::Result<Vec<String>> {
+        document_call::<Listing>("listDir", doc_id, None).map(|listing| listing.names)
+    }
+
+    pub fn stat(doc_id: &str) -> io::Result<Meta> {
+        let stat: Stat = document_call("stat", doc_id, None)?;
+        if !stat.exists {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "Not found. Check the drive is plugged into the phone.",
+            ));
+        }
+        Ok(Meta {
+            is_dir: stat.is_dir,
+            is_file: !stat.is_dir,
+            len: stat.size,
+        })
+    }
+
+    pub fn open(doc_id: &str, mode: &str) -> io::Result<File> {
+        let opened: Opened = document_call("openFile", doc_id, Some(mode))?;
+        // SAFETY: the plugin detached this descriptor from its ParcelFileDescriptor, so the
+        // File becomes its only owner.
+        Ok(unsafe { File::from_raw_fd(opened.fd) })
+    }
+
+    pub fn delete(doc_id: &str) -> io::Result<()> {
+        document_call::<Done>("deleteFile", doc_id, None).map(|_| ())
     }
 
     /// Opens Android's "All files access" screen when the app does not have it yet, and waits
     /// for the user to come back from it.
-    pub fn request_all_files_access(app: &AppHandle) -> Result<bool, String> {
-        handle(app)?
-            .run_mobile_plugin::<Access>("requestAllFilesAccess", ())
-            .map(|access| access.granted)
-            .map_err(|err| err.to_string())
+    fn request_all_files_access() -> Result<bool, String> {
+        call::<Access>("requestAllFilesAccess", ()).map(|access| access.granted)
     }
 
-    pub fn pick_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
-        if !request_all_files_access(app)? {
+    pub fn pick_folder(_app: &AppHandle) -> Result<Option<PathBuf>, String> {
+        if !request_all_files_access()? {
             return Err("Pocketsync needs All files access to read your library. Turn it on for Pocketsync, then pick the folder again.".into());
         }
-        let picked = handle(app)?
-            .run_mobile_plugin::<PickedFolder>("pickFolder", ())
-            .map_err(|err| err.to_string())?;
+        let picked: PickedFolder = call("pickFolder", ())?;
         let Some(uri) = picked.uri else {
             return Ok(None);
         };
-        super::tree_uri_to_path(&uri).map(Some).ok_or_else(|| {
+        let path = super::tree_uri_to_path(&uri).ok_or_else(|| {
             format!("Pick a folder on the phone's storage, an SD card or a USB drive ({uri}).")
-        })
+        })?;
+        super::metadata(&path).map_err(|err| {
+            format!(
+                "Pocketsync can't open {}: {err} Check the drive is still plugged into the phone, then pick the folder again.",
+                path.display()
+            )
+        })?;
+        Ok(Some(path))
     }
 }
 
@@ -142,5 +302,37 @@ mod tests {
             tree_uri_to_path("content://com.android.providers.downloads.documents/tree/downloads"),
             None
         );
+    }
+
+    #[test]
+    fn splits_paths_on_external_volumes_into_volume_and_relative_path() {
+        assert_eq!(
+            volume_document(Path::new("/storage/6864-D0A8/Emulation/roms/gb/Tetris.gb")),
+            Some(("6864-D0A8".into(), "Emulation/roms/gb/Tetris.gb".into()))
+        );
+        assert_eq!(
+            volume_document(Path::new("/storage/6864-D0A8")),
+            Some(("6864-D0A8".into(), String::new()))
+        );
+        assert_eq!(
+            volume_document(Path::new("/storage/emulated/0/Emulation")),
+            None
+        );
+        assert_eq!(volume_document(Path::new("/Volumes/SSD/Emulation")), None);
+    }
+
+    #[test]
+    fn reads_plain_paths_through_std_fs() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("gb")).unwrap();
+        std::fs::write(dir.path().join("Tetris.gb"), b"rom").unwrap();
+        let mut names = read_dir_names(dir.path()).unwrap();
+        names.sort();
+        assert_eq!(names, ["Tetris.gb", "gb"]);
+        assert!(metadata(&dir.path().join("gb")).unwrap().is_dir);
+        assert_eq!(metadata(&dir.path().join("Tetris.gb")).unwrap().len, 3);
+        assert_eq!(read(&dir.path().join("Tetris.gb")).unwrap(), b"rom");
+        remove_file(&dir.path().join("Tetris.gb")).unwrap();
+        assert!(!exists(&dir.path().join("Tetris.gb")));
     }
 }
