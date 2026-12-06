@@ -15,6 +15,7 @@ import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
 import { RomFilterMenu } from '@/features/rom-list/ui/RomFilterMenu';
 import { RomSearchField } from '@/features/rom-list/ui/RomSearchField';
 import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
+import { RomFavoritesToggle } from '@/features/rom-list/ui/RomFavoritesToggle';
 import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 import { RomDetailPanel } from '@/features/rom-detail/ui/RomDetailPanel';
@@ -27,10 +28,7 @@ import {
 } from '@/features/rom-list/model/rom-list-filters';
 
 export type RomBrowserScope =
-  | { mode: 'all' }
-  | { mode: 'favorites' }
-  | { mode: 'tag'; tag: string }
-  | { mode: 'system'; system: SystemCode };
+  { mode: 'all' } | { mode: 'tag'; tag: string } | { mode: 'system'; system: SystemCode };
 
 export type RomBrowserProps = {
   scope: RomBrowserScope;
@@ -41,8 +39,6 @@ const DRAWER_PANEL = 'rounded-none border-0 bg-transparent shadow-none';
 
 function romsInScope(roms: Rom[], scope: RomBrowserScope) {
   switch (scope.mode) {
-    case 'favorites':
-      return roms.filter((rom) => rom.favorite);
     case 'tag':
       return roms.filter((rom) => (rom.tags ?? []).includes(scope.tag));
     case 'system':
@@ -54,8 +50,6 @@ function romsInScope(roms: Rom[], scope: RomBrowserScope) {
 
 function scopeText(scope: RomBrowserScope) {
   switch (scope.mode) {
-    case 'favorites':
-      return { placeholder: 'Search your favorites', label: 'favorites' };
     case 'tag':
       return { placeholder: `Search ${scope.tag}`, label: `ROMs tagged "${scope.tag}"` };
     case 'system': {
@@ -83,12 +77,18 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const savedLayout = settings?.libraryLayout ?? 'list';
   // Details columns don't fit a phone, so it shows as the list there.
   const layout = isMobile && savedLayout === 'details' ? 'list' : savedLayout;
+  const favoritesOnly = settings?.favoritesOnly ?? false;
   const [filters, setFilters] = useState<RomListFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const missingRoms = allRoms.filter((rom) => !rom.filePathExists && !rom.volumeDisconnected);
-  const { roms, size, total } = filterRoms(romsInScope(allRoms, scope), filters);
+  const scoped = romsInScope(allRoms, scope);
+  const { roms, size, total } = filterRoms(
+    favoritesOnly ? scoped.filter((rom) => rom.favorite) : scoped,
+    filters
+  );
   const text = scopeText(scope);
+  const statsLabel = favoritesOnly ? `favorite ${text.label}` : text.label;
 
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
   const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
@@ -98,6 +98,8 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   };
   const handleLayoutChange = (libraryLayout: LibraryLayout) =>
     updateSettings.mutate({ libraryLayout });
+  const handleFavoritesOnlyChange = (favoritesOnly: boolean) =>
+    updateSettings.mutate({ favoritesOnly });
   const handleRemoveUnavailable = () =>
     removeRoms.mutate(
       { ids: missingRoms.map((rom) => rom.id) },
@@ -136,11 +138,12 @@ export function RomBrowser({ scope }: RomBrowserProps) {
                 showSystemFilter={scope.mode !== 'system'}
                 onChange={setFilters}
               />
+              <RomFavoritesToggle isSelected={favoritesOnly} onChange={handleFavoritesOnlyChange} />
               <RomLayoutPicker value={layout} onChange={handleLayoutChange} />
             </>
           }
         />
-        <RomStats total={total} filtered={roms.length} size={size} label={text.label} />
+        <RomStats total={total} filtered={roms.length} size={size} label={statsLabel} />
         <div className="min-h-0 flex-1">
           <RomList
             roms={roms}
