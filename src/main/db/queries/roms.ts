@@ -12,6 +12,12 @@ export const romsQueries = {
     return db.select().from(schema.roms).where(eq(schema.roms.md5, md5)).limit(1).get() ?? null;
   },
 
+  findByFilePath(filePath: string) {
+    return (
+      db.select().from(schema.roms).where(eq(schema.roms.filePath, filePath)).limit(1).get() ?? null
+    );
+  },
+
   list() {
     return db.select().from(schema.roms).all();
   },

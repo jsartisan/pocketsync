@@ -9,7 +9,7 @@ import {
   md5sum,
   hashFile,
 } from './romUtils';
-import { addRom } from './romDatabase';
+import { addRom, rejectAlreadyImported } from './romDatabase';
 import { lookupRomByHash } from './romLookup';
 
 import type { Rom, RomFile } from '@/types/rom';
@@ -31,6 +31,9 @@ export async function processRomFile(
   log.info(`Processing ROM file: ${filename} (${romFilename})`);
 
   try {
+    const { size } = await fs.stat(sourcePath);
+    rejectAlreadyImported(sourcePath, size);
+
     const consoleId = getConsoleIdForSystem(system);
     log.debug(`Detected system: ${system}, consoleId: ${consoleId}`);
 
@@ -75,11 +78,6 @@ export async function processRomFile(
     log.debug(`Extracting region from filename`);
     const region = extractRegionFromFilename(romFilename);
     log.debug(`Detected region: ${region}`);
-
-    // Get file size
-    log.debug(`Getting file statistics`);
-    const stats = await fs.stat(sourcePath);
-    const size = stats.size;
 
     // Create metadata object
     const metadata: Omit<Rom, 'id' | 'createdAt' | 'updatedAt' | 'numAchievements'> = {
