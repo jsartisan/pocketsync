@@ -47,11 +47,20 @@ export interface ImportStatus {
   currentFile: string;
 }
 
+/** The library entry a patch added. */
+export interface PatchedRom {
+  id: string;
+  displayName: string;
+  filename: string;
+}
+
 export interface RomApi {
   list(): Promise<Rom[]>;
   remove(ids: string | string[], deleteFile?: boolean): Promise<void>;
   update(id: string, romUpdate: Partial<Rom>): Promise<void>;
   scan(): Promise<RomImportResult>;
+  /** Asks for an IPS, BPS or UPS file and adds the patched game. `null` when the picker is closed. */
+  patch(romId: string): Promise<ApiResult<PatchedRom | null>>;
   stats(): Promise<RomDatabaseStats>;
   refresh(): Promise<void>;
   onImportProgress(callback: (progress: ImportStatus) => void): () => void;

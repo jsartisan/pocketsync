@@ -3,7 +3,7 @@ import { toast } from 'ui/components/Toast';
 
 import { queryKeys } from '@/shared/model/query-keys';
 import { EmulatorInstallError, installEmulatorWithProgress } from '@/shared/lib/install-emulator';
-import type { ApiResult, EmulatorMissing, PlayResult } from '@/types/electron-api';
+import type { ApiResult, EmulatorMissing, PatchedRom, PlayResult } from '@/types/electron-api';
 import type { Rom } from '@/types/rom';
 
 /** Every ROM write changes the list and the sidebar counts, so each one refetches both. */
@@ -58,8 +58,9 @@ export function useRefreshRomsMutation() {
 }
 
 /** Throws the main process's `userMessage`, with its error code as the `cause`. */
-function unwrap(result: ApiResult<void>): void {
+function unwrap<T>(result: ApiResult<T>): T {
   if (!result.success) throw new Error(result.userMessage ?? result.error, { cause: result.error });
+  return result.data;
 }
 
 /** A launch that needs an emulator installed first. */
@@ -155,5 +156,25 @@ export function useRemoveInstalledRomMutation() {
     mutationFn: async (romId: string) => unwrap(await window.emulator.removeGame(romId)),
     onSettled: invalidate,
     meta: { errorMessage: 'Failed to remove the game from this device.' },
+  });
+}
+
+/**
+ * Asks for a patch and adds the patched game as a new ROM, leaving the original as it was. A
+ * refused patch toasts the backend's reason, such as a patch made for another version.
+ */
+export function usePatchRomMutation() {
+  const invalidate = useInvalidateRoms();
+  const handleSuccess = (patched: PatchedRom | null) => {
+    if (!patched) return;
+    toast.success('Patched', { description: `Added ${patched.displayName} to your library.` });
+  };
+  const handleError = (error: Error) => toast.error(error.message);
+  return useMutation({
+    mutationFn: async (romId: string) => unwrap(await window.rom.patch(romId)),
+    onSuccess: handleSuccess,
+    onError: handleError,
+    onSettled: invalidate,
+    meta: { errorToast: false },
   });
 }
