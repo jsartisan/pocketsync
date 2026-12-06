@@ -3,6 +3,7 @@ import { toast } from 'ui/components/Toast';
 
 import type { Rom } from '@/types/rom';
 import type { SystemCode } from '@/types/system';
+import type { LibraryLayout } from '@/types/settings';
 import { getSystemDisplayName } from '@/utils/systems';
 import { RomList } from '@/features/rom-list/ui/RomList';
 import { RomStats } from '@/features/rom-list/ui/RomStats';
@@ -10,6 +11,9 @@ import { AppToolbar } from '@/widgets/app-toolbar/ui/AppToolbar';
 import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
 import { RomFilterMenu } from '@/features/rom-list/ui/RomFilterMenu';
 import { RomSearchField } from '@/features/rom-list/ui/RomSearchField';
+import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
+import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
+import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 import { RomDetailPanel } from '@/features/rom-detail/ui/RomDetailPanel';
 import { RomActionPanel } from '@/features/rom-actions/ui/RomActionPanel';
 import { useRemoveRomsMutation } from '@/entities/rom/hooks/useRomMutations';
@@ -67,6 +71,9 @@ function uniqueOptions<T extends string>(values: T[], label: (value: T) => strin
 export function RomBrowser({ scope }: RomBrowserProps) {
   const { data: allRoms = [], isPending } = useRomsQuery();
   const removeRoms = useRemoveRomsMutation();
+  const { data: settings } = useAppSettingsQuery();
+  const updateSettings = useUpdateAppSettingsMutation();
+  const layout = settings?.libraryLayout ?? 'list';
   const [filters, setFilters] = useState<RomListFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -77,6 +84,8 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
   const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
   const handleClearSelection = () => setSelectedIds([]);
+  const handleLayoutChange = (libraryLayout: LibraryLayout) =>
+    updateSettings.mutate({ libraryLayout });
   const handleRemoveUnavailable = () =>
     removeRoms.mutate(
       { ids: missingRoms.map((rom) => rom.id) },
@@ -114,6 +123,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
               showSystemFilter={scope.mode !== 'system'}
               onChange={setFilters}
             />
+            <RomLayoutPicker value={layout} onChange={handleLayoutChange} />
           </>
         }
       />
@@ -123,6 +133,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
           <div className="min-h-0 flex-1">
             <RomList
               roms={roms}
+              layout={layout}
               loading={isPending}
               selectedIds={selectedIds}
               onSelectionChange={setSelectedIds}
