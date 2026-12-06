@@ -41,6 +41,14 @@ beforeAll(async () => {
     'roms/switch/Some Game (Base Game)/Some Game [0100000000010000][v0].nsp',
     BINARY
   );
+  await writeFixture(
+    'roms/switch/Some Game (Base Game)/Some Game [0100000000010800][v65536].nsp',
+    BINARY
+  );
+  await writeFixture(
+    'roms/switch/Some Game (Base Game)/Some Game [DLC] [0100000000011001][v0].nsp',
+    BINARY
+  );
   await writeFixture('roms/switch/Some Game (Base Game)/._Some Game.nsp', BINARY);
   await writeFixture('roms/switch/Some Game (Base Game)/readme.txt', 'thanks');
   await writeFixture('roms/switch/Cached Title/data/0001.bin', BINARY);

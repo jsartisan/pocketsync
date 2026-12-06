@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyRomFile, getSystemForFolder } from './index';
+import { classifyRomFile, getSwitchContentKind, getSystemForFolder } from './index';
 
 describe('getSystemForFolder', () => {
   it('matches system aliases case insensitively', () => {
@@ -59,5 +59,21 @@ describe('classifyRomFile', () => {
 
   it('keeps a uniquely identified ROM that sits in another system folder', () => {
     expect(classifyRomFile('game.gba', 'nes')).toBe('gba');
+  });
+});
+
+describe('getSwitchContentKind', () => {
+  it('reads base games, updates and DLC from the title ID', () => {
+    expect(getSwitchContentKind('Some Game [0100ABC001234000][v0].nsp')).toBe('base');
+    expect(getSwitchContentKind('Some Game [0100ABC001234800][v196608].nsp')).toBe('update');
+    expect(getSwitchContentKind('Some Game [Pack 1] [0100ABC001235001][v0].nsp')).toBe('dlc');
+  });
+
+  it('treats a cartridge with a bundled update as the base game', () => {
+    expect(getSwitchContentKind('Some Game [0100abc001234000]+[v1.0.1]+[2 DLC].xci')).toBe('base');
+  });
+
+  it('treats files without a title ID as base games', () => {
+    expect(getSwitchContentKind('Some Game.nsp')).toBe('base');
   });
 });

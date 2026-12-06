@@ -129,3 +129,22 @@ export function getSystemAbbreviation(code: SystemCode): string {
       return code.toUpperCase();
   }
 }
+
+export type SwitchContentKind = 'base' | 'update' | 'dlc';
+
+const SWITCH_TITLE_ID = /0100[0-9a-f]{12}/i;
+
+/**
+ * Tells a Switch base game from its update and DLC packages by the title ID in the filename.
+ * Updates end in `800` and DLC in anything other than `000`. Files without a title ID count
+ * as base games.
+ */
+export function getSwitchContentKind(filename: string): SwitchContentKind {
+  const titleId = filename.match(SWITCH_TITLE_ID)?.[0];
+  if (!titleId) return 'base';
+
+  const suffix = titleId.slice(-3);
+  if (suffix === '000') return 'base';
+  if (suffix === '800') return 'update';
+  return 'dlc';
+}

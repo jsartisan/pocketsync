@@ -6,7 +6,7 @@ import fs from 'fs/promises';
 import Seven from 'node-7z';
 import { processRomFile } from './romImport';
 import { get7zBinaryPath } from '@main/utils/zip.utils';
-import { classifyRomFile, getSystemForFolder } from '@/utils/systems';
+import { classifyRomFile, getSwitchContentKind, getSystemForFolder } from '@/utils/systems';
 import { RomProcessingError } from '@/errors';
 
 import type { PathLike } from 'node:fs';
@@ -107,6 +107,11 @@ async function processFile(
     const system = classifyRomFile(filename, folderSystem);
     if (!system) {
       log.debug('Skipping unsupported file', filename);
+      return { processed: 0, errors: [], skipped: [fullPath] };
+    }
+
+    if (system === 'switch' && getSwitchContentKind(filename) !== 'base') {
+      log.info('Skipping Switch update or DLC', filename);
       return { processed: 0, errors: [], skipped: [fullPath] };
     }
 
