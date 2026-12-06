@@ -22,7 +22,7 @@ import {
 import type { SystemCode } from '@/types/system';
 import { SidebarCount } from '@/shared/ui/SidebarCount';
 import { SidebarNavLink, sidebarNavLinkStyles } from '@/shared/ui/SidebarNavLink';
-import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/dark-mode';
+import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
 import { SidebarSectionHeader } from '@/shared/ui/SidebarSectionHeader';
 import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
 import { useRomStatsQuery } from '@/entities/rom/hooks/useRomStatsQuery';

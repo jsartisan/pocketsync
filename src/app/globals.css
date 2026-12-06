@@ -4,6 +4,7 @@
 
 @import '@fontsource-variable/dm-sans';
 @import '../../packages/ui/styles/globals.css';
+@import './themes.css';
 
 @source '../../packages/ui/';
 
