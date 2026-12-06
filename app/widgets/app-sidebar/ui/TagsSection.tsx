@@ -13,7 +13,7 @@ export function TagsSection({ tags }: TagsSectionProps) {
   return (
     <ul className="flex flex-wrap gap-1.5 px-2">
       {tags.map((tag) => {
-        const isCurrent = !!matchRoute({ to: '/tags/$tag', params: { tag } });
+        const isCurrent = !!matchRoute({ to: '/tags/$tag', params: { tag }, fuzzy: true });
         return (
           <li key={tag}>
             <BadgeLink

@@ -10,18 +10,24 @@ import { devicesRoute } from './routes/devices';
 import { emulatorsRoute } from './routes/emulators';
 import { addDeviceRoute } from './routes/add-device';
 import { indexRoute, rootRoute } from './routes/root';
+import {
+  collectionGameRoute,
+  libraryGameRoute,
+  systemGameRoute,
+  tagGameRoute,
+} from './routes/game';
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
-  libraryRoute,
+  libraryRoute.addChildren([libraryGameRoute]),
   importRoute,
   addDeviceRoute,
   devicesRoute,
   emulatorsRoute,
-  tagRoute,
+  tagRoute.addChildren([tagGameRoute]),
   deviceRoute,
-  systemRoute,
-  collectionRoute,
+  systemRoute.addChildren([systemGameRoute]),
+  collectionRoute.addChildren([collectionGameRoute]),
 ]);
 
 // The renderer loads from a file:// URL when packaged, so routes live in the hash.

@@ -3,6 +3,7 @@ import { toast } from 'ui/components/Toast';
 import { Modal } from 'ui/components/Modal';
 import { Dialog } from 'ui/components/Dialog';
 import { useIsMobile } from 'ui/hooks/useIsMobile';
+import { Outlet, useChildMatches, useNavigate } from '@tanstack/react-router';
 
 import type { Rom } from '@/types/rom';
 import type { SystemCode } from '@/types/system';
@@ -74,6 +75,25 @@ function scopeText(scope: RomBrowserScope) {
   }
 }
 
+function gameRoute(scope: RomBrowserScope, romId: string) {
+  switch (scope.mode) {
+    case 'tag':
+      return { to: '/tags/$tag/games/$romId', params: { tag: scope.tag, romId } } as const;
+    case 'system':
+      return {
+        to: '/systems/$system/games/$romId',
+        params: { system: scope.system, romId },
+      } as const;
+    case 'collection':
+      return {
+        to: '/collections/$collectionId/games/$romId',
+        params: { collectionId: scope.collection.id, romId },
+      } as const;
+    case 'all':
+      return { to: '/library/games/$romId', params: { romId } } as const;
+  }
+}
+
 function uniqueOptions<T extends string>(values: T[], label: (value: T) => string) {
   return [...new Set(values.filter(Boolean))]
     .map((id) => ({ id, label: label(id) }))
@@ -87,6 +107,8 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const { data: settings } = useAppSettingsQuery();
   const updateSettings = useUpdateAppSettingsMutation();
   const isMobile = useIsMobile();
+  const navigate = useNavigate();
+  const gameOpen = useChildMatches().length > 0;
   const savedLayout = settings?.libraryLayout ?? 'list';
   // Details columns don't fit a phone, so it shows as the list there.
   const layout = isMobile && savedLayout === 'details' ? 'list' : savedLayout;
@@ -106,6 +128,10 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
   const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
   const handleClearSelection = () => setSelectedIds([]);
+  const handleOpenRom = (romId: string) => {
+    setSelectedIds([]);
+    void navigate(gameRoute(scope, romId));
+  };
   const handleDetailOpenChange = (open: boolean) => {
     if (!open) handleClearSelection();
   };
@@ -125,8 +151,8 @@ export function RomBrowser({ scope }: RomBrowserProps) {
     );
 
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex min-w-0 flex-1 flex-col">
+    <div className="relative flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col" inert={gameOpen}>
         <AppToolbar
           unavailableCount={missingRoms.length}
           onFilterUnavailable={handleFilterUnavailable}
@@ -170,35 +196,34 @@ export function RomBrowser({ scope }: RomBrowserProps) {
             loading={isPending}
             selectedIds={selectedIds}
             onSelectionChange={setSelectedIds}
+            onOpen={handleOpenRom}
           />
         </div>
       </div>
       {selectedIds.length > 0 && !isMobile ? (
-        <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2">
+        <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2" inert={gameOpen}>
           {selectedIds.length === 1 ? (
-            <RomDetailPanel romId={selectedIds[0]} onDeleted={handleClearSelection} />
+            <RomDetailPanel
+              romId={selectedIds[0]}
+              onDeleted={handleClearSelection}
+              onOpenPage={handleOpenRom}
+            />
           ) : (
             <RomActionPanel romIds={selectedIds} onDeleted={handleClearSelection} />
           )}
         </div>
       ) : null}
+      {/* On a phone a tap opens the game, so a selection only comes from a long press. */}
       <Modal isOpen={isMobile && selectedIds.length > 0} onOpenChange={handleDetailOpenChange}>
         <Dialog aria-label="Selected ROMs" className="p-0">
-          {selectedIds.length === 1 ? (
-            <RomDetailPanel
-              romId={selectedIds[0]}
-              onDeleted={handleClearSelection}
-              className={DRAWER_PANEL}
-            />
-          ) : selectedIds.length > 1 ? (
-            <RomActionPanel
-              romIds={selectedIds}
-              onDeleted={handleClearSelection}
-              className={DRAWER_PANEL}
-            />
-          ) : null}
+          <RomActionPanel
+            romIds={selectedIds}
+            onDeleted={handleClearSelection}
+            className={DRAWER_PANEL}
+          />
         </Dialog>
       </Modal>
+      <Outlet />
     </div>
   );
 }
