@@ -4,7 +4,7 @@ import { Focusable } from 'react-aria-components';
 import {
   IconAlertTriangle,
   IconBan,
-  IconPlayerPlay,
+  IconCircleCheck,
   IconRosetteDiscountCheck,
   IconTrash,
 } from '@tabler/icons-react';
@@ -23,15 +23,13 @@ import { DeleteRomDialog } from '@/entities/rom/ui/DeleteRomDialog';
 import { useRomMetadataQuery } from '@/entities/rom/hooks/useRomMetadataQuery';
 import { formatImportDate, formatSize } from '@/features/rom-detail/lib/format';
 import { useRetroAchievementsEnabled } from '@/entities/settings/hooks/useRetroAchievementsConfigQuery';
-import {
-  usePlayRomMutation,
-  useRemoveRomsMutation,
-  useUpdateRomMutation,
-} from '@/entities/rom/hooks/useRomMutations';
+import { useInstalledRomsQuery } from '@/entities/rom/hooks/useInstalledRomsQuery';
+import { useRemoveRomsMutation, useUpdateRomMutation } from '@/entities/rom/hooks/useRomMutations';
 
 import { RomTitle } from './RomTitle';
 import { RomHashRow } from './RomHashRow';
 import { RomDetailCover } from './RomDetailCover';
+import { RomPlayActions } from './RomPlayActions';
 import { RomAchievements } from './RomAchievements';
 
 export type RomDetailPanelProps = { romId: string; onDeleted: () => void; className?: string };
@@ -44,11 +42,12 @@ export function RomDetailPanel({ romId, onDeleted, className }: RomDetailPanelPr
   const metadataQuery = useRomMetadataQuery(rom, raEnabled);
   const updateRom = useUpdateRomMutation();
   const removeRoms = useRemoveRomsMutation();
-  const playRom = usePlayRomMutation();
+  const { data: installedIds } = useInstalledRomsQuery();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   if (!rom) return null;
 
+  const installed = installedIds?.has(romId) ?? false;
   const updating = updateRom.isPending;
   const deleting = removeRoms.isPending;
   const showAchievements = rom.verified && raEnabled;
@@ -64,7 +63,6 @@ export function RomDetailPanel({ romId, onDeleted, className }: RomDetailPanelPr
   const handleTagsChange = (tags: string[]) => updateRom.mutate({ id: romId, update: { tags } });
   const handleFavoriteChange = (favorite: boolean) =>
     updateRom.mutate({ id: romId, update: { favorite } });
-  const handlePlay = () => playRom.mutate(romId);
   const handleOpenDeleteDialog = () => setDeleteDialogOpen(true);
   const handleDelete = (deleteFromDisk: boolean) => {
     const romName = rom.displayName || 'Unknown';
@@ -101,32 +99,32 @@ export function RomDetailPanel({ romId, onDeleted, className }: RomDetailPanelPr
         </CardTitle>
         <CardDescription className="flex items-center justify-between gap-2">
           <span>{getSystemDisplayName(rom.system)}</span>
-          {rom.verified ? (
-            <TooltipTrigger>
-              <Focusable>
-                <span className="rounded-full" tabIndex={0}>
-                  <Badge variant="secondary">
-                    <Icon icon={IconRosetteDiscountCheck} size="xxs" />
-                    Verified
-                  </Badge>
-                </span>
-              </Focusable>
-              <Tooltip>Verified ROM with RetroAchievements support</Tooltip>
-            </TooltipTrigger>
-          ) : null}
+          <span className="flex items-center gap-1.5">
+            {installed ? (
+              <Badge variant="secondary">
+                <Icon icon={IconCircleCheck} size="xxs" />
+                Installed
+              </Badge>
+            ) : null}
+            {rom.verified ? (
+              <TooltipTrigger>
+                <Focusable>
+                  <span className="rounded-full" tabIndex={0}>
+                    <Badge variant="secondary">
+                      <Icon icon={IconRosetteDiscountCheck} size="xxs" />
+                      Verified
+                    </Badge>
+                  </span>
+                </Focusable>
+                <Tooltip>Verified ROM with RetroAchievements support</Tooltip>
+              </TooltipTrigger>
+            ) : null}
+          </span>
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <RomDetailCover rom={rom} />
-        <Button
-          className="w-full"
-          isDisabled={!rom.filePathExists || deleting}
-          isPending={playRom.isPending}
-          onPress={handlePlay}
-        >
-          <Icon icon={IconPlayerPlay} size="xs" />
-          Play
-        </Button>
+        <RomPlayActions rom={rom} installed={installed} disabled={deleting} />
         {fileMissing ? (
           <Alert variant="warning" className="items-start">
             <AlertIcon icon={IconAlertTriangle} />

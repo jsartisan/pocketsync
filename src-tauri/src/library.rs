@@ -81,6 +81,38 @@ pub fn list_roms(conn: &Connection) -> rusqlite::Result<Vec<Rom>> {
     rows.collect()
 }
 
+#[cfg(test)]
+impl Rom {
+    pub fn for_test(file_path: &str, system: &str) -> Self {
+        let filename = Path::new(file_path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Rom {
+            id: filename.clone(),
+            created_at: 0,
+            updated_at: 0,
+            system: system.into(),
+            display_name: filename.clone(),
+            region: "USA".into(),
+            file_path: file_path.into(),
+            rom_filename: filename.clone(),
+            filename,
+            size: 0,
+            md5: String::new(),
+            file_crc32: String::new(),
+            ramd5: None,
+            verified: false,
+            tags: None,
+            favorite: None,
+            notes: None,
+            file_path_exists: true,
+            volume_disconnected: false,
+            num_achievements: None,
+        }
+    }
+}
+
 pub struct Availability {
     pub exists: bool,
     pub volume_disconnected: bool,
@@ -138,7 +170,7 @@ pub fn availability(path: &Path) -> Availability {
         };
     }
     Availability {
-        exists: path.exists(),
+        exists: crate::storage::exists(path),
         volume_disconnected: false,
     }
 }
@@ -152,7 +184,7 @@ pub fn remove_roms(conn: &Connection, ids: &[String], delete_file: bool) -> rusq
         if delete_file {
             let path: Option<String> = find.query_row([id], |row| row.get(0)).optional()?;
             if let Some(path) = path.filter(|path| !path.is_empty()) {
-                let _ = std::fs::remove_file(path);
+                let _ = crate::storage::remove_file(Path::new(&path));
             }
         }
         delete.execute([id])?;
@@ -163,8 +195,8 @@ pub fn remove_roms(conn: &Connection, ids: &[String], delete_file: bool) -> rusq
 const TEXT_ROWS_PRUNED: &str = "textRowsPruned";
 
 /// Removes rows that an older import added for text files, such as a `README.md` taken for a
-/// Genesis game. Only the rows go; the files stay. It runs once per library, and rows whose file
-/// can't be read now (a disconnected drive) are kept.
+/// Genesis game. Only the rows go; the files stay. Rows whose file can't be read now (a
+/// disconnected drive) are kept and checked again at the next launch, until every row was read.
 pub fn prune_text_rows(conn: &Connection) -> rusqlite::Result<usize> {
     if crate::settings::get_value(conn, TEXT_ROWS_PRUNED)?.is_some() {
         return Ok(0);
@@ -175,8 +207,10 @@ pub fn prune_text_rows(conn: &Connection) -> rusqlite::Result<usize> {
         .collect::<rusqlite::Result<_>>()?;
     let mut delete = conn.prepare("DELETE FROM roms WHERE id = ?1")?;
     let mut pruned = 0;
+    let mut unread = 0;
     for (id, path) in rows {
         let Some(head) = read_head(Path::new(&path)) else {
+            unread += 1;
             continue;
         };
         if crate::import::is_plain_text(&head) {
@@ -184,14 +218,16 @@ pub fn prune_text_rows(conn: &Connection) -> rusqlite::Result<usize> {
             pruned += 1;
         }
     }
-    crate::settings::set_value(conn, TEXT_ROWS_PRUNED, "1")?;
+    if unread == 0 {
+        crate::settings::set_value(conn, TEXT_ROWS_PRUNED, "1")?;
+    }
     Ok(pruned)
 }
 
 fn read_head(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut head = Vec::with_capacity(1024);
-    std::fs::File::open(path)
+    crate::storage::open(path)
         .ok()?
         .take(1024)
         .read_to_end(&mut head)
@@ -360,31 +396,64 @@ mod tests {
         (dir, conn)
     }
 
+    fn insert_readme(conn: &Connection, id: &str, path: &Path) {
+        conn.execute(
+            "INSERT INTO roms (id, createdAt, updatedAt, system, displayName, region, filePath, filename,
+             romFilename, size, md5, fileCrc32, verified) VALUES (?1, 1, 2, 'genesis', 'Readme',
+             'Unknown', ?2, 'README.md', 'README.md', 22, ?1, 'crc', 0)",
+            params![id, path.to_str()],
+        )
+        .unwrap();
+    }
+
+    fn ids(conn: &Connection) -> Vec<String> {
+        list_roms(conn)
+            .unwrap()
+            .into_iter()
+            .map(|rom| rom.id)
+            .collect()
+    }
+
     #[test]
-    fn prunes_rows_for_text_files_once_and_keeps_roms_and_unreadable_files() {
+    fn prunes_rows_for_text_files_and_keeps_roms_and_unreadable_files() {
         let (dir, conn) = seeded();
         std::fs::write(dir.path().join("Tetris.gb"), b"\x00\x01rom").unwrap();
         let readme = dir.path().join("README.md");
         std::fs::write(&readme, "# Wii U games go here\n").unwrap();
-        conn.execute(
-            "INSERT INTO roms (id, createdAt, updatedAt, system, displayName, region, filePath, filename,
-             romFilename, size, md5, fileCrc32, verified) VALUES ('readme', 1, 2, 'genesis', 'Readme',
-             'Unknown', ?1, 'README.md', 'README.md', 22, 'readme', 'crc', 0)",
-            [readme.to_str()],
-        )
-        .unwrap();
+        insert_readme(&conn, "readme", &readme);
+
         assert_eq!(prune_text_rows(&conn).unwrap(), 1);
-        let ids: Vec<String> = list_roms(&conn)
-            .unwrap()
-            .into_iter()
-            .map(|rom| rom.id)
-            .collect();
+        let ids = ids(&conn);
         assert_eq!(ids.len(), 3);
         assert!(!ids.contains(&"readme".to_string()));
         assert!(readme.exists());
+    }
 
-        std::fs::write(dir.path().join("Tetris.gb"), b"now text").unwrap();
+    #[test]
+    fn prunes_again_at_each_launch_until_every_row_could_be_read() {
+        let (dir, conn) = seeded();
+        std::fs::write(dir.path().join("Tetris.gb"), b"\x00\x01rom").unwrap();
+        let unplugged = dir.path().join("ssd/README.md");
+        insert_readme(&conn, "readme", &unplugged);
+
         assert_eq!(prune_text_rows(&conn).unwrap(), 0);
+        assert!(ids(&conn).contains(&"readme".to_string()));
+
+        std::fs::create_dir(dir.path().join("ssd")).unwrap();
+        std::fs::write(&unplugged, "# Wii U games go here\n").unwrap();
+        assert_eq!(prune_text_rows(&conn).unwrap(), 1);
+        assert!(!ids(&conn).contains(&"readme".to_string()));
+
+        conn.execute("DELETE FROM roms WHERE id IN ('b', 'c')", [])
+            .unwrap();
+        assert_eq!(prune_text_rows(&conn).unwrap(), 0);
+        std::fs::write(dir.path().join("Tetris.gb"), b"now text").unwrap();
+        assert_eq!(
+            prune_text_rows(&conn).unwrap(),
+            0,
+            "runs once all rows were read"
+        );
+        assert_eq!(ids(&conn), ["a"]);
     }
 
     #[test]

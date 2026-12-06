@@ -13,10 +13,10 @@ function stubExitAnimations() {
     configurable: true,
     value(this: Element) {
       if (!this.hasAttribute('data-exiting')) return [];
-      return [
-        { finished: Promise.reject(new DOMException('', 'AbortError')) },
-        { finished: Promise.resolve() },
-      ];
+      const aborted = Promise.reject(new DOMException('', 'AbortError'));
+      // Only some callers await it; the rest would leave an unhandled rejection.
+      aborted.catch(() => {});
+      return [{ finished: aborted }, { finished: Promise.resolve() }];
     },
   });
 }

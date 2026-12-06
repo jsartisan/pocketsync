@@ -4,12 +4,14 @@ export const queryKeys = {
     list: () => [...queryKeys.roms.all, 'list'] as const,
     stats: () => [...queryKeys.roms.all, 'stats'] as const,
     metadata: (romId: string) => [...queryKeys.roms.all, 'metadata', romId] as const,
+    installed: () => [...queryKeys.roms.all, 'installed'] as const,
   },
   devices: {
     all: ['devices'] as const,
     list: () => [...queryKeys.devices.all, 'list'] as const,
     profiles: () => [...queryKeys.devices.all, 'profiles'] as const,
     storage: () => [...queryKeys.devices.all, 'storage'] as const,
+    usbPhones: () => [...queryKeys.devices.all, 'usb-phones'] as const,
     mount: (deviceId: string) => [...queryKeys.devices.all, 'mount', deviceId] as const,
   },
   settings: {
@@ -21,6 +23,9 @@ export const queryKeys = {
   media: {
     covers: () => ['media', 'covers'] as const,
     steamGridDbKey: () => ['media', 'steamgriddb-key'] as const,
+  },
+  organize: {
+    last: () => ['organize', 'last'] as const,
   },
   darkMode: ['dark-mode'] as const,
 };

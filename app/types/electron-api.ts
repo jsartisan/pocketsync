@@ -2,9 +2,10 @@ import { SyncError } from '@/errors';
 import type { DeviceProfile } from '@romie/device-profiles';
 import type { EmulatorId } from './emulator';
 import type { Rom, RomDatabaseStats } from './rom';
-import type { Device, StorageDevice } from '@/types/device';
+import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
 import type { MediaDownloadStatus, SteamGridDbKeySource } from './media';
+import type { LastOrganize, OrganizePlan, OrganizeResult, OrganizeUndoResult } from './organize';
 
 import type { UserProfile, GameInfoAndUserProgress } from '@retroachievements/api';
 
@@ -60,6 +61,7 @@ export interface DeviceMountStatus {
 export interface DeviceApi {
   list(): Promise<Device[]>;
   listStorage(): Promise<StorageDevice[]>;
+  listUsbPhones(): Promise<UsbPhone[]>;
   pickFolder(): Promise<StorageDevice | null>;
   setupSteamDeck(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;
   addGamesToSteam(deviceId: string): Promise<ApiResult<DeckSetupStepResult[]>>;
@@ -85,6 +87,17 @@ export interface MediaApi {
   setSteamGridDbKey(apiKey: string): Promise<void>;
   removeSteamGridDbKey(): Promise<void>;
   onProgress(callback: (status: MediaDownloadStatus) => void): () => void;
+}
+
+/** Moves the library folder's files into the standard layout, with a preview and an undo. */
+export interface OrganizeApi {
+  /** Reads the library folder and returns what would move. Changes nothing. */
+  plan(rename: boolean): Promise<OrganizePlan>;
+  /** Carries out the plan the user confirmed, which must be the latest preview. */
+  apply(planId: string): Promise<OrganizeResult>;
+  /** Puts back every file the latest run moved. */
+  undo(): Promise<OrganizeUndoResult>;
+  last(): Promise<LastOrganize | null>;
 }
 
 export interface SettingsApi {
@@ -124,6 +137,15 @@ export interface EmulatorApi {
   play(romId: string): Promise<PlayResult>;
   /** Downloads the emulator's official build and installs it. Does nothing when it is installed. */
   install(emulatorId: EmulatorId): Promise<ApiResult<void>>;
+  /**
+   * Installs the game on this device: its emulator when missing, then a copy of the game with its
+   * BIOS, media and saves in the local library. Play uses the copy from then on.
+   */
+  installGame(romId: string): Promise<ApiResult<void>>;
+  /** Deletes the game's local copy, after its saves reach the library. The library's file stays. */
+  removeGame(romId: string): Promise<ApiResult<void>>;
+  /** IDs of the games installed on this device. */
+  installedGames(): Promise<string[]>;
 }
 
 export interface RetroAchievementsApi {

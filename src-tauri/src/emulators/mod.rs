@@ -12,6 +12,7 @@ use std::process::Command;
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::api::ApiResult;
+use crate::installs::{self, InstallPlan, SaveFolder};
 use crate::library;
 use serde::Serialize;
 
@@ -143,9 +144,68 @@ impl From<LaunchError> for PlayResult {
     }
 }
 
-pub struct ReadyLaunch(LaunchCommand);
+/// A launch command, and the save folders to meet the library's when the game is a local copy.
+pub struct ReadyLaunch {
+    command: LaunchCommand,
+    local_saves: Option<LocalSaves>,
+}
 
-/// Checks the ROM and builds its launch command. Reads the database, touches no network.
+struct LocalSaves {
+    folders: Vec<SaveFolder>,
+    library_root: String,
+}
+
+impl LocalSaves {
+    fn sync(&self) {
+        if let Err(err) = installs::sync_saves(&self.folders, &self.library_root) {
+            log::error!("Couldn't sync saves with the library: {err}");
+        }
+    }
+}
+
+fn db_failure(err: rusqlite::Error) -> ApiResult<()> {
+    failure(err.to_string(), "Couldn't read your library.")
+}
+
+fn find_rom(conn: &Connection, rom_id: &str) -> Result<library::Rom, ApiResult<()>> {
+    library::list_roms(conn)
+        .map_err(db_failure)?
+        .into_iter()
+        .find(|rom| rom.id == rom_id)
+        .ok_or_else(|| failure("rom-not-found", "This ROM is no longer in your library."))
+}
+
+/// Refuses a ROM whose library file can't be read right now.
+fn check_library_file(rom: &library::Rom) -> Result<(), ApiResult<()>> {
+    let availability = library::availability(Path::new(&rom.file_path));
+    if availability.volume_disconnected {
+        return Err(failure(
+            "volume-disconnected",
+            "The drive with this ROM isn't connected. Plug it in and try again.",
+        ));
+    }
+    if !availability.exists {
+        return Err(failure(
+            "rom-file-missing",
+            format!("The ROM file is missing: {}", rom.file_path),
+        ));
+    }
+    Ok(())
+}
+
+fn mac_arch() -> Result<CpuArch, PlayResult> {
+    match std::env::consts::ARCH {
+        "aarch64" => Ok(CpuArch::Arm64),
+        "x86_64" => Ok(CpuArch::X64),
+        other => Err(PlayResult::fail(
+            "unsupported-arch",
+            format!("Playing games isn't supported on {other} Macs."),
+        )),
+    }
+}
+
+/// Checks the ROM and builds its launch command, for the local copy when the game is installed.
+/// Reads the database, touches no network.
 pub fn prepare_play(
     conn: &Connection,
     rom_id: &str,
@@ -157,40 +217,27 @@ pub fn prepare_play(
             "Playing games is only supported on macOS for now.",
         ));
     }
-    let arch = match std::env::consts::ARCH {
-        "aarch64" => CpuArch::Arm64,
-        "x86_64" => CpuArch::X64,
-        other => {
-            return Err(PlayResult::fail(
-                "unsupported-arch",
-                format!("Playing games isn't supported on {other} Macs."),
-            ))
+    let arch = mac_arch()?;
+    let rom = find_rom(conn, rom_id).map_err(PlayResult::Done)?;
+    let library_root =
+        library_root(conn, &host.data_dir).map_err(|err| PlayResult::Done(db_failure(err)))?;
+    let player = launch::player_for(&rom.system)?;
+    let local_root = installs::local_root(&host.home_dir);
+    let (rom_path, root, local_saves) = match installs::installed_copy(&rom, &local_root) {
+        Some(copy) => {
+            let folders =
+                installs::save_folders(&library_root, &local_root, player.emulator(), &rom.system);
+            let saves = LocalSaves {
+                folders,
+                library_root: library_root.clone(),
+            };
+            (copy, local_root, Some(saves))
+        }
+        None => {
+            check_library_file(&rom).map_err(PlayResult::Done)?;
+            (rom.file_path.clone(), library_root, None)
         }
     };
-    let db_failure =
-        |err: rusqlite::Error| PlayResult::fail(err.to_string(), "Couldn't read your library.");
-    let rom = library::list_roms(conn)
-        .map_err(db_failure)?
-        .into_iter()
-        .find(|rom| rom.id == rom_id)
-        .ok_or_else(|| {
-            PlayResult::fail("rom-not-found", "This ROM is no longer in your library.")
-        })?;
-    let availability = library::availability(Path::new(&rom.file_path));
-    if availability.volume_disconnected {
-        return Err(PlayResult::fail(
-            "volume-disconnected",
-            "The drive with this ROM isn't connected. Plug it in and try again.",
-        ));
-    }
-    if !availability.exists {
-        return Err(PlayResult::fail(
-            "rom-file-missing",
-            format!("The ROM file is missing: {}", rom.file_path),
-        ));
-    }
-    let root = library_root(conn, &host.data_dir).map_err(db_failure)?;
-    let player = launch::player_for(&rom.system)?;
     let paths = LaunchPaths {
         home_dir: host.home_dir.clone(),
         arch,
@@ -202,17 +249,27 @@ pub fn prepare_play(
     let command = build_launch_command(
         player,
         &rom.system,
-        &rom.file_path,
+        &rom_path,
         &LibraryLayout::new(&root),
         &paths,
     )?;
-    Ok(ReadyLaunch(command))
+    Ok(ReadyLaunch {
+        command,
+        local_saves,
+    })
 }
 
-/// Fetches what the emulator needs, such as a core, and starts it.
+/// Fetches what the emulator needs, such as a core, and starts it. A local copy's saves meet the
+/// library's before the game starts and again once the emulator quits.
 pub fn play(ready: ReadyLaunch) -> PlayResult {
-    let command = ready.0;
+    let ReadyLaunch {
+        command,
+        local_saves,
+    } = ready;
     let name = emulator(command.emulator).name;
+    if let Some(saves) = &local_saves {
+        saves.sync();
+    }
     for step in &command.prepare {
         if let Err(error) = macos::prepare(step) {
             let message = match step {
@@ -224,10 +281,107 @@ pub fn play(ready: ReadyLaunch) -> PlayResult {
             return PlayResult::fail(error, message);
         }
     }
-    if let Err(error) = macos::spawn(&command) {
-        return PlayResult::fail(error, format!("Couldn't start {name}."));
+    let mut child = match macos::spawn(&command) {
+        Ok(child) => child,
+        Err(error) => return PlayResult::fail(error, format!("Couldn't start {name}.")),
+    };
+    if let Some(saves) = local_saves {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+            saves.sync();
+        });
     }
     PlayResult::Done(ApiResult::ok(()))
+}
+
+/// What installing a game needs, read from the database.
+pub struct ReadyInstall {
+    emulator: EmulatorId,
+    plan: InstallPlan,
+    library_root: String,
+    home_dir: String,
+}
+
+/// Checks that the game can be installed on this device and plans the copy.
+pub fn prepare_install_game(
+    conn: &Connection,
+    rom_id: &str,
+    host: &Host,
+) -> Result<ReadyInstall, ApiResult<()>> {
+    if !cfg!(target_os = "macos") {
+        return Err(failure(
+            "unsupported-platform",
+            "Installing games needs a Mac for now.",
+        ));
+    }
+    let rom = find_rom(conn, rom_id)?;
+    check_library_file(&rom)?;
+    let player =
+        launch::player_for(&rom.system).map_err(|error| failure(error.kind(), error.message()))?;
+    let library_root = library_root(conn, &host.data_dir).map_err(db_failure)?;
+    let local_root = installs::local_root(&host.home_dir);
+    Ok(ReadyInstall {
+        emulator: player.emulator(),
+        plan: installs::plan_install(&rom, player.emulator(), &library_root, &local_root),
+        library_root,
+        home_dir: host.home_dir.clone(),
+    })
+}
+
+/// Installs the game's emulator when it is missing, then copies the game into the local library.
+pub fn install_game(ready: ReadyInstall) -> ApiResult<()> {
+    let installed_emulator = install(ready.emulator, &ready.home_dir);
+    if let ApiResult::Failure { .. } = installed_emulator {
+        return installed_emulator;
+    }
+    match installs::run_install(&ready.plan, &ready.library_root) {
+        Ok(()) => ApiResult::ok(()),
+        Err(err) => failure(
+            err.to_string(),
+            format!("Couldn't copy the game to this device: {err}"),
+        ),
+    }
+}
+
+/// Deletes the game's local copy after giving the library its newest saves.
+pub fn remove_installed_game(conn: &Connection, rom_id: &str, host: &Host) -> ApiResult<()> {
+    let rom = match find_rom(conn, rom_id) {
+        Ok(rom) => rom,
+        Err(refused) => return refused,
+    };
+    let local_root = installs::local_root(&host.home_dir);
+    if let (Ok(player), Ok(library_root)) = (
+        launch::player_for(&rom.system),
+        library_root(conn, &host.data_dir),
+    ) {
+        LocalSaves {
+            folders: installs::save_folders(
+                &library_root,
+                &local_root,
+                player.emulator(),
+                &rom.system,
+            ),
+            library_root,
+        }
+        .sync();
+    }
+    match installs::remove(&rom, &local_root) {
+        Ok(()) => ApiResult::ok(()),
+        Err(err) => failure(
+            err.to_string(),
+            format!("Couldn't remove the game from this device: {err}"),
+        ),
+    }
+}
+
+/// The IDs of games with a local copy on this device.
+pub fn installed_games(conn: &Connection, home_dir: &str) -> rusqlite::Result<Vec<String>> {
+    let local_root = installs::local_root(home_dir);
+    Ok(library::list_roms(conn)?
+        .into_iter()
+        .filter(|rom| installs::installed_copy(rom, &local_root).is_some())
+        .map(|rom| rom.id)
+        .collect())
 }
 
 /// Downloads the emulator's official build and installs it. Does nothing when it is installed.

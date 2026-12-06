@@ -221,6 +221,13 @@ fn sanitize_filename(name: &str) -> String {
         .collect()
 }
 
+/// Copies a ROM out of the library, which may sit on a drive only `storage` can open.
+fn copy_file_out(source: &Path, destination: &Path) -> std::io::Result<u64> {
+    let mut from = crate::storage::open(source)?;
+    let mut to = std::fs::File::create(destination)?;
+    std::io::copy(&mut from, &mut to)
+}
+
 pub fn crc32_file(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = crc32fast::Hasher::new();
@@ -337,7 +344,7 @@ fn copy_rom(
             .notify();
         return Ok(());
     }
-    if let Err(err) = std::fs::copy(&rom.file_path, &destination) {
+    if let Err(err) = copy_file_out(Path::new(&rom.file_path), &destination) {
         notifier
             .fail(rom, format!("Failed to copy {}: {err}", rom.filename))
             .notify();

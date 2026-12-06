@@ -1,6 +1,12 @@
-use std::ffi::{c_char, c_int, CStr, CString};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::sync::Once;
 
 extern "C" {
+    fn pocketsync_rc_install_filereader();
+
     fn pocketsync_rc_hash(
         hash: *mut c_char,
         console_id: u32,
@@ -14,6 +20,9 @@ extern "C" {
 /// The RetroAchievements hash rcheevos computes for a ROM. `path` names the file to read, or,
 /// with `buffer`, only lends its extension so rcheevos picks the right algorithm.
 pub fn ra_hash(console_id: u32, path: &str, buffer: Option<&[u8]>) -> Result<String, String> {
+    static INSTALL: Once = Once::new();
+    // SAFETY: registers the file callbacks below once, before any hash runs.
+    INSTALL.call_once(|| unsafe { pocketsync_rc_install_filereader() });
     let path = CString::new(path).map_err(|_| "The file path contains a NUL byte".to_string())?;
     let (data, size) = buffer.map_or((std::ptr::null(), 0), |bytes| (bytes.as_ptr(), bytes.len()));
     let mut hash = [0 as c_char; 33];
@@ -45,6 +54,64 @@ pub fn ra_hash(console_id: u32, path: &str, buffer: Option<&[u8]>) -> Result<Str
     } else {
         message
     })
+}
+
+/// rcheevos opens every file it hashes through these, so paths go through `storage::open`.
+#[no_mangle]
+extern "C" fn pocketsync_file_open(path: *const c_char) -> *mut c_void {
+    // SAFETY: rcheevos passes a NUL-terminated UTF-8 path.
+    let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
+    match crate::storage::open(Path::new(path.as_ref())) {
+        Ok(file) => Box::into_raw(Box::new(file)).cast(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// `handle` comes from `pocketsync_file_open` and has not been closed.
+unsafe fn file<'a>(handle: *mut c_void) -> &'a mut File {
+    &mut *handle.cast::<File>()
+}
+
+#[no_mangle]
+extern "C" fn pocketsync_file_seek(handle: *mut c_void, offset: i64, origin: c_int) {
+    let from = match origin {
+        0 => SeekFrom::Start(offset.max(0) as u64),
+        1 => SeekFrom::Current(offset),
+        _ => SeekFrom::End(offset),
+    };
+    // SAFETY: see `file`.
+    let _ = unsafe { file(handle) }.seek(from);
+}
+
+#[no_mangle]
+extern "C" fn pocketsync_file_tell(handle: *mut c_void) -> i64 {
+    // SAFETY: see `file`.
+    unsafe { file(handle) }
+        .stream_position()
+        .map_or(-1, |position| position as i64)
+}
+
+#[no_mangle]
+extern "C" fn pocketsync_file_read(handle: *mut c_void, buffer: *mut c_void, size: usize) -> usize {
+    // SAFETY: rcheevos hands a buffer of at least `size` writable bytes.
+    let buffer = unsafe { std::slice::from_raw_parts_mut(buffer.cast::<u8>(), size) };
+    // SAFETY: see `file`.
+    let file = unsafe { file(handle) };
+    let mut filled = 0;
+    while filled < size {
+        match file.read(&mut buffer[filled..]) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => filled += read,
+        }
+    }
+    filled
+}
+
+#[no_mangle]
+extern "C" fn pocketsync_file_close(handle: *mut c_void) {
+    // SAFETY: rcheevos closes each handle once.
+    drop(unsafe { Box::from_raw(handle.cast::<File>()) });
 }
 
 #[cfg(test)]

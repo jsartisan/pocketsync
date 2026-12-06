@@ -6,7 +6,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import type { DeviceProfile } from '@romie/device-profiles';
 
 import { setMediaOrigin } from '@/shared/lib/media-url';
-import type { Device, StorageDevice } from '@/types/device';
+import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import type {
   ApiResult,
   DatabaseBackupDialogResult,
@@ -18,6 +18,12 @@ import type {
   SyncStatus,
 } from '@/types/electron-api';
 import type { MediaDownloadStatus, SteamGridDbKeySource } from '@/types/media';
+import type {
+  LastOrganize,
+  OrganizePlan,
+  OrganizeResult,
+  OrganizeUndoResult,
+} from '@/types/organize';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
 
@@ -108,6 +114,7 @@ export function installTauriBridge() {
   window.device = {
     list: async () => (await invoke<WireDates<Device>[]>('device_list')).map(withDates<Device>),
     listStorage: () => invoke<StorageDevice[]>('device_list_storage'),
+    listUsbPhones: () => invoke<UsbPhone[]>('device_list_usb_phones'),
     pickFolder: () => invoke<StorageDevice | null>('device_pick_folder'),
     setupSteamDeck: (deviceId) =>
       invoke<ApiResult<DeckSetupStepResult[]>>('device_setup_steam_deck', { deviceId }),
@@ -169,9 +176,19 @@ export function installTauriBridge() {
     onProgress: (callback) => subscribe<MediaDownloadStatus>('media:progress', callback),
   };
 
+  window.organize = {
+    plan: (rename) => invoke<OrganizePlan>('organize_plan', { rename }),
+    apply: (planId) => invoke<OrganizeResult>('organize_apply', { planId }),
+    undo: () => invoke<OrganizeUndoResult>('organize_undo'),
+    last: () => invoke<LastOrganize | null>('organize_last'),
+  };
+
   window.emulator = {
     play: (romId) => invoke<PlayResult>('emulator_play', { romId }),
     install: (emulatorId) => invoke<ApiResult<void>>('emulator_install', { emulatorId }),
+    installGame: (romId) => invoke<ApiResult<void>>('install_game', { romId }),
+    removeGame: (romId) => invoke<ApiResult<void>>('install_remove', { romId }),
+    installedGames: () => invoke<string[]>('install_list'),
   };
 
   window.ra = {

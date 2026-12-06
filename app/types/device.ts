@@ -13,6 +13,16 @@ export interface StorageDevice {
 }
 
 /**
+ * An Android phone or handheld plugged in over USB, as adb reports it.
+ */
+export interface UsbPhone {
+  serial: string;
+  name: string;
+  model: string;
+  state: 'ready' | 'unauthorized' | 'offline';
+}
+
+/**
  * Represents a device chosen for ROM synchronization in Pocketsync.
  */
 export interface Device {
