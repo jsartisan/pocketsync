@@ -4,8 +4,6 @@
   "ignorePatterns": [
     "**/dist",
     "**/coverage",
-    ".vite/**",
-    "out/**",
     "drizzle/**",
     "docs/.vitepress/**",
     ".agents/**",

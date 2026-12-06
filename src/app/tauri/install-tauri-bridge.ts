@@ -33,7 +33,7 @@ const notPortedYet = (name: string) => () =>
 
 const noSubscription = () => () => undefined;
 
-/** Wraps a command in the `ApiResult` shape Electron's handlers return. */
+/** Wraps a command in the `ApiResult` shape the renderer expects from these APIs. */
 async function apiResult<T>(command: Promise<T>, userMessage: string): Promise<ApiResult<T>> {
   try {
     return { success: true, data: await command };
