@@ -1,7 +1,8 @@
 import type { SystemCode } from './system';
 
 /** An emulator Pocketsync launches games in and can install. */
-export type EmulatorId = 'retroarch' | 'ppsspp' | 'pcsx2';
+export type EmulatorId =
+  'retroarch' | 'ppsspp' | 'pcsx2' | 'aethersx2' | 'dolphin' | 'duckstation' | 'azahar' | 'eden';
 
 /** Whether an emulator is ready on this device. `unavailable`: Pocketsync can't install it here yet. */
 export type EmulatorState = 'installed' | 'missing' | 'unavailable';

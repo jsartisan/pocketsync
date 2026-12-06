@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use super::config_files::{merge_esde_settings, merge_retroarch_config};
-use crate::emulators::catalog::{emulator, player, Player, RETROARCH, STEAMOS_CORES};
+use crate::emulators::catalog::{emulator, player, EmulatorId, Platform, Player, STEAMOS_CORES};
 use crate::emulators::launch::{dirname, expand_home, join};
 
 pub type EditText = Box<dyn Fn(Option<&str>) -> String + Send>;
@@ -68,7 +68,7 @@ pub fn plan_deck_setup(input: DeckSetupInput) -> Vec<SetupStep> {
     let mut cores = Vec::new();
     let mut standalone = Vec::new();
     for system in input.systems {
-        match player(system) {
+        match player(Platform::Linux, system) {
             Some(Player::Libretro { core }) => cores.push(core),
             Some(standalone_player) => standalone.push(emulator(standalone_player.emulator())),
             None => {}
@@ -97,8 +97,8 @@ pub fn plan_deck_setup(input: DeckSetupInput) -> Vec<SetupStep> {
         ],
     )];
     // RetroArch always installs, as ES-DE's default for most systems.
-    for def in std::iter::once(&RETROARCH).chain(standalone) {
-        let Some(flatpak) = def.steamos else {
+    for def in std::iter::once(emulator(EmulatorId::Retroarch)).chain(standalone) {
+        let Some(flatpak) = &def.linux else {
             continue;
         };
         steps.push(run(
@@ -109,7 +109,7 @@ pub fn plan_deck_setup(input: DeckSetupInput) -> Vec<SetupStep> {
                 "--noninteractive",
                 "--or-update",
                 "flathub",
-                flatpak.app_id,
+                &flatpak.flatpak,
             ],
         ));
     }
