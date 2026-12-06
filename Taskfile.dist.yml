@@ -1,0 +1,34 @@
+version: '3'
+
+tasks:
+  dev:
+    desc: 'Check and install everything the app needs, then start it (Electron)'
+    cmds:
+      - node scripts/dev.mjs
+
+  dev:tauri:
+    desc: 'Same as dev, plus Rust and the system webview libraries, then start the Tauri build'
+    cmds:
+      - node scripts/dev.mjs --tauri
+
+  setup:
+    desc: 'Check and install everything, including the Tauri tools, without starting the app'
+    cmds:
+      - node scripts/dev.mjs --tauri --setup-only
+
+  test:
+    desc: 'Run the Vitest suite and the Rust tests'
+    cmds:
+      - pnpm test
+      - cargo test --manifest-path src-tauri/Cargo.toml
+
+  lint:
+    desc: 'Lint, type check and check formatting'
+    cmds:
+      - pnpm lint
+
+  fmt:
+    desc: 'Format the code'
+    cmds:
+      - pnpm lint:fix
+      - cargo fmt --manifest-path src-tauri/Cargo.toml

@@ -82,17 +82,20 @@ There are no Pocketsync releases yet. Build it from source as described below.
 
 ## Development
 
-Pocketsync is an Electron app with a React and TypeScript renderer, built with Vite through Electron Forge. Data lives in SQLite through Drizzle ORM.
+Pocketsync is an Electron app with a React and TypeScript renderer, built with Vite through Electron Forge. Data lives in SQLite through Drizzle ORM. A Tauri 2 build with a Rust backend is growing beside it in `src-tauri/` and will replace Electron.
 
-You need Node 26, which `.nvmrc` pins, and pnpm. `pnpm install` refuses other Node versions.
+One command checks for everything the app needs, installs what's missing, and starts it:
 
 ```bash
-nvm use            # or: fnm use, mise use node@26
-pnpm install
-pnpm start         # run the app in development
-pnpm test          # Vitest suite
-pnpm lint          # oxlint, ESLint, type check and Prettier
-pnpm package       # build a packaged app
+task dev           # or: pnpm dev
+```
+
+It makes sure Node 26 (pinned in `.nvmrc`) is in use, installing it with fnm, mise or nvm if needed. It also installs pnpm if it's missing, runs `pnpm install` when the lockfile changed, and starts the Electron app. `task dev:tauri` (or `pnpm dev:tauri`) also installs Rust and the system webview libraries, then starts the Tauri build. `task setup` installs everything without starting anything. `task` is [go-task](https://taskfile.dev) (`brew install go-task`).
+
+```bash
+task test          # Vitest suite and Rust tests
+task lint          # oxlint, ESLint, type check and Prettier
+pnpm package       # build a packaged Electron app
 ```
 
 [`AGENTS.md`](AGENTS.md) describes the project structure, code style and conventions. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers bug reports and pull requests.
