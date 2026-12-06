@@ -1,7 +1,7 @@
 import { IconDeviceGamepad2, IconDownload, IconInfoCircle } from '@tabler/icons-react';
 import { Alert, AlertDescription, AlertIcon } from 'ui/components/Alert';
 import { Button } from 'ui/components/Button';
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from 'ui/components/Card';
+import { Card, CardContent, CardHeader, CardTitle } from 'ui/components/Card';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from 'ui/components/Empty';
 import { Icon } from 'ui/components/Icon';
 import { Skeleton } from 'ui/components/Skeleton';
@@ -48,15 +48,7 @@ export function EmulatorList() {
     <div className="flex max-w-2xl flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle>Emulators on this device</CardTitle>
-          {missing.length > 0 ? (
-            <CardAction>
-              <Button size="sm" isPending={busy} isDisabled={busy} onPress={handleInstallAll}>
-                <Icon icon={IconDownload} size="xs" />
-                Install all missing ({missing.length})
-              </Button>
-            </CardAction>
-          ) : null}
+          <CardTitle>On this device</CardTitle>
         </CardHeader>
         <CardContent>
           <ul className="divide-border flex flex-col divide-y">
@@ -70,6 +62,17 @@ export function EmulatorList() {
               />
             ))}
           </ul>
+          {missing.length > 0 ? (
+            <Button
+              className="mt-2 w-full"
+              isPending={busy}
+              isDisabled={busy}
+              onPress={handleInstallAll}
+            >
+              <Icon icon={IconDownload} size="xs" />
+              Install all missing ({missing.length})
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
       {overview.systemsWithoutEmulator.length > 0 ? (

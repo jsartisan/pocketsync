@@ -2,7 +2,15 @@ import type { SystemCode } from './system';
 
 /** An emulator Pocketsync launches games in and can install. */
 export type EmulatorId =
-  'retroarch' | 'ppsspp' | 'pcsx2' | 'aethersx2' | 'dolphin' | 'duckstation' | 'azahar' | 'eden';
+  | 'retroarch'
+  | 'ppsspp'
+  | 'pcsx2'
+  | 'aethersx2'
+  | 'armsx2'
+  | 'dolphin'
+  | 'duckstation'
+  | 'azahar'
+  | 'eden';
 
 /** Whether an emulator is ready on this device. `unavailable`: Pocketsync can't install it here yet. */
 export type EmulatorState = 'installed' | 'missing' | 'unavailable';
@@ -13,6 +21,8 @@ export type EmulatorStatus = {
   /** The library's systems this emulator plays. */
   systems: SystemCode[];
   state: EmulatorState;
+  /** A step to take in the emulator itself before games run, such as downloading RetroArch cores. */
+  note: string | null;
 };
 
 /** The emulators the library's systems need on this device. */
