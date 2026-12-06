@@ -81,6 +81,7 @@ pub fn removable_storage(
 }
 
 /// udev's `/dev/disk/by-*` names escape bytes as `\xNN`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn unescape_udev(name: &str) -> String {
     let mut out = Vec::new();
     let bytes = name.as_bytes();
