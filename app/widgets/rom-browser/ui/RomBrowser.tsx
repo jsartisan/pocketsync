@@ -6,13 +6,13 @@ import { useIsMobile } from 'ui/hooks/useIsMobile';
 
 import type { Rom } from '@/types/rom';
 import type { SystemCode } from '@/types/system';
-import type { LibraryLayout } from '@/types/settings';
+import type { LibraryLayout, SmartCollection } from '@/types/settings';
 import { getSystemDisplayName } from '@/utils/systems';
 import { RomList } from '@/features/rom-list/ui/RomList';
 import { RomStats } from '@/features/rom-list/ui/RomStats';
 import { AppToolbar } from '@/widgets/app-toolbar/ui/AppToolbar';
 import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
-import { RomFilterMenu } from '@/features/rom-list/ui/RomFilterMenu';
+import { RomFilterPanel } from '@/features/rom-list/ui/RomFilterPanel';
 import { RomSearchField } from '@/features/rom-list/ui/RomSearchField';
 import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
 import { RomFavoritesToggle } from '@/features/rom-list/ui/RomFavoritesToggle';
@@ -27,8 +27,14 @@ import {
   type RomListFilters,
 } from '@/features/rom-list/model/rom-list-filters';
 
+import { LibraryScopeChips } from './LibraryScopeChips';
+import { DeleteCollectionButton } from './DeleteCollectionButton';
+
 export type RomBrowserScope =
-  { mode: 'all' } | { mode: 'tag'; tag: string } | { mode: 'system'; system: SystemCode };
+  | { mode: 'all' }
+  | { mode: 'tag'; tag: string }
+  | { mode: 'system'; system: SystemCode }
+  | { mode: 'collection'; collection: SmartCollection };
 
 export type RomBrowserProps = {
   scope: RomBrowserScope;
@@ -43,6 +49,8 @@ function romsInScope(roms: Rom[], scope: RomBrowserScope) {
       return roms.filter((rom) => (rom.tags ?? []).includes(scope.tag));
     case 'system':
       return roms.filter((rom) => rom.system === scope.system);
+    case 'collection':
+      return filterRoms(roms, { ...scope.collection.filters, query: '' }).roms;
     case 'all':
       return roms;
   }
@@ -56,6 +64,11 @@ function scopeText(scope: RomBrowserScope) {
       const name = getSystemDisplayName(scope.system);
       return { placeholder: `Search ${name}`, label: `${name} ROMs` };
     }
+    case 'collection':
+      return {
+        placeholder: `Search ${scope.collection.name}`,
+        label: `ROMs in ${scope.collection.name}`,
+      };
     case 'all':
       return { placeholder: 'Search your library', label: 'ROMs' };
   }
@@ -125,7 +138,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
                 placeholder={text.placeholder}
                 onChange={handleQueryChange}
               />
-              <RomFilterMenu
+              <RomFilterPanel
                 filters={filters}
                 systemOptions={uniqueOptions(
                   allRoms.map((rom) => rom.system),
@@ -136,13 +149,19 @@ export function RomBrowser({ scope }: RomBrowserProps) {
                   (region) => region
                 )}
                 showSystemFilter={scope.mode !== 'system'}
+                resultCount={roms.length}
+                canSaveCollection={scope.mode !== 'collection'}
                 onChange={setFilters}
               />
               <RomFavoritesToggle isSelected={favoritesOnly} onChange={handleFavoritesOnlyChange} />
               <RomLayoutPicker value={layout} onChange={handleLayoutChange} />
+              {scope.mode === 'collection' ? (
+                <DeleteCollectionButton collection={scope.collection} />
+              ) : null}
             </>
           }
         />
+        {isMobile ? <LibraryScopeChips scope={scope} /> : null}
         <RomStats total={total} filtered={roms.length} size={size} label={statsLabel} />
         <div className="min-h-0 flex-1">
           <RomList

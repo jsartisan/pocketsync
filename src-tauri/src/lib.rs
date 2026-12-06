@@ -5,6 +5,7 @@ mod crash;
 mod db;
 mod devices;
 mod emulators;
+mod esde;
 mod gamedb;
 mod http;
 mod import;
@@ -368,6 +369,7 @@ async fn sync_start(
     device_id: String,
     options: sync::SyncOptions,
 ) -> CommandResult<sync::SyncStatus> {
+    let home = home_dir(&app)?;
     blocking(move || {
         let state = app.state::<sync::SyncState>();
         let db = app.state::<Db>();
@@ -379,7 +381,7 @@ async fn sync_start(
                 .map_err(|_| sync::SyncError::new("Sync failed: The database lock is poisoned"))?;
             let library_root = emulators::library_root(&conn, &data_dir)
                 .map_err(|err| sync::SyncError::new(format!("Sync failed: {err}")))?;
-            sync::load_source(&conn, &device_id, &library_root)
+            sync::load_source(&conn, &device_id, &library_root, Path::new(&home))
         };
         let mut emit = |status: &sync::SyncStatus| {
             let _ = app.emit("sync:progress", status);
@@ -703,11 +705,28 @@ fn library_folder(db: &Mutex<Connection>) -> CommandResult<PathBuf> {
         .ok_or_else(|| "Choose your library folder first.".to_string())
 }
 
+/// Why the library folder can't be organized on this device, or `None` when it can.
+fn organize_blocker(root: &Path) -> Option<String> {
+    storage::reached_through_picker(root).then(|| {
+        "Organizing a USB drive from the phone isn't supported yet. Plug the drive into your computer and organize it there.".to_string()
+    })
+}
+
+#[tauri::command]
+fn organize_unavailable_reason(db: State<Db>) -> Option<String> {
+    library_folder(&db.0)
+        .ok()
+        .and_then(|root| organize_blocker(&root))
+}
+
 #[tauri::command]
 async fn organize_plan(app: AppHandle, rename: bool) -> CommandResult<organize::OrganizePlan> {
     tauri::async_runtime::spawn_blocking(move || {
         let db = app.state::<Db>();
         let root = library_folder(&db.0)?;
+        if let Some(reason) = organize_blocker(&root) {
+            return Err(reason);
+        }
         if !root.is_dir() {
             return Err(format!("{} isn't connected.", root.display()));
         }
@@ -1090,6 +1109,7 @@ pub fn run() {
             organize_apply,
             organize_undo,
             organize_last,
+            organize_unavailable_reason,
             media_steam_grid_db_key_source,
             media_set_steam_grid_db_key,
             media_remove_steam_grid_db_key,

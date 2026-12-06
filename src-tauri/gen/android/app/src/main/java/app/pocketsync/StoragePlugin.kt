@@ -130,7 +130,12 @@ class StoragePlugin(private val activity: Activity) : Plugin(activity) {
     val entries = JSArray()
     activity.contentResolver.query(
       children,
-      arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+      arrayOf(
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE
+      ),
       null,
       null,
       null
@@ -139,6 +144,8 @@ class StoragePlugin(private val activity: Activity) : Plugin(activity) {
         val entry = JSObject()
         entry.put("name", cursor.getString(0))
         if (!cursor.isNull(1)) entry.put("modified", cursor.getLong(1))
+        entry.put("isDir", cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR)
+        entry.put("size", if (cursor.isNull(3)) 0 else cursor.getLong(3))
         entries.put(entry)
       }
     } ?: throw IllegalStateException("Could not list ${args.docId}")

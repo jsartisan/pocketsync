@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
+import { Card } from 'ui/components/Card';
 import { Skeleton } from 'ui/components/Skeleton';
 import { RadioCardGroup } from 'ui/components/RadioCardGroup';
 import { Alert, AlertDescription } from 'ui/components/Alert';
@@ -13,22 +14,20 @@ import { useStorageDevicesQuery } from '@/entities/device/hooks/useStorageDevice
 import { useUsbPhonesQuery } from '@/entities/device/hooks/useUsbPhonesQuery';
 import { usePickFolderMutation } from '@/entities/device/hooks/useDeviceMutations';
 
-import { DeviceAddDialog } from './DeviceAddDialog';
+import { DeviceAddForm } from './DeviceAddForm';
 import { UsbPhoneCard } from './UsbPhoneCard';
 import { StorageDeviceCard } from './StorageDeviceCard';
 import { deviceUsingStorage } from '../model/storage-card';
 
 const GRID_CLASS = 'grid grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] gap-3';
 
-/** Lists the mounted storage devices; picking one opens the form that turns it into a device. */
+/** Lists the mounted storage devices; picking one swaps the list for the form that turns it into a device. */
 export function StorageDevicePicker() {
   const storage = useStorageDevicesQuery();
   const phones = useUsbPhonesQuery();
   const { data: devices = [] } = useDevicesQuery();
   const pickFolder = usePickFolderMutation();
-  // The picked card outlives the dialog's open state so the form stays drawn while the dialog animates out.
   const [picked, setPicked] = useState<StorageDevice | null>(null);
-  const [isDialogOpen, setDialogOpen] = useState(false);
 
   const storageDevices = storage.data ?? [];
   const usbPhones = phones.data ?? [];
@@ -40,15 +39,13 @@ export function StorageDevicePicker() {
   };
   const handlePick = (uuid: string) => {
     setPicked(storageDevices.find((device) => device.uuid === uuid) ?? null);
-    setDialogOpen(true);
   };
-  const handleCloseDialog = () => setDialogOpen(false);
+  const handleBack = () => setPicked(null);
   const handlePickFolder = () =>
     pickFolder.mutate(undefined, {
       onSuccess: (folder) => {
         if (!folder) return;
         setPicked(folder);
-        setDialogOpen(true);
       },
     });
 
@@ -81,7 +78,7 @@ export function StorageDevicePicker() {
     return (
       <RadioCardGroup
         aria-label="Storage devices"
-        value={isDialogOpen && picked ? picked.uuid : null}
+        value={null}
         onChange={handlePick}
         gridClassName={GRID_CLASS}
       >
@@ -110,6 +107,14 @@ export function StorageDevicePicker() {
     );
   };
 
+  if (picked) {
+    return (
+      <Card className="max-w-xl p-5">
+        <DeviceAddForm key={picked.uuid} storageDevice={picked} onCancel={handleBack} />
+      </Card>
+    );
+  }
+
   return (
     <div>
       {storage.isError ? (
@@ -134,7 +139,6 @@ export function StorageDevicePicker() {
       </div>
       {renderStorage()}
       {renderPhones()}
-      <DeviceAddDialog storageDevice={picked} isOpen={isDialogOpen} onClose={handleCloseDialog} />
     </div>
   );
 }

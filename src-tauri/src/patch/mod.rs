@@ -84,7 +84,7 @@ pub fn patch_rom(conn: &Connection, rom_id: &str, patch_path: &Path) -> Result<P
         .map_err(|err| format!("Couldn't save the patched game: {err}"))?;
     if let Err(err) = import::add_rom(conn, &draft) {
         let _ = storage::remove_file(&target_path);
-        return Err(err);
+        return Err(err.reason);
     }
     let id = conn
         .query_row(
@@ -193,7 +193,7 @@ mod tests {
             let path = self.path(name);
             fs::write(&path, data).unwrap();
             let draft = import::draft_for_bytes("snes", &path, data.to_vec()).unwrap();
-            import::add_rom(&self.conn, &draft).unwrap();
+            assert!(import::add_rom(&self.conn, &draft).is_ok());
             self.id_of(&path)
         }
 
@@ -258,7 +258,7 @@ mod tests {
             rom_filename: "Quest (Japan).sfc".into(),
             ..import::draft_for_bytes("snes", &zip, source.clone()).unwrap()
         };
-        import::add_rom(&lib.conn, &draft).unwrap();
+        assert!(import::add_rom(&lib.conn, &draft).is_ok());
         let patch = lib.write_patch("Eng.ups", &ups(&source, &translated(&source)));
 
         let patched = patch_rom(&lib.conn, &lib.id_of(&zip), &patch).unwrap();

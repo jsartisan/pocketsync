@@ -1,16 +1,19 @@
 import type { SystemCode } from '@/types/system';
 
-export type RomRegion =
-  | 'USA'
-  | 'Europe'
-  | 'Japan'
-  | 'World'
-  | 'Asia'
-  | 'Korea'
-  | 'China'
-  | 'Australia'
-  | 'Brazil'
-  | 'Canada';
+export const ROM_REGIONS = [
+  'USA',
+  'Europe',
+  'Japan',
+  'World',
+  'Asia',
+  'Korea',
+  'China',
+  'Australia',
+  'Brazil',
+  'Canada',
+] as const;
+
+export type RomRegion = (typeof ROM_REGIONS)[number];
 
 export interface Rom {
   id: string;

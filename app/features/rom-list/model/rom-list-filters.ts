@@ -1,5 +1,5 @@
 import type { Rom } from '@/types/rom';
-import type { SystemCode } from '@/types/system';
+import type { CollectionFilters } from '@/types/settings';
 import {
   anyOf,
   byAchievements,
@@ -15,13 +15,7 @@ import {
 export type AchievementValue = NonNullable<AchievementFilter>;
 export type AvailabilityValue = NonNullable<AvailabilityFilter>;
 
-export type RomListFilters = {
-  query: string;
-  systems: SystemCode[];
-  regions: string[];
-  achievements: AchievementValue[];
-  availability: AvailabilityValue[];
-};
+export type RomListFilters = CollectionFilters & { query: string };
 
 export const EMPTY_FILTERS: RomListFilters = {
   query: '',
@@ -50,6 +44,16 @@ export function activeFilterCount(filters: RomListFilters) {
   if (filters.achievements.length) count += 1;
   if (filters.availability.length) count += 1;
   return count;
+}
+
+/** The chips of `filters`, the part a smart collection saves. */
+export function collectionFilters({
+  systems,
+  regions,
+  achievements,
+  availability,
+}: RomListFilters) {
+  return { systems, regions, achievements, availability };
 }
 
 /** Sorts by name and applies every filter, summing the size of what is left. */

@@ -38,7 +38,8 @@ pub fn plan_install(emulator: &EmulatorDef) -> Result<AppInstall, InstallError> 
 pub struct LaunchIntent {
     #[serde(rename = "packageName")]
     pub package: String,
-    pub activity: String,
+    /// Activities to try in order. Versions of one app can name their activity differently.
+    pub activities: Vec<String>,
     pub action: Option<String>,
     pub category: Option<String>,
     pub data: Option<String>,
@@ -58,13 +59,17 @@ pub fn launch_intent(player: Player, rom_path: &str) -> Option<LaunchIntent> {
         Player::Standalone(_) => "",
     };
     let fill = |value: &String| value.replace("{romPath}", rom_path).replace("{core}", core);
-    let activity = match launch.activity.strip_prefix('.') {
-        Some(_) => format!("{}{}", app.package, launch.activity),
-        None => launch.activity.clone(),
+    let qualify = |activity: &String| match activity.strip_prefix('.') {
+        Some(_) => format!("{}{activity}", app.package),
+        None => activity.clone(),
     };
+    let activities = std::iter::once(&launch.activity)
+        .chain(&launch.fallback_activities)
+        .map(qualify)
+        .collect();
     Some(LaunchIntent {
         package: app.package.clone(),
-        activity,
+        activities,
         action: launch.action.clone(),
         category: launch.category.clone(),
         data: launch.data.as_ref().map(fill),
@@ -213,8 +218,31 @@ pub mod plugin {
 
 #[cfg(test)]
 mod tests {
-    use super::super::catalog::EmulatorId;
+    use super::super::catalog::{EmulatorId, SystemFilesFolder};
     use super::*;
+
+    #[test]
+    fn copies_the_bios_files_retroarch_cores_read_into_its_system_folder() {
+        let spec = emulator(EmulatorId::Retroarch)
+            .android
+            .as_ref()
+            .unwrap()
+            .system_files
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            spec.into,
+            SystemFilesFolder::Folder("/storage/emulated/0/RetroArch/system".into())
+        );
+        let files = app_files(&spec.copy, |path| path == "gba_bios.bin", |_| None);
+        assert_eq!(
+            files,
+            [AppFile {
+                from: "gba_bios.bin".into(),
+                to: "gba_bios.bin".into()
+            }]
+        );
+    }
 
     #[test]
     fn copies_edens_keys_and_each_firmware_file_the_library_has() {
@@ -255,8 +283,8 @@ mod tests {
         .unwrap();
         assert_eq!(intent.package, "com.retroarch.aarch64");
         assert_eq!(
-            intent.activity,
-            "com.retroarch.browser.retroactivity.RetroActivityFuture"
+            intent.activities,
+            ["com.retroarch.browser.retroactivity.RetroActivityFuture"]
         );
         assert_eq!(
             intent.extras["LIBRETRO"],
@@ -273,8 +301,8 @@ mod tests {
         let duckstation =
             launch_intent(Player::Standalone(EmulatorId::Duckstation), "/x/Crash.chd").unwrap();
         assert_eq!(
-            duckstation.activity,
-            "com.github.stenzek.duckstation.EmulationActivity"
+            duckstation.activities,
+            ["com.github.stenzek.duckstation.EmulationActivity"]
         );
         assert_eq!(duckstation.extras["bootPath"], "{romUri}");
         assert!(!duckstation.bool_extras["resumeState"]);

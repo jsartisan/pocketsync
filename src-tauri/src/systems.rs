@@ -98,6 +98,33 @@ pub fn system_for_folder(folder_name: &str) -> Option<&'static str> {
         .map(|system| system.code.as_str())
 }
 
+/// Folders that hold emulator files rather than games, wherever they sit in a scanned tree: the
+/// library's own `bios`, `saves` and `media`, ES-DE's media, and the data Cemu and other emulators
+/// keep next to their games. A folder named after a system is never one of them.
+const NON_GAME_FOLDERS: &[&str] = &[
+    "bios",
+    "saves",
+    "states",
+    "media",
+    "downloaded_media",
+    "screenshots",
+    "pocketsync",
+    "tools",
+    "storage",
+    "hdpacks",
+    "graphicpacks",
+    "mlc01",
+    "shadercache",
+    "controllerprofiles",
+    "gamelists",
+    "themes",
+];
+
+pub fn is_non_game_folder(folder_name: &str) -> bool {
+    let name = folder_name.to_lowercase();
+    NON_GAME_FOLDERS.contains(&name.as_str()) && system_for_folder(&name).is_none()
+}
+
 /// The nearest enclosing system folder wins when that system accepts the extension, otherwise
 /// the extension decides on its own when only one system uses it.
 pub fn classify_rom_file(rom_filename: &str, folder_system: Option<&str>) -> Option<&'static str> {

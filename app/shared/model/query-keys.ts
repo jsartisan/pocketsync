@@ -29,6 +29,8 @@ export const queryKeys = {
   },
   organize: {
     last: () => ['organize', 'last'] as const,
+    unavailableReason: (libraryPath: string) =>
+      ['organize', 'unavailable-reason', libraryPath] as const,
   },
   darkMode: ['dark-mode'] as const,
 };
