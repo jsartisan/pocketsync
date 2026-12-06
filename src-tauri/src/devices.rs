@@ -33,8 +33,8 @@ pub struct MountedDisk {
     pub removable: bool,
 }
 
-/// Removable drives with a filesystem.
-pub fn list_storage() -> Vec<StorageDevice> {
+/// Removable drives with a filesystem, except the drive that holds the library.
+pub fn list_storage(library: Option<&Path>) -> Vec<StorageDevice> {
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let mounted = disks.list().iter().map(|disk| MountedDisk {
         device: disk.name().to_string_lossy().into_owned(),
@@ -43,7 +43,7 @@ pub fn list_storage() -> Vec<StorageDevice> {
         total_bytes: disk.total_space(),
         removable: disk.is_removable(),
     });
-    removable_storage(mounted, &block_device_facts)
+    removable_storage(mounted, library, &block_device_facts)
 }
 
 pub struct BlockFacts {
@@ -55,11 +55,15 @@ pub struct BlockFacts {
 
 pub fn removable_storage(
     disks: impl IntoIterator<Item = MountedDisk>,
+    library: Option<&Path>,
     facts: &dyn Fn(&str) -> BlockFacts,
 ) -> Vec<StorageDevice> {
     let mut found = Vec::new();
     for disk in disks {
         if !disk.removable {
+            continue;
+        }
+        if library.is_some_and(|library| library.starts_with(&disk.mount)) {
             continue;
         }
         let facts = facts(&disk.device);
@@ -434,7 +438,7 @@ mod tests {
             label: None,
             protocol: "usb".into(),
         };
-        let found = removable_storage(disks, &facts);
+        let found = removable_storage(disks, None, &facts);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label, "Unnamed Device");
         assert_eq!(found[0].uuid, "ABCD-1234");
@@ -442,6 +446,34 @@ mod tests {
         let json = serde_json::to_value(&found[0]).unwrap();
         assert_eq!(json["type"], "part");
         assert_eq!(json["fsType"], "vfat");
+    }
+
+    #[test]
+    fn leaves_out_the_drive_that_holds_the_library() {
+        let disk = |mount: &str| MountedDisk {
+            device: mount.into(),
+            fs_type: "exfat".into(),
+            mount: mount.into(),
+            total_bytes: 1000,
+            removable: true,
+        };
+        let disks = vec![
+            disk("/Volumes/Pawan's SSD"),
+            disk("/Volumes/Pawan's SSD 2"),
+            disk("/Volumes/SD"),
+        ];
+        let facts = |device: &str| BlockFacts {
+            kind: "part".into(),
+            uuid: None,
+            label: Some(device.into()),
+            protocol: String::new(),
+        };
+        let library = Path::new("/Volumes/Pawan's SSD/Emulation");
+        let mounts: Vec<String> = removable_storage(disks, Some(library), &facts)
+            .into_iter()
+            .map(|found| found.mount)
+            .collect();
+        assert_eq!(mounts, ["/Volumes/Pawan's SSD 2", "/Volumes/SD"]);
     }
 
     #[test]
