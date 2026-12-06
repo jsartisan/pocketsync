@@ -4,6 +4,7 @@ export const queryKeys = {
     list: () => [...queryKeys.roms.all, 'list'] as const,
     stats: () => [...queryKeys.roms.all, 'stats'] as const,
     metadata: (romId: string) => [...queryKeys.roms.all, 'metadata', romId] as const,
+    installed: () => [...queryKeys.roms.all, 'installed'] as const,
   },
   devices: {
     all: ['devices'] as const,

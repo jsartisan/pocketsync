@@ -137,6 +137,15 @@ export interface EmulatorApi {
   play(romId: string): Promise<PlayResult>;
   /** Downloads the emulator's official build and installs it. Does nothing when it is installed. */
   install(emulatorId: EmulatorId): Promise<ApiResult<void>>;
+  /**
+   * Installs the game on this device: its emulator when missing, then a copy of the game with its
+   * BIOS, media and saves in the local library. Play uses the copy from then on.
+   */
+  installGame(romId: string): Promise<ApiResult<void>>;
+  /** Deletes the game's local copy, after its saves reach the library. The library's file stays. */
+  removeGame(romId: string): Promise<ApiResult<void>>;
+  /** IDs of the games installed on this device. */
+  installedGames(): Promise<string[]>;
 }
 
 export interface RetroAchievementsApi {
