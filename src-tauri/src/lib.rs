@@ -686,6 +686,11 @@ pub fn run() {
             app.manage(CrashReporting(crash::init(crash_reporting)));
 
             let conn = db::open(&db_path)?;
+            match library::prune_text_rows(&conn) {
+                Ok(0) => {}
+                Ok(pruned) => log::info!("Removed {pruned} text files imported as ROMs"),
+                Err(err) => log::error!("Failed to prune text rows: {err}"),
+            }
             app.manage(Db(Mutex::new(conn)));
             app.manage(DataPaths { db_path });
             app.manage(Secrets(Box::new(secrets::Keyring)));

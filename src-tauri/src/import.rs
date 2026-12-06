@@ -255,7 +255,7 @@ fn import_archive(
 }
 
 /// A file whose first KB has no control characters is text, such as a cheat list named `.gb`.
-fn is_plain_text(data: &[u8]) -> bool {
+pub(crate) fn is_plain_text(data: &[u8]) -> bool {
     let sample = &data[..data.len().min(TEXT_SNIFF_LENGTH)];
     !sample.is_empty()
         && sample
@@ -662,6 +662,26 @@ mod tests {
             )]
         );
         assert!(lib.rows().is_empty());
+    }
+
+    #[test]
+    fn readme_files_in_system_folders_are_not_imported_as_genesis_games() {
+        let lib = library();
+        let roms = lib.roms();
+        for folder in ["wiiu", "retroarch", "genesis"] {
+            fs::create_dir_all(roms.join(folder)).unwrap();
+            fs::write(
+                roms.join(folder).join("README.md"),
+                "# Put your games here\n\nCafé ✓ — see https://es-de.org\n",
+            )
+            .unwrap();
+        }
+        fs::write(roms.join("genesis/Sonic.md"), rom_bytes(1)).unwrap();
+        let (result, _) = lib.import();
+        assert_eq!(result.total_processed, 1);
+        let rows = lib.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "Sonic.md");
     }
 
     #[test]

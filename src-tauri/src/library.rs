@@ -160,6 +160,45 @@ pub fn remove_roms(conn: &Connection, ids: &[String], delete_file: bool) -> rusq
     Ok(())
 }
 
+const TEXT_ROWS_PRUNED: &str = "textRowsPruned";
+
+/// Removes rows that an older import added for text files, such as a `README.md` taken for a
+/// Genesis game. Only the rows go; the files stay. It runs once per library, and rows whose file
+/// can't be read now (a disconnected drive) are kept.
+pub fn prune_text_rows(conn: &Connection) -> rusqlite::Result<usize> {
+    if crate::settings::get_value(conn, TEXT_ROWS_PRUNED)?.is_some() {
+        return Ok(0);
+    }
+    let rows: Vec<(String, String)> = conn
+        .prepare("SELECT id, filePath FROM roms")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut delete = conn.prepare("DELETE FROM roms WHERE id = ?1")?;
+    let mut pruned = 0;
+    for (id, path) in rows {
+        let Some(head) = read_head(Path::new(&path)) else {
+            continue;
+        };
+        if crate::import::is_plain_text(&head) {
+            delete.execute([&id])?;
+            pruned += 1;
+        }
+    }
+    crate::settings::set_value(conn, TEXT_ROWS_PRUNED, "1")?;
+    Ok(pruned)
+}
+
+fn read_head(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(1024);
+    std::fs::File::open(path)
+        .ok()?
+        .take(1024)
+        .read_to_end(&mut head)
+        .ok()?;
+    Some(head)
+}
+
 /// The fields of a ROM the renderer edits. Missing fields keep their value.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -319,6 +358,33 @@ mod tests {
         )
         .unwrap();
         (dir, conn)
+    }
+
+    #[test]
+    fn prunes_rows_for_text_files_once_and_keeps_roms_and_unreadable_files() {
+        let (dir, conn) = seeded();
+        std::fs::write(dir.path().join("Tetris.gb"), b"\x00\x01rom").unwrap();
+        let readme = dir.path().join("README.md");
+        std::fs::write(&readme, "# Wii U games go here\n").unwrap();
+        conn.execute(
+            "INSERT INTO roms (id, createdAt, updatedAt, system, displayName, region, filePath, filename,
+             romFilename, size, md5, fileCrc32, verified) VALUES ('readme', 1, 2, 'genesis', 'Readme',
+             'Unknown', ?1, 'README.md', 'README.md', 22, 'readme', 'crc', 0)",
+            [readme.to_str()],
+        )
+        .unwrap();
+        assert_eq!(prune_text_rows(&conn).unwrap(), 1);
+        let ids: Vec<String> = list_roms(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|rom| rom.id)
+            .collect();
+        assert_eq!(ids.len(), 3);
+        assert!(!ids.contains(&"readme".to_string()));
+        assert!(readme.exists());
+
+        std::fs::write(dir.path().join("Tetris.gb"), b"now text").unwrap();
+        assert_eq!(prune_text_rows(&conn).unwrap(), 0);
     }
 
     #[test]
