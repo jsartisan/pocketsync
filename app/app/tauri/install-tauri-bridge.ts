@@ -31,6 +31,7 @@ import type {
   SystemFiles,
 } from '@/types/emulator';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
+import type { SavesReport } from '@/types/saves';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
 
 type WireDates<T> = Omit<T, 'createdAt' | 'updatedAt'> & {
@@ -54,6 +55,11 @@ async function apiResult<T>(command: Promise<T>, userMessage: string): Promise<A
     return { success: false, error: String(error), userMessage };
   }
 }
+
+/** Tauri rejects with the command's error string; the renderer reads `error.message`. */
+const rejectWithError = (message: unknown): never => {
+  throw new Error(String(message));
+};
 
 /** Subscribes to a Rust event and hands back an unsubscribe function synchronously. */
 function subscribe<T>(event: string, callback: (payload: T) => void) {
@@ -150,6 +156,14 @@ export function installTauriBridge() {
       }),
     cancel: () => invoke('sync_cancel'),
     onProgress: (callback) => subscribe<SyncStatus>('sync:progress', callback),
+  };
+
+  window.saves = {
+    preview: (deviceId) =>
+      invoke<SavesReport>('saves_preview', { deviceId }).catch(rejectWithError),
+    sync: (deviceId) => invoke<SavesReport>('saves_sync', { deviceId }).catch(rejectWithError),
+    resolve: (deviceId, key, keep) =>
+      invoke<void>('saves_resolve', { deviceId, key, keep }).catch(rejectWithError),
   };
 
   window.db = {

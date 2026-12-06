@@ -40,6 +40,9 @@ pub struct DeviceProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) artwork_config: Option<Value>,
     pub(crate) system_mappings: BTreeMap<String, SystemMapping>,
+    /// Where the device's emulators keep saves and states, which sync both ways with the library.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) save_locations: Vec<crate::saves::SaveLocation>,
     #[serde(default)]
     pub(crate) is_built_in: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,6 +75,7 @@ fn custom(conn: &Connection) -> rusqlite::Result<Vec<DeviceProfile>> {
             bios_base_path: None,
             description: None,
             artwork_config: None,
+            save_locations: Vec::new(),
             is_built_in: false,
         })
     })?;

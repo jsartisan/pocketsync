@@ -1,6 +1,8 @@
 import { proxy, ref, useSnapshot, type Snapshot } from 'valtio';
 
 import type { SyncOptions, SyncStatus } from '@/types/electron-api';
+import { queryClient } from '@/shared/lib/query-client';
+import { queryKeys } from '@/shared/model/query-keys';
 
 export type SyncRun = {
   deviceId: string;
@@ -62,6 +64,7 @@ export const syncActions = {
       run.status = ref({ ...run.status, phase: 'error' });
     } finally {
       unsubscribe();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.devices.saves(deviceId) });
     }
   },
   cancel: () => void window.sync.cancel(),

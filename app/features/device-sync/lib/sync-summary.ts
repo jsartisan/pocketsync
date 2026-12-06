@@ -1,6 +1,7 @@
 import type { ElementType } from 'react';
 import {
   IconAlertTriangle,
+  IconArrowsExchange,
   IconBan,
   IconCheck,
   IconCircleMinus,
@@ -9,11 +10,19 @@ import {
 } from '@tabler/icons-react';
 
 import type { SyncStatus } from '@/types/electron-api';
+import { describeSyncedSaves } from '@/entities/device/lib/saves-summary';
 
 export type SyncSummaryMessage = { icon?: ElementType; text: string };
 
 /** Sums up a finished sync in a few lines, grouping skipped files by reason. */
 export function summarizeSync(status: SyncStatus): SyncSummaryMessage[] {
+  const saves: SyncSummaryMessage[] = status.saves
+    ? [{ icon: IconArrowsExchange, text: describeSyncedSaves(status.saves) }]
+    : [];
+  return [...summarizeRoms(status), ...saves];
+}
+
+function summarizeRoms(status: SyncStatus): SyncSummaryMessage[] {
   const total = status.totalFiles;
   const failed = status.filesFailed.length;
 

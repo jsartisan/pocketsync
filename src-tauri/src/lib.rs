@@ -19,6 +19,7 @@ mod profiles;
 mod retroachievements;
 mod rhash;
 mod rom_names;
+mod saves;
 mod scan_cache;
 mod secrets;
 mod settings;
@@ -335,12 +336,15 @@ async fn sync_start(
     blocking(move || {
         let state = app.state::<sync::SyncState>();
         let db = app.state::<Db>();
+        let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
         let load = || {
             let conn = db
                 .0
                 .lock()
                 .map_err(|_| sync::SyncError::new("Sync failed: The database lock is poisoned"))?;
-            sync::load_source(&conn, &device_id)
+            let library_root = emulators::library_root(&conn, &data_dir)
+                .map_err(|err| sync::SyncError::new(format!("Sync failed: {err}")))?;
+            sync::load_source(&conn, &device_id, &library_root)
         };
         let mut emit = |status: &sync::SyncStatus| {
             let _ = app.emit("sync:progress", status);
@@ -349,6 +353,53 @@ async fn sync_start(
     })
     .await?
     .map_err(|error| error.message)
+}
+
+fn device_saves(app: &AppHandle, device_id: &str) -> CommandResult<saves::DeviceSaves> {
+    let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+    let db = app.state::<Db>();
+    let conn = lock(&db)?;
+    let library_root = emulators::library_root(&conn, &data_dir).map_err(|err| err.to_string())?;
+    saves::load(&conn, device_id, &library_root)
+}
+
+#[tauri::command]
+async fn saves_preview(app: AppHandle, device_id: String) -> CommandResult<saves::SavesReport> {
+    blocking(move || {
+        let device = device_saves(&app, &device_id)?;
+        Ok(saves::preview(&device.folders, &device.mount))
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn saves_sync(
+    app: AppHandle,
+    sync: State<'_, sync::SyncState>,
+    device_id: String,
+) -> CommandResult<saves::SavesReport> {
+    if sync.is_syncing(&device_id) {
+        return Err("Wait for the sync to this device to finish".into());
+    }
+    blocking(move || {
+        let device = device_saves(&app, &device_id)?;
+        Ok(saves::sync(&device.folders, &device.mount))
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn saves_resolve(
+    app: AppHandle,
+    device_id: String,
+    key: String,
+    keep: saves::Keep,
+) -> CommandResult<()> {
+    blocking(move || {
+        let device = device_saves(&app, &device_id)?;
+        saves::resolve(&device.folders, &device.mount, &key, keep)
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -984,6 +1035,9 @@ pub fn run() {
             device_add_games_to_steam,
             sync_start,
             sync_cancel,
+            saves_preview,
+            saves_sync,
+            saves_resolve,
             emulator_play,
             emulator_install,
             emulator_overview,

@@ -80,6 +80,8 @@ pub struct SyncStatus {
     pub progress_percent: u32,
     pub files_skipped: Vec<SkipReason>,
     pub files_failed: Vec<FailReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saves: Option<crate::saves::SavesReport>,
 }
 
 /// Holds the status and sends a copy to the renderer on every `notify`.
@@ -170,9 +172,15 @@ pub struct SyncSource {
     mount: PathBuf,
     profile: DeviceProfile,
     roms: Vec<Rom>,
+    /// Empty when the profile names no save folders or the library drive is unplugged.
+    saves: Vec<crate::saves::SaveFolder>,
 }
 
-pub fn load_source(conn: &Connection, device_id: &str) -> Result<SyncSource, SyncError> {
+pub fn load_source(
+    conn: &Connection,
+    device_id: &str,
+    library_root: &str,
+) -> Result<SyncSource, SyncError> {
     let db_error = |err: rusqlite::Error| SyncError::new(format!("Sync failed: {err}"));
     let device = devices::find(conn, device_id)
         .map_err(db_error)?
@@ -189,15 +197,22 @@ pub fn load_source(conn: &Connection, device_id: &str) -> Result<SyncSource, Syn
         .into_iter()
         .find(|profile| profile.id == device.profile_id)
         .ok_or_else(|| SyncError::new(format!("Device profile {} not found", device.profile_id)))?;
+    let mount = PathBuf::from(mount);
+    let saves = if library::availability(Path::new(library_root)).exists {
+        crate::saves::folders(&profile, library_root, &mount)
+    } else {
+        Vec::new()
+    };
     Ok(SyncSource {
-        mount: PathBuf::from(mount),
+        mount,
         profile,
         roms: library::list_roms(conn).map_err(db_error)?,
+        saves,
     })
 }
 
 /// Joins a profile path such as `/Roms/` under a mount, the way Node's `path.join` does.
-fn join_under(base: &Path, relative: &str) -> PathBuf {
+pub(crate) fn join_under(base: &Path, relative: &str) -> PathBuf {
     let mut joined = base.to_path_buf();
     for part in relative.split(['/', '\\']).filter(|part| !part.is_empty()) {
         joined.push(part);
@@ -467,12 +482,19 @@ pub fn run(
             progress_percent: 0,
             files_skipped: Vec::new(),
             files_failed: Vec::new(),
+            saves: None,
         },
         emit,
     };
     notifier.phase(Phase::Preparing).notify();
-    let result = load()
-        .and_then(|source| copy_all(&source, tag_ids, options, &state.cancelled, &mut notifier));
+    let result = load().and_then(|source| {
+        copy_all(&source, tag_ids, options, &state.cancelled, &mut notifier)?;
+        if !source.saves.is_empty() {
+            notifier.status.saves = Some(crate::saves::sync(&source.saves, &source.mount));
+            notifier.notify();
+        }
+        Ok(())
+    });
     state.end();
     match result {
         Ok(()) => Ok(notifier.status),
@@ -538,7 +560,7 @@ mod tests {
             "sd",
             &["handheld".to_string()],
             options,
-            || load_source(&lib.conn, "sd"),
+            || load_source(&lib.conn, "sd", lib.dir.path().to_str().unwrap()),
             &mut |status| events.push(status.clone()),
         );
         assert!(
@@ -686,7 +708,7 @@ mod tests {
             "sd",
             &["handheld".to_string()],
             OPTIONS,
-            || load_source(&lib.conn, "sd"),
+            || load_source(&lib.conn, "sd", lib.dir.path().to_str().unwrap()),
             &mut cancel_on_copy,
         )
         .unwrap_err();
@@ -719,6 +741,26 @@ mod tests {
             "zipped: The Game"
         );
         assert_eq!(status["progressPercent"], 100);
+    }
+
+    #[test]
+    fn a_sync_to_a_profile_with_save_folders_brings_device_saves_home() {
+        let lib = library();
+        lib.conn
+            .execute("UPDATE devices SET profileId = 'steamdeck'", [])
+            .unwrap();
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        let save = lib.card.join("Emulation/saves/retroarch/gb/Tetris.srm");
+        std::fs::create_dir_all(save.parent().unwrap()).unwrap();
+        std::fs::write(&save, b"high score").unwrap();
+
+        let status = sync(&lib, OPTIONS).0.unwrap();
+        assert!(lib.card.join("Emulation/roms/gb/Tetris.gb").exists());
+        assert_eq!(status.saves.unwrap().to_library, 1);
+        assert_eq!(
+            std::fs::read(lib.dir.path().join("saves/retroarch/gb/Tetris.srm")).unwrap(),
+            b"high score"
+        );
     }
 
     #[test]
