@@ -38,11 +38,11 @@ Pocketsync is a ROM manager app built using Electron with Vue.js and TypeScript.
 Requires Node 26 LTS (see `.nvmrc`; `nvm use`, `fnm use`, or `mise use node@26`). `pnpm install` refuses other versions via `engineStrict` in `pnpm-workspace.yaml`, and CI reads the same `.nvmrc`.
 
 ```bash
-# Install dependencies
-pnpm install
+# Check and install Node 26, pnpm and dependencies, then start the Electron app
+task dev           # or: pnpm dev
 
-# Start development server
-pnpm start
+# Same, plus Rust and the webview libraries, then start the Tauri build
+task dev:tauri     # or: pnpm dev:tauri
 
 # Build for production
 pnpm package
