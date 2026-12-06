@@ -1,5 +1,4 @@
 import { PageLayout } from '@/widgets/page-layout/ui/PageLayout';
-import { NetworkDeviceCard } from '@/features/device-add/ui/NetworkDeviceCard';
 import { StorageDevicePicker } from '@/features/device-add/ui/StorageDevicePicker';
 
 export function DeviceAddPage() {
@@ -14,7 +13,6 @@ export function DeviceAddPage() {
         </>
       }
     >
-      <NetworkDeviceCard />
       <StorageDevicePicker />
     </PageLayout>
   );

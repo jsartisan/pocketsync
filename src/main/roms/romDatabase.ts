@@ -13,7 +13,7 @@ import { roms, devices, deviceProfiles, integrations } from '@main/db/queries';
 
 import type { Rom, RomDraft, RomDatabaseStats } from '@/types/rom';
 import type { SystemCode } from '@/types/system';
-import { isRemoteDevice, type Device } from '@/types/device';
+import type { Device } from '@/types/device';
 import type { RetroAchievementsConfig } from '@/types/settings';
 import { validateRomExists } from './romValidation';
 
@@ -136,13 +136,11 @@ export async function addDevice(
   const { name, profileId, deviceInfo } = candidate;
   log.debug(`Adding device: ${name}`);
 
-  if (isRemoteDevice(deviceInfo)) {
-    if (!deviceInfo.host || !deviceInfo.hostKey || !deviceInfo.root) {
-      throw new Error('Network device is not paired.');
-    }
-  } else if (!deviceInfo.mount) {
+  // Validate device info
+  if (!deviceInfo.mount) {
     throw new Error('No mount path detected.');
-  } else if (!deviceInfo.size || deviceInfo.size <= 0) {
+  }
+  if (!deviceInfo.size || deviceInfo.size <= 0) {
     throw new Error('Invalid device size.');
   }
   if (!profileId) {

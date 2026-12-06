@@ -6,10 +6,10 @@ import { SyncError } from '@/errors';
 import type { SyncOptions, SyncStatus, SyncSkipReason, SyncFailReason } from '@/types/electron-api';
 import { getDeviceProfile, listRoms } from '../roms/romDatabase';
 import { devices } from '@main/db/queries';
-import { openSyncTarget, type SyncTarget } from '@main/devices/syncTarget';
+import { crc32sum } from '../roms/romUtils';
 
 import type { DeviceProfile } from '@romie/device-profiles';
-import { isRemoteDevice, type Device } from '@/types/device';
+import type { Device } from '@/types/device';
 import type { Rom } from '@/types/rom';
 
 type SyncNotifier = ReturnType<typeof createSyncNotifier>;
@@ -44,7 +44,6 @@ async function startSync(
   syncingDeviceId = deviceId;
   const startTime = Date.now();
   const syncStatus = createSyncNotifier();
-  let target: SyncTarget | null = null;
 
   log.info(`Starting sync operation for device ${deviceId} with tags: ${tagIds.join(', ')}`);
   log.info(
@@ -57,11 +56,10 @@ async function startSync(
 
     const device = await validateDevice(deviceId);
     const profile = await validateProfile(device.profileId);
-    target = await openTarget(device);
 
     // Step 2: Preparation
     if (options.cleanDestination) {
-      await cleanDestination(target, profile);
+      await cleanDestination(device, profile);
     }
 
     // Step 3: Get and filter ROMs
@@ -78,12 +76,11 @@ async function startSync(
     }
 
     // Step 4: Copy ROMs
-    await copyRoms(filteredRoms, target, profile, options, syncStatus);
+    await copyRoms(filteredRoms, device, profile, options, syncStatus);
 
-    // Step 5: Clean up macOS hidden files, which only a mounted drive collects
-    if (!isRemoteDevice(device.deviceInfo)) {
-      await cleanMacOSHiddenFiles(target.resolve(profile.romBasePath));
-    }
+    // Step 5: Clean up macOS hidden files
+    const destinationPath = path.join(device.deviceInfo.mount, profile.romBasePath);
+    await cleanMacOSHiddenFiles(destinationPath);
 
     // Complete
     const duration = Date.now() - startTime;
@@ -112,7 +109,6 @@ async function startSync(
     throw syncError;
   } finally {
     syncingDeviceId = null;
-    await target?.close();
   }
 
   return syncStatus.status;
@@ -136,18 +132,21 @@ async function validateDevice(deviceId: string): Promise<Device> {
     throw new SyncError(`Device with id ${deviceId} not found`);
   }
 
-  return device;
-}
-
-async function openTarget(device: Device): Promise<SyncTarget> {
-  try {
-    const target = await openSyncTarget(device);
-    log.info(`Device validated: ${device.name} at ${target.description}`);
-    return target;
-  } catch (error) {
-    log.error(`Device ${device.name} is not reachable`, error);
-    throw new SyncError(`Device ${device.name} is not reachable: ${toErrorMessage(error)}`);
+  if (!device.deviceInfo.mount) {
+    log.error(`Device ${device.name} has no mount path`);
+    throw new SyncError(`Device ${device.name} has no mount path`);
   }
+
+  // Check if mount path is accessible
+  try {
+    await fs.access(device.deviceInfo.mount);
+    log.info(`Device validated: ${device.name} at ${device.deviceInfo.mount}`);
+  } catch (error) {
+    log.error(`Mount path not accessible: ${device.deviceInfo.mount}`, error);
+    throw new SyncError(`Device mount path ${device.deviceInfo.mount} is not accessible`);
+  }
+
+  return device;
 }
 
 async function validateProfile(profileId: string): Promise<DeviceProfile> {
@@ -164,13 +163,13 @@ async function validateProfile(profileId: string): Promise<DeviceProfile> {
   return profile;
 }
 
-async function cleanDestination(target: SyncTarget, profile: DeviceProfile): Promise<void> {
-  const destinationPath = target.resolve(profile.romBasePath);
+async function cleanDestination(device: Device, profile: DeviceProfile): Promise<void> {
+  const destinationPath = path.join(device.deviceInfo.mount, profile.romBasePath);
 
   log.info(`Cleaning destination: ${destinationPath}`);
 
   try {
-    await target.remove(destinationPath);
+    await fs.rm(destinationPath, { recursive: true, force: true });
     log.info(`Destination cleaned successfully`);
   } catch (error) {
     log.error(`Failed to clean destination: ${toErrorMessage(error)}`);
@@ -241,14 +240,14 @@ export function filterRomsForSync(
 
 async function copyRoms(
   filteredRoms: Rom[],
-  target: SyncTarget,
+  device: Device,
   profile: DeviceProfile,
   options: SyncOptions,
   syncStatus: SyncNotifier
 ): Promise<void> {
   syncStatus.setPhase('copying').notify();
 
-  log.info(`Starting copy of ${filteredRoms.length} ROMs to ${target.description}`);
+  log.info(`Starting copy of ${filteredRoms.length} ROMs to ${device.name}`);
 
   for (let i = 0; i < filteredRoms.length; i++) {
     // TODO: This singleton pattern needs to be removed if we ever support multiple syncs at once
@@ -279,8 +278,8 @@ async function copyRoms(
       : sourceFilename;
     const safeFilename = sanitizeFilename(destinationFilename);
 
-    const destinationDir = target.resolve(profile.romBasePath, systemMapping.folderName);
-    const destinationPath = target.resolve(
+    const destinationPath = path.join(
+      device.deviceInfo.mount,
       profile.romBasePath,
       systemMapping.folderName,
       safeFilename
@@ -288,9 +287,13 @@ async function copyRoms(
 
     log.debug(`Processing ROM ${i + 1}/${filteredRoms.length}: ${rom.displayName}`);
 
-    await target.mkdirp(destinationDir);
+    // Create destination directory if needed
+    const destinationDir = path.dirname(destinationPath);
+    await fs.mkdir(destinationDir, { recursive: true });
 
-    if (await target.exists(destinationPath)) {
+    // Skip if destination exists
+    try {
+      await fs.access(destinationPath);
       log.debug(`Skipping existing file: ${rom.filename}`);
       syncStatus
         .addSkipped({
@@ -300,13 +303,15 @@ async function copyRoms(
         })
         .incrementProcessed()
         .notify();
-      continue;
+      continue; // File already exists, skip
+    } catch {
+      // File doesn't exist, proceed with copy
     }
 
     // Copy file
     try {
       log.debug(`Copying: ${rom.filePath} -> ${destinationPath}`);
-      await target.copyFile(rom.filePath, destinationPath);
+      await fs.copyFile(rom.filePath, destinationPath);
       log.debug(`Copy completed: ${rom.filename}`);
     } catch (error) {
       log.error(`Copy failed for ${rom.filename}: ${toErrorMessage(error)}`);
@@ -324,12 +329,14 @@ async function copyRoms(
     if (options.verifyFiles) {
       try {
         log.debug(`Verifying checksum for: ${rom.filename}`);
-        if (!(await target.verify(rom, destinationPath))) {
+        const copiedCrc32 = await crc32sum({ filePath: destinationPath });
+
+        if (copiedCrc32 !== rom.fileCrc32) {
           log.error(`Checksum mismatch for ${rom.filename}`);
 
           // Delete the corrupted file
           try {
-            await target.remove(destinationPath);
+            await fs.unlink(destinationPath);
             log.debug(`Deleted corrupted file: ${destinationPath}`);
           } catch (deleteError) {
             log.warn(`Failed to delete corrupted file: ${toErrorMessage(deleteError)}`);
@@ -351,7 +358,7 @@ async function copyRoms(
 
         // Delete the file since we can't verify it
         try {
-          await target.remove(destinationPath);
+          await fs.unlink(destinationPath);
           log.debug(`Deleted unverifiable file: ${destinationPath}`);
         } catch (deleteError) {
           log.warn(`Failed to delete unverifiable file: ${toErrorMessage(deleteError)}`);

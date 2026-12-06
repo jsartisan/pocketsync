@@ -17,8 +17,7 @@ export default defineConfig({
   build: {
     sourcemap: true,
     rollupOptions: {
-      // ssh2 loads these optional native speedups in a try/catch and runs without them.
-      external: ['better-sqlite3', 'node-rcheevos', 'cpu-features', /sshcrypto\.node$/],
+      external: ['better-sqlite3', 'node-rcheevos'],
     },
   },
   plugins: [...sentryPlugins()],

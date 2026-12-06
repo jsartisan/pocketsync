@@ -68,7 +68,7 @@ export const integrationsQueries = {
  * on Linux's `basic_text` backend, which encrypts with a hard-coded password.
  * That's no better than plain text, so treat it as unavailable.
  */
-export async function isSecureStorageAvailable() {
+async function isSecureStorageAvailable() {
   if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
   return process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text';
 }

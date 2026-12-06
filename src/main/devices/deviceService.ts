@@ -6,15 +6,8 @@ import { addDevice, addDeviceProfile } from '@main/roms/romDatabase';
 import { devices } from '@main/db/queries';
 import { isDeviceSyncing } from '@main/ipc/sync';
 import { AppError } from '@/errors';
-import { openNetworkDevice, pairNetworkDevice as pair, readRemoteSpace } from './networkDevice';
 
-import {
-  isRemoteDevice,
-  type Device,
-  type PairNetworkDeviceRequest,
-  type RemoteDevice,
-  type StorageDevice,
-} from '@/types/device';
+import type { Device, StorageDevice } from '@/types/device';
 import type { DeviceMountStatus, ApiResult } from '@/types/electron-api';
 import type { DeviceProfile, DeviceProfileDraft } from '@romie/device-profiles';
 
@@ -66,32 +59,6 @@ export async function createDevice(data: Device): Promise<Device> {
   }
 }
 
-/** Pairs a device over SSH and saves it. Errors come back as a message the form can show. */
-export async function pairNetworkDevice({
-  name,
-  profileId,
-  ...input
-}: PairNetworkDeviceRequest): Promise<ApiResult<Device>> {
-  try {
-    const deviceInfo = await pair(input);
-    return { success: true, data: await addDevice({ name, profileId, deviceInfo }) };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    log.error(`Pairing ${input.host} failed: ${message}`);
-    return { success: false, error: message, userMessage: pairingMessage(message) };
-  }
-}
-
-function pairingMessage(message: string): string {
-  if (/authentication/i.test(message)) return 'Wrong username or password.';
-  if (/ENOTFOUND|EAI_AGAIN/.test(message))
-    return 'No device answered at that name on this network.';
-  if (/ECONNREFUSED/.test(message)) return 'The device refused the connection. Is SSH turned on?';
-  if (/timed out|ETIMEDOUT|EHOSTUNREACH/i.test(message))
-    return 'The device did not answer. Is it awake and on the same Wi-Fi?';
-  return message;
-}
-
 export async function removeDevice(id: string): Promise<ApiResult<void>> {
   if (isDeviceSyncing(id)) {
     return {
@@ -124,13 +91,7 @@ export async function checkDeviceMount(deviceId: string): Promise<DeviceMountSta
     const deviceList = devices.list();
     const device = deviceList.find((d) => d.id === deviceId);
 
-    if (!device) {
-      return { accessible: false };
-    }
-    if (isRemoteDevice(device.deviceInfo)) {
-      return await checkNetworkDevice(device.deviceInfo);
-    }
-    if (!device.deviceInfo.mount) {
+    if (!device || !device.deviceInfo.mount) {
       return { accessible: false };
     }
 
@@ -149,7 +110,16 @@ export async function checkDeviceMount(deviceId: string): Promise<DeviceMountSta
       const fsInfo = fileSystems.find((fs) => fs.mount === mountPath);
 
       if (fsInfo) {
-        return spaceStatus(fsInfo.available, fsInfo.size);
+        const freeGB = (fsInfo.available / (1000 * 1000 * 1000)).toFixed(1);
+        const totalGB = (fsInfo.size / (1000 * 1000 * 1000)).toFixed(1);
+
+        return {
+          accessible: true,
+          freeSpace: `${freeGB} GB`,
+          totalSpace: `${totalGB} GB`,
+          freeBytes: fsInfo.available,
+          totalBytes: fsInfo.size,
+        };
       }
     } catch (error) {
       log.warn(`Failed to get storage info for ${mountPath}:`, error);
@@ -159,32 +129,6 @@ export async function checkDeviceMount(deviceId: string): Promise<DeviceMountSta
     return { accessible: true };
   } catch (error) {
     log.error(`Failed to check device mount for ${deviceId}:`, error);
-    return { accessible: false };
-  }
-}
-
-function spaceStatus(freeBytes: number, totalBytes: number): DeviceMountStatus {
-  const toGB = (bytes: number) => `${(bytes / (1000 * 1000 * 1000)).toFixed(1)} GB`;
-  return {
-    accessible: true,
-    freeSpace: toGB(freeBytes),
-    totalSpace: toGB(totalBytes),
-    freeBytes,
-    totalBytes,
-  };
-}
-
-async function checkNetworkDevice(device: RemoteDevice): Promise<DeviceMountStatus> {
-  try {
-    const session = await openNetworkDevice(device);
-    try {
-      const { freeBytes, totalBytes } = await readRemoteSpace(session, device.root);
-      return spaceStatus(freeBytes, totalBytes);
-    } finally {
-      session.close();
-    }
-  } catch (error) {
-    log.warn(`Network device ${device.host} is not reachable:`, error);
     return { accessible: false };
   }
 }
