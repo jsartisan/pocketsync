@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'ui/components/Toast';
 
 import { queryKeys } from '@/shared/model/query-keys';
-import type { ApiResult } from '@/types/electron-api';
+import type { ApiResult, EmulatorMissing, PlayResult } from '@/types/electron-api';
 import type { Rom } from '@/types/rom';
 
 /** Every ROM write changes the list and the sidebar counts, so each one refetches both. */
@@ -54,23 +54,38 @@ function unwrap(result: ApiResult<void>): void {
   if (!result.success) throw new Error(result.userMessage ?? result.error, { cause: result.error });
 }
 
-const INSTALL_TOAST_ID = 'install-retroarch';
+/** A launch that needs an emulator installed first. */
+class EmulatorMissingError extends Error {
+  readonly emulator: EmulatorMissing['emulator'];
 
-/** Installs RetroArch, then plays the ROM that found it missing. */
+  constructor(result: EmulatorMissing) {
+    super(result.userMessage, { cause: result.error });
+    this.emulator = result.emulator;
+  }
+}
+
+function unwrapPlay(result: PlayResult): void {
+  if (!result.success && 'emulator' in result) throw new EmulatorMissingError(result);
+  unwrap(result);
+}
+
+type InstallAndPlay = { romId: string; emulator: EmulatorMissing['emulator'] };
+
+/** Installs the emulator the ROM found missing, then plays the ROM. */
 function useInstallAndPlayMutation() {
   return useMutation({
-    mutationFn: async (romId: string) => {
-      unwrap(await window.emulator.install('retroarch'));
-      unwrap(await window.emulator.play(romId));
+    mutationFn: async ({ romId, emulator }: InstallAndPlay) => {
+      unwrap(await window.emulator.install(emulator.id));
+      unwrapPlay(await window.emulator.play(romId));
     },
-    onMutate: () => {
-      toast.loading('Installing RetroArch…', { id: INSTALL_TOAST_ID });
+    onMutate: ({ emulator }) => {
+      toast.loading(`Installing ${emulator.name}…`, { id: `install-${emulator.id}` });
     },
-    onSuccess: () => {
-      toast.success('RetroArch installed.', { id: INSTALL_TOAST_ID });
+    onSuccess: (_, { emulator }) => {
+      toast.success(`${emulator.name} installed.`, { id: `install-${emulator.id}` });
     },
-    onError: (error) => {
-      toast.error(error.message, { id: INSTALL_TOAST_ID });
+    onError: (error, { emulator }) => {
+      toast.error(error.message, { id: `install-${emulator.id}` });
     },
     meta: { errorToast: false },
   });
@@ -78,21 +93,23 @@ function useInstallAndPlayMutation() {
 
 /**
  * Launches the ROM in its emulator. A failure toasts the main process's reason, and a missing
- * RetroArch comes with an action that installs it and then plays the ROM.
+ * emulator comes with an action that installs it and then plays the ROM.
  */
 export function usePlayRomMutation() {
   const installAndPlay = useInstallAndPlayMutation();
   return useMutation({
-    mutationFn: async (romId: string) => unwrap(await window.emulator.play(romId)),
+    mutationFn: async (romId: string) => unwrapPlay(await window.emulator.play(romId)),
     onError: (error, romId) => {
-      if (error.cause !== 'emulator-not-installed') {
+      if (!(error instanceof EmulatorMissingError)) {
         toast.error(error.message);
         return;
       }
+      const { emulator } = error;
+      const handleInstall = () => installAndPlay.mutate({ romId, emulator });
       toast.error(error.message, {
         description: 'Pocketsync can download the official build and add it to Applications.',
         duration: 15_000,
-        action: { label: 'Install RetroArch', onClick: () => installAndPlay.mutate(romId) },
+        action: { label: `Install ${emulator.name}`, onClick: handleInstall },
       });
     },
     meta: { errorToast: false },

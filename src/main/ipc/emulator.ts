@@ -12,7 +12,8 @@ import { installErrorMessage, planInstall } from '@main/emulators/install';
 import { buildLaunchCommand, launchErrorMessage } from '@main/emulators/launch';
 import { ensureCore, findInstalledApp, installDmg, launch } from '@main/emulators/macos';
 import type { CpuArch, EmulatorId } from '@main/emulators/types';
-import type { ApiResult } from '@/types/electron-api';
+import type { ApiResult, PlayResult } from '@/types/electron-api';
+import type { EmulatorId as AnyEmulatorId } from '@/types/emulator';
 
 const log = logger.scope('emulator');
 
@@ -22,7 +23,7 @@ const failure = (error: string, userMessage: string): ApiResult<void> => ({
   userMessage,
 });
 
-async function playRom(romId: string): Promise<ApiResult<void>> {
+async function playRom(romId: string): Promise<PlayResult> {
   if (process.platform !== 'darwin') {
     return failure('unsupported-platform', 'Playing games is only supported on macOS for now.');
   }
@@ -59,6 +60,11 @@ async function playRom(romId: string): Promise<ApiResult<void>> {
     appPath: spec ? await findInstalledApp(spec) : null,
     appendConfigFile,
   });
+  if (plan.ok === false && plan.error.kind === 'emulator-not-installed') {
+    const { id, name } = EMULATORS[plan.error.emulator];
+    const userMessage = launchErrorMessage(plan.error);
+    return { success: false, error: plan.error.kind, userMessage, emulator: { id, name } };
+  }
   if (!plan.ok) return failure(plan.error.kind, launchErrorMessage(plan.error));
 
   try {
@@ -77,7 +83,12 @@ async function playRom(romId: string): Promise<ApiResult<void>> {
   return { success: true, data: undefined };
 }
 
-async function installEmulator(emulatorId: EmulatorId): Promise<ApiResult<void>> {
+const isElectronEmulator = (id: AnyEmulatorId): id is EmulatorId => id in EMULATORS;
+
+async function installEmulator(emulatorId: AnyEmulatorId): Promise<ApiResult<void>> {
+  if (!isElectronEmulator(emulatorId)) {
+    return failure('unsupported-emulator', `The Electron build can't install ${emulatorId}.`);
+  }
   const emulator = EMULATORS[emulatorId];
   if (process.platform !== 'darwin') {
     return failure('unsupported-platform', `Installing ${emulator.name} needs a Mac for now.`);
@@ -99,5 +110,5 @@ async function installEmulator(emulatorId: EmulatorId): Promise<ApiResult<void>>
 
 export function registerEmulatorIpc() {
   ipcMain.handle('emulator:play', (_, romId: string) => playRom(romId));
-  ipcMain.handle('emulator:install', (_, emulatorId: EmulatorId) => installEmulator(emulatorId));
+  ipcMain.handle('emulator:install', (_, emulatorId: AnyEmulatorId) => installEmulator(emulatorId));
 }

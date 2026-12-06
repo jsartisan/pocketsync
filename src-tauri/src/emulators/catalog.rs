@@ -1,20 +1,89 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub const RETROARCH_FLATPAK: &str = "org.libretro.RetroArch";
+pub const PPSSPP_FLATPAK: &str = "org.ppsspp.PPSSPP";
+/// PPSSPP's macOS bundle identifier, the `defaults` domain that holds its memory stick setting.
+pub const PPSSPP_BUNDLE_ID: &str = "org.ppsspp.ppsspp";
 
 /// The renderer's `EmulatorId`.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EmulatorId {
     Retroarch,
+    Ppsspp,
 }
 
 impl EmulatorId {
     pub fn as_str(self) -> &'static str {
         match self {
             EmulatorId::Retroarch => "retroarch",
+            EmulatorId::Ppsspp => "ppsspp",
         }
     }
+}
+
+/// An emulator that opens the ROM itself, with no libretro core.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Standalone {
+    Ppsspp,
+}
+
+/// What plays a system. Every system plays in exactly one emulator.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Player {
+    /// RetroArch with this libretro core.
+    Libretro {
+        core: &'static str,
+    },
+    Standalone(Standalone),
+}
+
+impl Player {
+    pub fn emulator(self) -> EmulatorId {
+        match self {
+            Player::Libretro { .. } => EmulatorId::Retroarch,
+            Player::Standalone(Standalone::Ppsspp) => EmulatorId::Ppsspp,
+        }
+    }
+}
+
+const fn core(core: &'static str) -> Player {
+    Player::Libretro { core }
+}
+
+/// Which emulator plays each system code. A system missing here has no emulator yet.
+pub const PLAYERS: &[(&str, Player)] = &[
+    ("nes", core("mesen")),
+    ("snes", core("snes9x")),
+    ("vb", core("mednafen_vb")),
+    ("n64", core("mupen64plus_next")),
+    ("gc", core("dolphin")),
+    ("wii", core("dolphin")),
+    ("gb", core("gambatte")),
+    ("gbc", core("gambatte")),
+    ("gba", core("mgba")),
+    ("nds", core("melonds")),
+    ("ndsi", core("melonds")),
+    ("n3ds", core("azahar")),
+    ("ngp", core("mednafen_ngp")),
+    ("genesis", core("genesis_plus_gx")),
+    ("sms", core("genesis_plus_gx")),
+    ("gg", core("genesis_plus_gx")),
+    ("psx", core("pcsx_rearmed")),
+    ("psp", Player::Standalone(Standalone::Ppsspp)),
+    ("lynx", core("handy")),
+    ("atari2600", core("stella")),
+    ("pce", core("mednafen_pce_fast")),
+    ("msx", core("bluemsx")),
+    ("ws", core("mednafen_wswan")),
+    ("arcade", core("fbneo")),
+];
+
+pub fn player(system: &str) -> Option<Player> {
+    PLAYERS
+        .iter()
+        .find(|(code, _)| *code == system)
+        .map(|(_, player)| *player)
 }
 
 /// Where to get the emulator itself. A `Dmg` holds the app bundle at its root, named like `app_paths`.
@@ -30,10 +99,6 @@ pub struct MacHost {
     pub app_paths: &'static [&'static str],
     /// The executable, relative to the app bundle.
     pub binary: &'static str,
-    pub cores_dir: &'static str,
-    /// `{core}` stands for the core's name.
-    pub core_download_arm64: &'static str,
-    pub core_download_x64: &'static str,
     pub install: Option<InstallSource>,
 }
 
@@ -41,67 +106,49 @@ pub struct MacHost {
 #[derive(Debug, Clone, Copy)]
 pub struct FlatpakHost {
     pub app_id: &'static str,
-    pub cores_dir: &'static str,
-    /// x86_64 Linux core download URL. `{core}` stands for the core's name.
-    pub core_download: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct EmulatorDef {
     pub id: EmulatorId,
     pub name: &'static str,
-    /// System code to libretro core.
-    pub systems: &'static [(&'static str, &'static str)],
     pub macos: Option<MacHost>,
     pub steamos: Option<FlatpakHost>,
 }
 
-impl EmulatorDef {
-    pub fn core(&self, system: &str) -> Option<&'static str> {
-        self.systems
-            .iter()
-            .find(|(code, _)| *code == system)
-            .map(|(_, core)| *core)
-    }
+/// Where RetroArch keeps libretro cores on a Mac, and where to download a missing one per CPU.
+/// `{core}` stands for the core's name, `~` for the user's home folder.
+pub struct MacCores {
+    pub dir: &'static str,
+    pub download_arm64: &'static str,
+    pub download_x64: &'static str,
 }
+
+/// The same for RetroArch's Flatpak. The Deck is x86_64 only.
+pub struct FlatpakCores {
+    pub dir: &'static str,
+    pub download: &'static str,
+}
+
+pub const MACOS_CORES: MacCores = MacCores {
+    dir: "~/Library/Application Support/RetroArch/cores",
+    download_arm64:
+        "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/{core}_libretro.dylib.zip",
+    download_x64:
+        "https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/{core}_libretro.dylib.zip",
+};
+
+pub const STEAMOS_CORES: FlatpakCores = FlatpakCores {
+    dir: "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
+    download: "https://buildbot.libretro.com/nightly/linux/x86_64/latest/{core}_libretro.so.zip",
+};
 
 pub const RETROARCH: EmulatorDef = EmulatorDef {
     id: EmulatorId::Retroarch,
     name: "RetroArch",
-    systems: &[
-        ("nes", "mesen"),
-        ("snes", "snes9x"),
-        ("vb", "mednafen_vb"),
-        ("n64", "mupen64plus_next"),
-        ("gc", "dolphin"),
-        ("wii", "dolphin"),
-        ("gb", "gambatte"),
-        ("gbc", "gambatte"),
-        ("gba", "mgba"),
-        ("nds", "melonds"),
-        ("ndsi", "melonds"),
-        ("n3ds", "azahar"),
-        ("ngp", "mednafen_ngp"),
-        ("genesis", "genesis_plus_gx"),
-        ("sms", "genesis_plus_gx"),
-        ("gg", "genesis_plus_gx"),
-        ("psx", "pcsx_rearmed"),
-        ("psp", "ppsspp"),
-        ("lynx", "handy"),
-        ("atari2600", "stella"),
-        ("pce", "mednafen_pce_fast"),
-        ("msx", "bluemsx"),
-        ("ws", "mednafen_wswan"),
-        ("arcade", "fbneo"),
-    ],
     macos: Some(MacHost {
         app_paths: &["/Applications/RetroArch.app", "~/Applications/RetroArch.app"],
         binary: "Contents/MacOS/RetroArch",
-        cores_dir: "~/Library/Application Support/RetroArch/cores",
-        core_download_arm64:
-            "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/{core}_libretro.dylib.zip",
-        core_download_x64:
-            "https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/{core}_libretro.dylib.zip",
         // The latest stable release on 2026-12-06. A newer one lives at https://buildbot.libretro.com/stable/.
         install: Some(InstallSource::Dmg {
             url: "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg",
@@ -109,14 +156,33 @@ pub const RETROARCH: EmulatorDef = EmulatorDef {
     }),
     steamos: Some(FlatpakHost {
         app_id: RETROARCH_FLATPAK,
-        cores_dir: "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
-        core_download: "https://buildbot.libretro.com/nightly/linux/x86_64/latest/{core}_libretro.so.zip",
+    }),
+};
+
+pub const PPSSPP: EmulatorDef = EmulatorDef {
+    id: EmulatorId::Ppsspp,
+    name: "PPSSPP",
+    macos: Some(MacHost {
+        app_paths: &[
+            "/Applications/PPSSPPSDL.app",
+            "~/Applications/PPSSPPSDL.app",
+        ],
+        binary: "Contents/MacOS/PPSSPPSDL",
+        // The latest stable release on 2026-12-06, a universal build. Newer ones are listed at
+        // https://www.ppsspp.org/download/.
+        install: Some(InstallSource::Dmg {
+            url: "https://www.ppsspp.org/files/1_20_4/PPSSPP_macOS.dmg",
+        }),
+    }),
+    steamos: Some(FlatpakHost {
+        app_id: PPSSPP_FLATPAK,
     }),
 };
 
 pub fn emulator(id: EmulatorId) -> &'static EmulatorDef {
     match id {
         EmulatorId::Retroarch => &RETROARCH,
+        EmulatorId::Ppsspp => &PPSSPP,
     }
 }
 
@@ -125,15 +191,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_a_core_for_every_system_retroarch_lists() {
-        assert!(!RETROARCH.systems.is_empty());
-        for (system, core) in RETROARCH.systems {
+    fn plays_psp_in_standalone_ppsspp_and_every_other_system_in_a_retroarch_core() {
+        assert_eq!(player("psp"), Some(Player::Standalone(Standalone::Ppsspp)));
+        assert_eq!(player("psp").unwrap().emulator(), EmulatorId::Ppsspp);
+        assert_eq!(player("snes"), Some(Player::Libretro { core: "snes9x" }));
+        assert_eq!(player("snes").unwrap().emulator(), EmulatorId::Retroarch);
+        assert_eq!(player("ps2"), None);
+        let standalone: Vec<_> = PLAYERS
+            .iter()
+            .filter(|(_, player)| matches!(player, Player::Standalone(_)))
+            .map(|(system, _)| *system)
+            .collect();
+        assert_eq!(standalone, ["psp"]);
+    }
+
+    #[test]
+    fn routes_only_known_systems_each_once_with_well_formed_core_names() {
+        for (index, (system, player)) in PLAYERS.iter().enumerate() {
             assert!(crate::systems::get(system).is_some(), "{system}");
             assert!(
-                core.chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
-                "{system}"
+                PLAYERS[..index].iter().all(|(seen, _)| seen != system),
+                "{system} is routed twice"
             );
+            if let Player::Libretro { core } = player {
+                assert!(
+                    core.chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
+                    "{system}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_emulator_a_system_plays_in_runs_on_macos_and_steamos() {
+        for (system, player) in PLAYERS {
+            let def = emulator(player.emulator());
+            assert!(def.macos.is_some(), "{system}");
+            assert!(def.steamos.is_some(), "{system}");
         }
     }
 }

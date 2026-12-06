@@ -104,9 +104,22 @@ export interface DiagnosticsApi {
   exportLogs(): Promise<ApiResult<{ canceled: boolean }>>;
 }
 
+/** A launch that failed because the emulator for the ROM's system isn't installed. */
+export type EmulatorMissing = {
+  success: false;
+  error: 'emulator-not-installed';
+  userMessage: string;
+  emulator: { id: EmulatorId; name: string };
+};
+
+export type PlayResult = ApiResult<void> | EmulatorMissing;
+
 export interface EmulatorApi {
-  /** Launches the ROM in its emulator. Fails with a `userMessage` the renderer shows as is. */
-  play(romId: string): Promise<ApiResult<void>>;
+  /**
+   * Launches the ROM in its emulator. Fails with a `userMessage` the renderer shows as is, and
+   * names the emulator when it isn't installed.
+   */
+  play(romId: string): Promise<PlayResult>;
   /** Downloads the emulator's official build and installs it. Does nothing when it is installed. */
   install(emulatorId: EmulatorId): Promise<ApiResult<void>>;
 }

@@ -1,7 +1,8 @@
-import type { EmulatorId } from '@/types/emulator';
+import type { EmulatorId as AnyEmulatorId } from '@/types/emulator';
 import type { SystemCode } from '@/types/system';
 
-export type { EmulatorId };
+/** The Electron build plays every system, PSP included, in RetroArch. */
+export type EmulatorId = Extract<AnyEmulatorId, 'retroarch'>;
 
 /** A computer Pocketsync launches games on. */
 export type HostId = 'macos';
