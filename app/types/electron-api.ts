@@ -217,6 +217,8 @@ export interface SyncStatus {
   saves?: SavesReport;
   /** Media and gamelists given to ES-DE, when the device's profile runs it */
   esde?: EsdeReport;
+  /** BIOS files copied into the device profile's BIOS folder, when it names one */
+  bios?: BiosReport;
   /** .m3u files written for multi-disc games, when the selection had any */
   playlists?: PlaylistReport;
 }
@@ -224,6 +226,12 @@ export interface SyncStatus {
 export interface PlaylistReport {
   written: number;
   /** The first playlist that couldn't be written */
+  error?: string;
+}
+
+export interface BiosReport {
+  copied: number;
+  /** The first failure, such as a full card */
   error?: string;
 }
 

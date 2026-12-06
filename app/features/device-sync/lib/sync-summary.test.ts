@@ -82,6 +82,13 @@ describe('summarizeSync with saves', () => {
     expect(texts(unchanged).slice(2)).toEqual(['ES-DE media was already up to date', 'x']);
   });
 
+  it('reports BIOS files copied, and says nothing when the device had them', () => {
+    const copied = { ...status(1), bios: { copied: 2 } };
+    expect(texts(copied).slice(2)).toEqual(['Copied 2 BIOS files']);
+    const unchanged = { ...status(1), bios: { copied: 0 } };
+    expect(texts(unchanged)).toEqual(texts(status(1)));
+  });
+
   it('reports multi-disc playlists before ES-DE', () => {
     const written = {
       ...status(2),

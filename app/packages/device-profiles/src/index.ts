@@ -1,4 +1,5 @@
 import type { DeviceProfile, DeviceProfileDraft } from './types';
+import androidEsde from '../profiles/android-esde.json';
 import knulli from '../profiles/knulli.json';
 import muos from '../profiles/muos.json';
 import onion from '../profiles/onion-os.json';
@@ -22,7 +23,7 @@ const fromFile = (file: ProfileFile): DeviceProfile => ({
   updatedAt: new Date(file.updatedAt),
 });
 
-const files: ProfileFile[] = [onion, knulli, muos, retroarch, steamdeck] as ProfileFile[];
+const files: ProfileFile[] = [onion, knulli, muos, retroarch, steamdeck, androidEsde] as ProfileFile[];
 
 const profiles: Record<string, DeviceProfile> = Object.fromEntries(
   files.map((file) => [file.id, fromFile(file)])

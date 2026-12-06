@@ -9,7 +9,7 @@ import { useCreateDeviceMutation } from '@/entities/device/hooks/useDeviceMutati
 
 import { ProfileSelect } from './ProfileSelect';
 import { CustomProfileUpload } from './CustomProfileUpload';
-import { DEFAULT_PROFILE_ID } from '../model/profile-options';
+import { defaultProfileFor } from '../model/profile-options';
 
 export type DeviceAddFormProps = {
   storageDevice: StorageDevice;
@@ -21,7 +21,7 @@ export function DeviceAddForm({ storageDevice, onCancel }: DeviceAddFormProps) {
   const navigate = useNavigate();
   const createDevice = useCreateDeviceMutation();
   const [name, setName] = useState(storageDevice.label);
-  const [profileId, setProfileId] = useState(DEFAULT_PROFILE_ID);
+  const [profileId, setProfileId] = useState(() => defaultProfileFor(storageDevice));
 
   const handleSubmit = () =>
     createDevice.mutate(

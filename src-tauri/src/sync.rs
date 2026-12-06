@@ -86,6 +86,48 @@ pub struct SyncStatus {
     pub esde: Option<crate::esde::EsdeReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlists: Option<crate::playlists::PlaylistReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bios: Option<BiosReport>,
+}
+
+/// What a sync copied into the profile's BIOS folder.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BiosReport {
+    pub copied: usize,
+    /// The first failure, such as a full card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Copies the library's BIOS files for the synced games' systems into the profile's BIOS folder,
+/// skipping files the device already holds at the same size.
+fn sync_bios(games: &[crate::esde::DeviceGame], source: &SyncSource, bios_dir: &str) -> BiosReport {
+    let systems = games.iter().map(|game| game.rom.system.as_str()).collect();
+    let mut report = BiosReport::default();
+    let target = join_under(&source.mount, bios_dir);
+    for name in crate::system_files::flat_bios_files(&source.library_root, &systems) {
+        let (from, to) = (
+            source.library_root.join("bios").join(&name),
+            target.join(&name),
+        );
+        let same = match (crate::storage::metadata(&from), std::fs::metadata(&to)) {
+            (Ok(library), Ok(device)) => library.len == device.len(),
+            _ => false,
+        };
+        if same {
+            continue;
+        }
+        match crate::installs::copy_file(&from, &to) {
+            Ok(()) => report.copied += 1,
+            Err(err) => {
+                report
+                    .error
+                    .get_or_insert(format!("Couldn't copy {name}: {err}"));
+            }
+        }
+    }
+    report
 }
 
 /// Holds the status and sends a copy to the renderer on every `notify`.
@@ -206,8 +248,9 @@ pub fn load_source(
         .find(|profile| profile.id == device.profile_id)
         .ok_or_else(|| SyncError::new(format!("Device profile {} not found", device.profile_id)))?;
     let mount = PathBuf::from(mount);
+    let roms = library::list_roms(conn).map_err(db_error)?;
     let saves = if library::availability(Path::new(library_root)).exists {
-        crate::saves::folders(&profile, library_root, &mount)
+        crate::saves::folders(&profile, library_root, &mount, &roms)
     } else {
         Vec::new()
     };
@@ -216,7 +259,7 @@ pub fn load_source(
         crate::esde::target(config, &mount, &rom_dir, home)
     });
     Ok(SyncSource {
-        roms: library::list_roms(conn).map_err(db_error)?,
+        roms,
         library_root: PathBuf::from(library_root),
         mount,
         profile,
@@ -244,7 +287,7 @@ fn extname(name: &str) -> &str {
 }
 
 /// Drops the characters FAT32 and exFAT refuse.
-fn sanitize_filename(name: &str) -> String {
+pub(crate) fn sanitize_filename(name: &str) -> String {
     name.chars()
         .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
         .collect()
@@ -269,7 +312,7 @@ pub fn crc32_file(path: &Path) -> std::io::Result<String> {
     crc32_of(std::fs::File::open(path)?)
 }
 
-fn crc32_of(mut file: impl Read) -> std::io::Result<String> {
+pub(crate) fn crc32_of(mut file: impl Read) -> std::io::Result<String> {
     let mut hasher = crc32fast::Hasher::new();
     let mut buffer = vec![0; 1 << 20];
     loop {
@@ -511,6 +554,7 @@ pub fn run(
             files_failed: Vec::new(),
             saves: None,
             esde: None,
+            bios: None,
             playlists: None,
         },
         emit,
@@ -518,6 +562,10 @@ pub fn run(
     notifier.phase(Phase::Preparing).notify();
     let result = load().and_then(|source| {
         let on_device = copy_all(&source, tag_ids, options, &state.cancelled, &mut notifier)?;
+        if let Some(bios_dir) = &source.profile.bios_base_path {
+            notifier.status.bios = Some(sync_bios(&on_device, &source, bios_dir));
+            notifier.notify();
+        }
         let rom_dir = join_under(&source.mount, &source.profile.rom_base_path);
         notifier.status.playlists = crate::playlists::write(&on_device, &rom_dir, &source.profile);
         if let Some(target) = &source.esde {
@@ -939,6 +987,95 @@ mod tests {
             again.gamelists_written, 0,
             "an unchanged gamelist is not rewritten"
         );
+    }
+
+    #[test]
+    fn an_android_handheld_running_pocketsync_gets_roms_bios_media_gamelists_and_saves() {
+        let lib = library();
+        lib.conn
+            .execute("UPDATE devices SET profileId = 'android-esde'", [])
+            .unwrap();
+        let tags = r#"["handheld"]"#;
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", tags);
+        add_rom(&lib, "zelda", "gbc", "Zelda.gbc", tags);
+        add_rom(&lib, "emerald", "gba", "Emerald.gba", tags);
+        let library_file = |path: &str| lib.dir.path().join(path);
+        let card_file = |path: &str| lib.card.join(path);
+        for (path, contents) in [
+            ("bios/gba_bios.bin", "gba bios"),
+            ("bios/SCPH5501.BIN", "psx bios, no psx games"),
+            ("media/gb/covers/Tetris.png", "box art"),
+        ] {
+            std::fs::create_dir_all(library_file(path).parent().unwrap()).unwrap();
+            std::fs::write(library_file(path), contents).unwrap();
+        }
+        for (path, contents) in [
+            (
+                "ES-DE/settings/es_settings.xml",
+                "<string name=\"ROMDirectory\" value=\"\" />\n",
+            ),
+            ("RetroArch/saves/Gambatte/Tetris.srm", "tetris save"),
+            ("RetroArch/saves/Gambatte/Zelda.srm", "zelda save"),
+            ("RetroArch/states/mGBA/Emerald.state1", "emerald state"),
+        ] {
+            std::fs::create_dir_all(card_file(path).parent().unwrap()).unwrap();
+            std::fs::write(card_file(path), contents).unwrap();
+        }
+        let run_sync = || {
+            run(
+                &SyncState::default(),
+                "sd",
+                &["handheld".to_string()],
+                OPTIONS,
+                || load_source(&lib.conn, "sd", lib.dir.path().to_str().unwrap(), &lib.card),
+                &mut |_| {},
+            )
+            .unwrap()
+        };
+
+        let status = run_sync();
+        assert!(card_file("ROMs/gb/Tetris.gb").exists());
+        assert!(card_file("ROMs/gba/Emerald.gba").exists());
+        assert_eq!(
+            status.bios,
+            Some(BiosReport {
+                copied: 1,
+                error: None
+            })
+        );
+        assert_eq!(
+            std::fs::read(card_file("RetroArch/system/gba_bios.bin")).unwrap(),
+            b"gba bios"
+        );
+        assert!(!card_file("RetroArch/system/SCPH5501.BIN").exists());
+        let esde = status.esde.unwrap();
+        assert_eq!((esde.media_copied, esde.gamelists_written), (1, 3));
+        assert!(card_file("ES-DE/downloaded_media/gb/covers/Tetris.png").exists());
+        assert!(
+            std::fs::read_to_string(card_file("ES-DE/gamelists/gbc/gamelist.xml"))
+                .unwrap()
+                .contains("<path>./Zelda.gbc</path>")
+        );
+        assert_eq!(status.saves.unwrap().to_library, 3);
+        for (path, contents) in [
+            ("saves/retroarch/gb/Tetris.srm", "tetris save"),
+            ("saves/retroarch/gbc/Zelda.srm", "zelda save"),
+            ("states/retroarch/gba/Emerald.state1", "emerald state"),
+        ] {
+            assert_eq!(
+                std::fs::read_to_string(library_file(path)).unwrap(),
+                contents
+            );
+        }
+        assert!(
+            !library_file("saves/retroarch/gbc/Tetris.srm").exists(),
+            "Game Boy and Game Boy Color share the Gambatte folder, sorted by game"
+        );
+
+        let again = run_sync();
+        assert_eq!(again.bios, Some(BiosReport::default()));
+        let saves = again.saves.unwrap();
+        assert_eq!((saves.to_library, saves.to_device), (0, 0));
     }
 
     #[test]

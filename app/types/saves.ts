@@ -32,6 +32,9 @@ export type SaveSide = 'library' | 'device';
 export interface SaveLocation {
   emulator: string;
   kind: 'saves' | 'states';
-  /** Path on the device, with `{folderName}` for the system's ROM folder. */
+  /**
+   * Path on the device, with `{folderName}` for the system's ROM folder and `{saveFolder}` for
+   * the system mapping's `saveFolder`.
+   */
   path: string;
 }
