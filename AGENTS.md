@@ -223,7 +223,7 @@ updateRom.mutate({ id, update: { favorite: true } });
 - Device detection is manual (user selects SD card path)
 - ROM verification against RA database happens during import
 - Large ROM collections (>1000 files) may slow down initial load
-- RetroAchievements hashing for Nintendo DS is currently disabled (see TODO in code)
+- The Tauri build hashes every system, Nintendo DS included, with the vendored rcheevos library. The old TypeScript hasher in `src/packages/ra-hasher` still has DS disabled, and its DS hash is wrong, so leave it off
 
 ## Resources
 
