@@ -1,7 +1,15 @@
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
+import type { Device } from '@/types/device';
+import type { RomDatabaseStats, Rom } from '@/types/rom';
 import type { AppSettings } from '@/types/settings';
+
+type WireDates<T> = Omit<T, 'createdAt' | 'updatedAt'> & { createdAt: number; updatedAt: number };
+
+const withDates = <T extends { createdAt: Date; updatedAt: Date }>(row: WireDates<T>) =>
+  ({ ...row, createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt) }) as T;
 
 const notPortedYet = (name: string) => () =>
   Promise.reject(new Error(`${name} is not available in the Tauri build yet.`));
@@ -12,11 +20,10 @@ const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 
 /**
  * The Tauri shell has no preload, so this puts the same `window.*` APIs in place before
- * the app renders. Data APIs return empty results until their Rust commands exist.
+ * the app renders. APIs whose Rust commands don't exist yet return empty results or reject.
  */
 export function installTauriBridge() {
   const appWindow = getCurrentWindow();
-  let settings: AppSettings = { theme: 'system', style: 'default' };
 
   window.crashReporting = { enabled: false };
 
@@ -44,17 +51,13 @@ export function installTauriBridge() {
   };
 
   window.settings = {
-    get: () => Promise.resolve(settings),
-    update(next) {
-      settings = { ...settings, ...next };
-      return Promise.resolve(settings);
-    },
+    get: () => invoke<AppSettings>('settings_get'),
+    update: (update) => invoke<AppSettings>('settings_update', { update }),
   };
 
   window.rom = {
-    list: () => Promise.resolve([]),
-    stats: () =>
-      Promise.resolve({ totalRoms: 0, totalSizeBytes: 0, systemCounts: {}, tagStats: {} }),
+    list: async () => (await invoke<WireDates<Rom>[]>('rom_list')).map(withDates<Rom>),
+    stats: () => invoke<RomDatabaseStats>('rom_stats'),
     remove: notPortedYet('Removing games'),
     update: notPortedYet('Editing games'),
     scan: notPortedYet('Importing games'),
@@ -63,7 +66,7 @@ export function installTauriBridge() {
   };
 
   window.device = {
-    list: () => Promise.resolve([]),
+    list: async () => (await invoke<WireDates<Device>[]>('device_list')).map(withDates<Device>),
     listStorage: () => Promise.resolve([]),
     pickFolder: notPortedYet('Choosing a folder'),
     setupSteamDeck: notPortedYet('Setting up the Steam Deck'),
