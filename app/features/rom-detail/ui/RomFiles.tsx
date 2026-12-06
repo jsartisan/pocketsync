@@ -6,12 +6,13 @@ import { getHashRow } from '@/features/rom-detail/lib/hash-row';
 import { formatSize } from '@/features/rom-detail/lib/format';
 
 import { RomHashRow } from './RomHashRow';
+import { RomPatchButton } from './RomPatchButton';
 
 export type RomFilesProps = {
   rom: Rom;
 };
 
-/** The game's file on the library drive, with its size, path and hashes. */
+/** The game's file on the library drive, with its size, path and hashes, and a way to patch it. */
 export function RomFiles({ rom }: RomFilesProps) {
   const hashRow = getHashRow(rom);
   return (
@@ -32,6 +33,7 @@ export function RomFiles({ rom }: RomFilesProps) {
         <RomHashRow label={hashRow.label} hash={hashRow.hash} />
         {rom.fileCrc32 ? <RomHashRow label="CRC32" hash={rom.fileCrc32} /> : null}
       </ul>
+      <RomPatchButton rom={rom} disabled={false} />
     </div>
   );
 }
