@@ -27,13 +27,19 @@ export type ApiResult<T> =
       userMessage?: string;
     };
 
+/** Why a scanned file was not imported. */
+export type ImportFailureKind = 'duplicate' | 'archive' | 'unreadable' | 'other';
+
+export type ImportFailure = {
+  file: string;
+  reason: string;
+  kind: ImportFailureKind;
+};
+
 export type RomImportResult = {
   canceled: boolean;
   imported: Rom[];
-  failed: {
-    file: string;
-    reason: string;
-  }[];
+  failed: ImportFailure[];
   totalProcessed: number;
 };
 
@@ -105,6 +111,8 @@ export interface OrganizeApi {
   /** Puts back every file the latest run moved. */
   undo(): Promise<OrganizeUndoResult>;
   last(): Promise<LastOrganize | null>;
+  /** Why the library folder can't be organized on this device, or null when it can. */
+  unavailableReason(): Promise<string | null>;
 }
 
 export interface SettingsApi {

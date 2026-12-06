@@ -35,6 +35,7 @@ pub struct Meta {
 pub struct DirEntry {
     pub name: String,
     pub modified_ms: Option<i64>,
+    pub meta: Meta,
 }
 
 /// The entries in a folder, in no particular order.
@@ -46,15 +47,33 @@ pub fn read_dir_entries(path: &Path) -> io::Result<Vec<DirEntry>> {
     std::fs::read_dir(path)?
         .map(|entry| {
             let entry = entry?;
-            let modified_ms = entry
-                .metadata()
-                .and_then(|metadata| metadata.modified())
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // Follows symlinks, so a linked game folder scans like a real one. A broken link
+            // lists as neither a file nor a folder.
+            let Ok(metadata) = std::fs::metadata(entry.path()) else {
+                return Ok(DirEntry {
+                    name,
+                    modified_ms: None,
+                    meta: Meta {
+                        is_dir: false,
+                        is_file: false,
+                        len: 0,
+                    },
+                });
+            };
+            let modified_ms = metadata
+                .modified()
                 .ok()
                 .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|elapsed| elapsed.as_millis() as i64);
             Ok(DirEntry {
-                name: entry.file_name().to_string_lossy().into_owned(),
+                name,
                 modified_ms,
+                meta: Meta {
+                    is_dir: metadata.is_dir(),
+                    is_file: metadata.is_file(),
+                    len: metadata.len(),
+                },
             })
         })
         .collect()
@@ -122,6 +141,18 @@ pub fn remove_file(path: &Path) -> io::Result<()> {
         return android::delete(&document);
     }
     std::fs::remove_file(path)
+}
+
+/// Whether the path is on a drive the app reaches only through the folder picker's grant, such as
+/// a USB drive on Android. Moving files around on one isn't supported yet.
+#[cfg(target_os = "android")]
+pub fn reached_through_picker(path: &Path) -> bool {
+    document_id(path).is_some()
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn reached_through_picker(_path: &Path) -> bool {
+    false
 }
 
 /// The external-storage document behind a path on a volume apps can't see, such as
@@ -212,9 +243,12 @@ pub mod android {
     }
 
     #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
     struct Entry {
         name: String,
         modified: Option<i64>,
+        is_dir: bool,
+        size: u64,
     }
 
     #[derive(Deserialize)]
@@ -273,6 +307,11 @@ pub mod android {
             .map(|entry| super::DirEntry {
                 name: entry.name,
                 modified_ms: entry.modified,
+                meta: Meta {
+                    is_dir: entry.is_dir,
+                    is_file: !entry.is_dir,
+                    len: entry.size,
+                },
             })
             .collect())
     }

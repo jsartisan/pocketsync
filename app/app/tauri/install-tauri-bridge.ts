@@ -201,6 +201,7 @@ export function installTauriBridge() {
     apply: (planId) => invoke<OrganizeResult>('organize_apply', { planId }),
     undo: () => invoke<OrganizeUndoResult>('organize_undo'),
     last: () => invoke<LastOrganize | null>('organize_last'),
+    unavailableReason: () => invoke<string | null>('organize_unavailable_reason'),
   };
 
   window.emulator = {

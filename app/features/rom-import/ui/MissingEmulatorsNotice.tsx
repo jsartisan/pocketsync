@@ -18,7 +18,7 @@ export function MissingEmulatorsNotice() {
   const handleInstall = () => installEmulators.mutate(missing);
 
   return (
-    <Alert variant="info" className="mt-6 max-w-2xl">
+    <Alert variant="info">
       <AlertIcon icon={IconCpu} />
       <AlertDescription>
         {systemCount === 1 ? '1 system needs' : `${systemCount} systems need`} an emulator on this

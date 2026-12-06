@@ -3,7 +3,14 @@ import { Icon } from 'ui/components/Icon';
 import { toast } from 'ui/components/Toast';
 import { Button } from 'ui/components/Button';
 import { Checkbox } from 'ui/components/Checkbox';
-import { IconArrowBackUp, IconFolderOpen, IconListSearch } from '@tabler/icons-react';
+import { Alert, AlertDescription, AlertIcon } from 'ui/components/Alert';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from 'ui/components/Card';
+import {
+  IconArrowBackUp,
+  IconDeviceMobileOff,
+  IconFolderOpen,
+  IconListSearch,
+} from '@tabler/icons-react';
 
 import type { OrganizePlan } from '@/types/organize';
 import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
@@ -11,6 +18,7 @@ import { useChooseLibraryPathMutation } from '@/entities/rom/hooks/useMediaMutat
 import {
   useApplyOrganizeMutation,
   useLastOrganizeQuery,
+  useOrganizeUnavailableQuery,
   usePlanOrganizeMutation,
   useUndoOrganizeMutation,
 } from '@/entities/rom/hooks/useOrganizeLibrary';
@@ -27,6 +35,8 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
 export function OrganizeLibraryPanel() {
   const { data: settings } = useAppSettingsQuery();
   const { data: last } = useLastOrganizeQuery();
+  const libraryPath = settings?.libraryPath ?? '';
+  const { data: unavailableReason } = useOrganizeUnavailableQuery(libraryPath);
   const chooseLibraryPath = useChooseLibraryPathMutation();
   const planOrganize = usePlanOrganizeMutation();
   const applyOrganize = useApplyOrganizeMutation();
@@ -70,9 +80,9 @@ export function OrganizeLibraryPanel() {
   const isBusy = planOrganize.isPending || applyOrganize.isPending || undoOrganize.isPending;
 
   const renderFolder = () => {
-    if (!settings?.libraryPath) {
+    if (!libraryPath) {
       return (
-        <div className="mt-3">
+        <div>
           <Button
             variant="secondary"
             isPending={chooseLibraryPath.isPending}
@@ -84,9 +94,20 @@ export function OrganizeLibraryPanel() {
         </div>
       );
     }
+    if (unavailableReason) {
+      return (
+        <>
+          <p className="font-mono text-xs break-all">{libraryPath}</p>
+          <Alert variant="neutral" appearance="tinted" className="mt-3">
+            <AlertIcon icon={IconDeviceMobileOff} />
+            <AlertDescription>{unavailableReason}</AlertDescription>
+          </Alert>
+        </>
+      );
+    }
     return (
       <>
-        <p className="mt-3 font-mono text-xs break-all">{settings.libraryPath}</p>
+        <p className="font-mono text-xs break-all">{libraryPath}</p>
         <div className="mt-3">
           <Checkbox
             isSelected={rename}
@@ -104,7 +125,7 @@ export function OrganizeLibraryPanel() {
           </Checkbox>
         </div>
         {plan ? null : (
-          <div className="mt-4 flex gap-3">
+          <div className="mt-4 flex flex-wrap gap-3">
             <Button isPending={planOrganize.isPending} isDisabled={isBusy} onPress={handlePreview}>
               <Icon icon={IconListSearch} size="sm" />
               Preview changes
@@ -133,22 +154,26 @@ export function OrganizeLibraryPanel() {
   };
 
   return (
-    <section className="mt-10 max-w-3xl border-t pt-6">
-      <h2 className="text-lg font-semibold">Organize library folder</h2>
-      <p className="text-muted-foreground mt-1 text-sm">
-        Moves games into roms/&lt;system&gt;/, BIOS files into bios/ and saves next to a game into
-        saves/. Nothing moves until you confirm, files are never deleted, and you can undo it.
-      </p>
-      {renderFolder()}
-      {plan ? (
-        <OrganizePreview
-          plan={plan}
-          isApplying={applyOrganize.isPending}
-          onConfirm={handleConfirm}
-          onCancel={handleCancel}
-        />
-      ) : null}
-      <OrganizeFileList title="Not moved" items={failed} />
-    </section>
+    <Card>
+      <CardHeader>
+        <CardTitle>Organize library folder</CardTitle>
+        <CardDescription>
+          Moves games into roms/&lt;system&gt;/, BIOS files into bios/ and saves next to a game into
+          saves/. Nothing moves until you confirm, files are never deleted, and you can undo it.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {renderFolder()}
+        {plan ? (
+          <OrganizePreview
+            plan={plan}
+            isApplying={applyOrganize.isPending}
+            onConfirm={handleConfirm}
+            onCancel={handleCancel}
+          />
+        ) : null}
+        <OrganizeFileList title="Not moved" items={failed} />
+      </CardContent>
+    </Card>
   );
 }
