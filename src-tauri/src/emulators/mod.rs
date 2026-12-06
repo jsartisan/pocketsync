@@ -380,21 +380,17 @@ pub fn prepare_play(
         library_root(conn, &host.data_dir).map_err(|err| PlayResult::Done(db_failure(err)))?;
     let player = launch::player_for(&rom.system)?;
     let local_root = installs::local_root(&host.home_dir);
-    let (rom_path, root, local_saves) = match installs::installed_copy(&rom, &local_root) {
-        Some(copy) => {
-            let folders =
-                installs::save_folders(&library_root, &local_root, player.emulator(), &rom.system);
-            let saves = LocalSaves {
-                folders,
-                library_root: library_root.clone(),
-            };
-            (copy, local_root, Some(saves))
-        }
-        None => {
-            check_library_file(&rom).map_err(PlayResult::Done)?;
-            (rom.file_path.clone(), library_root, None)
-        }
+    let Some(rom_path) = installs::installed_copy(&rom, &local_root) else {
+        return Err(PlayResult::fail(
+            "not-installed-here",
+            "Install this game on this device first, then play it.",
+        ));
     };
+    let local_saves = Some(LocalSaves {
+        folders: installs::save_folders(&library_root, &local_root, player.emulator(), &rom.system),
+        library_root: library_root.clone(),
+    });
+    let root = local_root;
     let paths = LaunchPaths {
         home_dir: host.home_dir.clone(),
         arch,
@@ -658,6 +654,8 @@ pub struct EmulatorStatus {
     /// The library's systems this emulator plays, in system order.
     pub systems: Vec<String>,
     pub state: EmulatorState,
+    /// A step the user takes in the emulator itself before games run, when there is one.
+    pub note: Option<String>,
 }
 
 /// The emulators the library's systems need on this device.
@@ -677,10 +675,16 @@ pub fn overview(
     installed: impl Fn(EmulatorId) -> Option<bool>,
 ) -> EmulatorsOverview {
     let mut by_emulator: std::collections::BTreeMap<EmulatorId, Vec<String>> = Default::default();
+    let mut cores: Vec<&'static str> = Vec::new();
     let mut systems_without_emulator = Vec::new();
     for code in crate::systems::codes() {
         if !library_systems.contains(code) {
             continue;
+        }
+        if let Some(catalog::Player::Libretro { core }) = catalog::player(platform, code) {
+            if !cores.contains(&core) {
+                cores.push(core);
+            }
         }
         match catalog::player(platform, code) {
             Some(player) => by_emulator
@@ -701,12 +705,35 @@ pub fn overview(
                 Some(false) => EmulatorState::Missing,
                 None => EmulatorState::Unavailable,
             },
+            note: setup_note(platform, id, &cores),
         })
         .collect();
     EmulatorsOverview {
         emulators,
         systems_without_emulator,
     }
+}
+
+/// What the user does in the emulator itself before it plays games. On Android, RetroArch can't
+/// download cores for Pocketsync, and an app with no official download is installed by hand.
+fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Option<String> {
+    if platform != catalog::Platform::Android {
+        return None;
+    }
+    let app = emulator(id).android.as_ref()?;
+    if app.install.is_none() {
+        return Some(format!(
+            "Pocketsync can't download {name}. Install it yourself, and Pocketsync opens games in it.",
+            name = emulator(id).name
+        ));
+    }
+    if id == EmulatorId::Retroarch && !cores.is_empty() {
+        return Some(format!(
+            "Open RetroArch once and allow storage access. Then download these cores in Online Updater, Core Downloader: {}. Without them RetroArch opens to a black screen.",
+            cores.join(", ")
+        ));
+    }
+    None
 }
 
 /// Whether the emulator is installed here, or `None` where Pocketsync can't install it yet.
@@ -768,23 +795,36 @@ mod tests {
                         name: "RetroArch",
                         systems: vec!["snes".into(), "gba".into()],
                         state: EmulatorState::Installed,
+                        note: None,
                     },
                     EmulatorStatus {
                         id: EmulatorId::Ppsspp,
                         name: "PPSSPP",
                         systems: vec!["psp".into()],
                         state: EmulatorState::Missing,
+                        note: None,
                     },
                     EmulatorStatus {
                         id: EmulatorId::Pcsx2,
                         name: "PCSX2",
                         systems: vec!["ps2".into()],
                         state: EmulatorState::Missing,
+                        note: None,
                     },
                 ],
                 systems_without_emulator: vec!["switch".into()],
             }
         );
+        let android = overview(&systems, catalog::Platform::Android, |_| Some(true));
+        let note = |id| {
+            android
+                .emulators
+                .iter()
+                .find(|status| status.id == id)
+                .and_then(|status| status.note.clone())
+                .unwrap_or_default()
+        };
+        assert!(note(EmulatorId::Retroarch).contains("snes9x, mgba"));
         let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None);
         assert!(elsewhere
             .emulators

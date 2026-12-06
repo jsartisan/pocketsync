@@ -82,6 +82,8 @@ pub struct SyncStatus {
     pub files_failed: Vec<FailReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saves: Option<crate::saves::SavesReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub esde: Option<crate::esde::EsdeReport>,
 }
 
 /// Holds the status and sends a copy to the renderer on every `notify`.
@@ -174,12 +176,16 @@ pub struct SyncSource {
     roms: Vec<Rom>,
     /// Empty when the profile names no save folders or the library drive is unplugged.
     saves: Vec<crate::saves::SaveFolder>,
+    library_root: PathBuf,
+    /// Set when the profile runs ES-DE.
+    esde: Option<crate::esde::Target>,
 }
 
 pub fn load_source(
     conn: &Connection,
     device_id: &str,
     library_root: &str,
+    home: &Path,
 ) -> Result<SyncSource, SyncError> {
     let db_error = |err: rusqlite::Error| SyncError::new(format!("Sync failed: {err}"));
     let device = devices::find(conn, device_id)
@@ -203,11 +209,17 @@ pub fn load_source(
     } else {
         Vec::new()
     };
+    let esde = profile.esde.as_ref().map(|config| {
+        let rom_dir = join_under(&mount, &profile.rom_base_path);
+        crate::esde::target(config, &mount, &rom_dir, home)
+    });
     Ok(SyncSource {
+        roms: library::list_roms(conn).map_err(db_error)?,
+        library_root: PathBuf::from(library_root),
         mount,
         profile,
-        roms: library::list_roms(conn).map_err(db_error)?,
         saves,
+        esde,
     })
 }
 
@@ -321,13 +333,14 @@ fn filter_roms<'a>(
     selected
 }
 
-/// Copies one ROM, or records why it was skipped or failed. Errs only on a fault that stops the sync.
+/// Copies one ROM, or records why it was skipped or failed, and returns the ROM's file name on the
+/// device when it is there now. Errs only on a fault that stops the sync.
 fn copy_rom(
     rom: &Rom,
     source: &SyncSource,
     options: SyncOptions,
     notifier: &mut Notifier,
-) -> Result<(), SyncError> {
+) -> Result<Option<String>, SyncError> {
     let profile = &source.profile;
     let Some(mapping) = profile.system_mappings.get(&rom.system) else {
         notifier
@@ -340,7 +353,7 @@ fn copy_rom(
                 ),
             )
             .notify();
-        return Ok(());
+        return Ok(None);
     };
     notifier.current_file(&rom.display_name).notify();
 
@@ -357,7 +370,8 @@ fn copy_rom(
         &join_under(&source.mount, &profile.rom_base_path),
         &mapping.folder_name,
     );
-    let destination = dir.join(sanitize_filename(&name));
+    let device_name = sanitize_filename(&name);
+    let destination = dir.join(&device_name);
     std::fs::create_dir_all(&dir).map_err(|err| SyncError::new(format!("Sync failed: {err}")))?;
 
     if destination.exists() {
@@ -368,13 +382,13 @@ fn copy_rom(
                 format!("File already exists at {}", destination.display()),
             )
             .notify();
-        return Ok(());
+        return Ok(Some(device_name));
     }
     if let Err(err) = copy_file_out(Path::new(&rom.file_path), &destination) {
         notifier
             .fail(rom, format!("Failed to copy {}: {err}", rom.filename))
             .notify();
-        return Ok(());
+        return Ok(None);
     }
     if options.verify_files {
         let problem = match (crc32_file(&destination), source_crc32(rom)) {
@@ -387,12 +401,12 @@ fn copy_rom(
         if let Some(message) = problem {
             let _ = std::fs::remove_file(&destination);
             notifier.fail(rom, message).notify();
-            return Ok(());
+            return Ok(None);
         }
     }
     notifier.status.files_processed += 1;
     notifier.notify();
-    Ok(())
+    Ok(Some(device_name))
 }
 
 const MACOS_DIRS: &[&str] = &[
@@ -423,13 +437,14 @@ fn clean_macos_hidden_files(dir: &Path) {
     }
 }
 
-fn copy_all(
-    source: &SyncSource,
+/// Copies the selected ROMs and returns the ones now on the device, under their file names there.
+fn copy_all<'a>(
+    source: &'a SyncSource,
     tag_ids: &[String],
     options: SyncOptions,
     cancelled: &AtomicBool,
     notifier: &mut Notifier,
-) -> Result<(), SyncError> {
+) -> Result<Vec<crate::esde::DeviceGame<'a>>, SyncError> {
     let destination = join_under(&source.mount, &source.profile.rom_base_path);
     if options.clean_destination {
         if let Err(err) = std::fs::remove_dir_all(&destination) {
@@ -445,9 +460,10 @@ fn copy_all(
     let selected = filter_roms(&source.roms, tag_ids, &source.profile, notifier);
     notifier.status.total_files = selected.len() + notifier.status.files_skipped.len();
     notifier.notify();
+    let mut on_device = Vec::new();
     if selected.is_empty() {
         notifier.phase(Phase::Done).current_file("").notify();
-        return Ok(());
+        return Ok(on_device);
     }
 
     notifier.phase(Phase::Copying).notify();
@@ -455,11 +471,18 @@ fn copy_all(
         if cancelled.load(Ordering::SeqCst) {
             return Err(SyncError::new("Sync was cancelled"));
         }
-        copy_rom(rom, source, options, notifier)?;
+        if let Some(file_name) = copy_rom(rom, source, options, notifier)? {
+            let folder = &source.profile.system_mappings[&rom.system].folder_name;
+            on_device.push(crate::esde::DeviceGame {
+                rom,
+                folder,
+                file_name,
+            });
+        }
     }
     clean_macos_hidden_files(&destination);
     notifier.phase(Phase::Done).current_file("").notify();
-    Ok(())
+    Ok(on_device)
 }
 
 /// Runs a whole sync for the device, streaming each status to `emit`. Blocks until it finishes.
@@ -483,12 +506,18 @@ pub fn run(
             files_skipped: Vec::new(),
             files_failed: Vec::new(),
             saves: None,
+            esde: None,
         },
         emit,
     };
     notifier.phase(Phase::Preparing).notify();
     let result = load().and_then(|source| {
-        copy_all(&source, tag_ids, options, &state.cancelled, &mut notifier)?;
+        let on_device = copy_all(&source, tag_ids, options, &state.cancelled, &mut notifier)?;
+        if let Some(target) = &source.esde {
+            notifier.status.esde =
+                Some(crate::esde::sync(&on_device, &source.library_root, target));
+            notifier.notify();
+        }
         if !source.saves.is_empty() {
             notifier.status.saves = Some(crate::saves::sync(&source.saves, &source.mount));
             notifier.notify();
@@ -560,7 +589,14 @@ mod tests {
             "sd",
             &["handheld".to_string()],
             options,
-            || load_source(&lib.conn, "sd", lib.dir.path().to_str().unwrap()),
+            || {
+                load_source(
+                    &lib.conn,
+                    "sd",
+                    lib.dir.path().to_str().unwrap(),
+                    &lib.dir.path().join("home"),
+                )
+            },
             &mut |status| events.push(status.clone()),
         );
         assert!(
@@ -708,7 +744,14 @@ mod tests {
             "sd",
             &["handheld".to_string()],
             OPTIONS,
-            || load_source(&lib.conn, "sd", lib.dir.path().to_str().unwrap()),
+            || {
+                load_source(
+                    &lib.conn,
+                    "sd",
+                    lib.dir.path().to_str().unwrap(),
+                    &lib.dir.path().join("home"),
+                )
+            },
             &mut cancel_on_copy,
         )
         .unwrap_err();
@@ -761,6 +804,90 @@ mod tests {
             std::fs::read(lib.dir.path().join("saves/retroarch/gb/Tetris.srm")).unwrap(),
             b"high score"
         );
+    }
+
+    fn deck_with_cover(lib: &Library) {
+        lib.conn
+            .execute("UPDATE devices SET profileId = 'steamdeck'", [])
+            .unwrap();
+        add_rom(lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        lib.conn
+            .execute("UPDATE roms SET favorite = 1", [])
+            .unwrap();
+        let cover = lib.dir.path().join("media/gb/covers/Tetris.png");
+        std::fs::create_dir_all(cover.parent().unwrap()).unwrap();
+        std::fs::write(&cover, b"box art").unwrap();
+    }
+
+    #[test]
+    fn a_deck_synced_from_another_computer_gets_covers_on_the_card_and_no_gamelists() {
+        let lib = library();
+        deck_with_cover(&lib);
+        let options = SyncOptions {
+            use_clean_names: true,
+            ..OPTIONS
+        };
+        let esde = sync(&lib, options).0.unwrap().esde.unwrap();
+        assert_eq!(esde.media_copied, 1);
+        assert_eq!(esde.gamelists_written, 0);
+        assert!(!lib.dir.path().join("home/ES-DE/gamelists").exists());
+        assert_eq!(
+            std::fs::read(
+                lib.card
+                    .join("Emulation/tools/downloaded_media/gb/covers/tetris The Game.png")
+            )
+            .unwrap(),
+            b"box art",
+            "media is named after the ROM file on the device"
+        );
+        assert_eq!(sync(&lib, options).0.unwrap().esde.unwrap().media_copied, 0);
+    }
+
+    #[test]
+    fn es_de_on_the_deck_itself_gets_names_and_favorites_in_its_gamelists() {
+        let lib = library();
+        deck_with_cover(&lib);
+        let home = lib.dir.path().join("home");
+        let settings = home.join("ES-DE/settings/es_settings.xml");
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(
+            &settings,
+            format!(
+                "<string name=\"ROMDirectory\" value=\"{}\" />\n",
+                lib.card.join("Emulation/roms").display()
+            ),
+        )
+        .unwrap();
+        let gamelist = home.join("ES-DE/gamelists/gb/gamelist.xml");
+        std::fs::create_dir_all(gamelist.parent().unwrap()).unwrap();
+        std::fs::write(
+            &gamelist,
+            "<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\t\t<path>./Tetris.gb</path>\n\t\t<name>TETRIS</name>\n\t\t<desc>Scraped by ES-DE</desc>\n\t</game>\n\t<game>\n\t\t<path>./Other.gb</path>\n\t\t<name>Other</name>\n\t</game>\n</gameList>\n",
+        )
+        .unwrap();
+
+        let esde = sync(&lib, OPTIONS).0.unwrap().esde.unwrap();
+        assert_eq!(esde.gamelists_written, 1);
+        assert_eq!(esde.error, None);
+        assert!(home
+            .join("ES-DE/downloaded_media/gb/covers/Tetris.png")
+            .exists());
+        assert_eq!(
+            std::fs::read_to_string(&gamelist).unwrap(),
+            "<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\t\t<path>./Tetris.gb</path>\n\t\t<name>tetris: The Game</name>\n\t\t<desc>Scraped by ES-DE</desc>\n\t\t<favorite>true</favorite>\n\t</game>\n\t<game>\n\t\t<path>./Other.gb</path>\n\t\t<name>Other</name>\n\t</game>\n</gameList>\n"
+        );
+        let again = sync(&lib, OPTIONS).0.unwrap().esde.unwrap();
+        assert_eq!(
+            again.gamelists_written, 0,
+            "an unchanged gamelist is not rewritten"
+        );
+    }
+
+    #[test]
+    fn a_profile_without_es_de_reports_nothing_for_it() {
+        let lib = library();
+        add_rom(&lib, "tetris", "gb", "Tetris.gb", r#"["handheld"]"#);
+        assert_eq!(sync(&lib, OPTIONS).0.unwrap().esde, None);
     }
 
     #[test]
