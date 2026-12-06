@@ -1,4 +1,5 @@
-use std::io::Read;
+use std::cell::RefCell;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -7,11 +8,15 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::archive::{self, ArchiveError, ArchivedRom, MAX_BUFFERED_ROM_SIZE};
+use crate::scan_cache::{self, CachedHashes, ScanCache};
 use crate::systems::{self, SwitchContentKind};
 use crate::{gamedb, library, rhash, rom_names, storage};
 
 const TEXT_SNIFF_LENGTH: usize = 1024;
 const HASH_CHUNK_SIZE: usize = 4 * 1024 * 1024;
+const SAMPLE_LENGTH: u64 = 1024 * 1024;
+/// Marks an `md5` column that holds a sampled fingerprint rather than the MD5 of the whole file.
+pub const SAMPLED_PREFIX: &str = "sampled:";
 
 /// What `rom.scan` resolves with, matching the renderer's `RomImportResult`. `imported` stays
 /// empty; the renderer refetches the library after a scan.
@@ -106,12 +111,37 @@ enum RomContent {
 
 pub type Progress<'a> = &'a dyn Fn(&str);
 
+/// What every step of one import shares.
+pub struct Scan<'a> {
+    db: &'a Mutex<Connection>,
+    cache: RefCell<ScanCache>,
+    progress: Progress<'a>,
+}
+
 /// Imports every ROM under `dir` into the library and builds the result `rom.scan` returns.
-pub fn import_folder(db: &Mutex<Connection>, dir: &Path, progress: Progress) -> RomImportResult {
+/// Hashes are looked up in, and saved to, the scan cache of the library at `library_root`. A
+/// cache that can't be saved, such as on a read-only drive, is logged and the import still counts.
+pub fn import_folder(
+    db: &Mutex<Connection>,
+    dir: &Path,
+    library_root: &Path,
+    progress: Progress,
+) -> RomImportResult {
+    let scan = Scan {
+        db,
+        cache: RefCell::new(ScanCache::load(library_root)),
+        progress,
+    };
     let folder_system = dir
         .file_name()
         .and_then(|name| systems::system_for_folder(&name.to_string_lossy()));
-    let outcome = scan_directory(db, dir, folder_system, progress);
+    let outcome = scan_directory(&scan, dir, folder_system);
+    if let Err(err) = scan.cache.borrow_mut().save() {
+        log::warn!(
+            "Could not save the scan cache in {}: {err}",
+            library_root.display()
+        );
+    }
     RomImportResult {
         canceled: false,
         imported: Vec::new(),
@@ -122,12 +152,7 @@ pub fn import_folder(db: &Mutex<Connection>, dir: &Path, progress: Progress) -> 
 
 /// A folder named after a system (`switch`, `ps2`, `gamecube`) sets the system for everything
 /// below it until a deeper system folder overrides it.
-pub fn scan_directory(
-    db: &Mutex<Connection>,
-    dir: &Path,
-    folder_system: Option<&'static str>,
-    progress: Progress,
-) -> ScanOutcome {
+pub fn scan_directory(scan: &Scan, dir: &Path, folder_system: Option<&'static str>) -> ScanOutcome {
     let mut names = match storage::read_dir_names(dir) {
         Ok(names) => names,
         Err(err) => return ScanOutcome::failed(failure(dir, err)),
@@ -136,17 +161,16 @@ pub fn scan_directory(
     names.sort();
     let mut outcome = ScanOutcome::default();
     for name in names {
-        outcome.merge(scan_entry(db, dir, &name, folder_system, progress));
+        outcome.merge(scan_entry(scan, dir, &name, folder_system));
     }
     outcome
 }
 
 fn scan_entry(
-    db: &Mutex<Connection>,
+    scan: &Scan,
     dir: &Path,
     filename: &str,
     folder_system: Option<&'static str>,
-    progress: Progress,
 ) -> ScanOutcome {
     let full_path = dir.join(filename);
     if filename.starts_with('.') {
@@ -158,7 +182,7 @@ fn scan_entry(
     };
     if metadata.is_dir {
         let system = systems::system_for_folder(filename).or(folder_system);
-        return scan_directory(db, &full_path, system, progress);
+        return scan_directory(scan, &full_path, system);
     }
     if !metadata.is_file {
         return ScanOutcome::default();
@@ -166,9 +190,9 @@ fn scan_entry(
 
     let ext = systems::extension(filename);
     if ext == ".7z" {
-        progress(filename);
+        (scan.progress)(filename);
         return import_archive(
-            db,
+            scan,
             &full_path,
             folder_system,
             archive::read_rom_from_seven_zip,
@@ -176,8 +200,8 @@ fn scan_entry(
     }
     // Arcade romsets are zips of many chip dumps, so an arcade folder imports the zip itself.
     if ext == ".zip" && folder_system != Some(systems::ARCADE) {
-        progress(filename);
-        let outcome = import_archive(db, &full_path, folder_system, archive::read_rom_from_zip);
+        (scan.progress)(filename);
+        let outcome = import_archive(scan, &full_path, folder_system, archive::read_rom_from_zip);
         // A zip with no ROM inside falls through only outside console folders, where it may be
         // an arcade set.
         if outcome.skipped.is_empty() || folder_system.is_some() {
@@ -194,7 +218,7 @@ fn scan_entry(
         return ScanOutcome::skipped(&full_path);
     }
 
-    progress(filename);
+    (scan.progress)(filename);
     let mut buffer = None;
     if metadata.len <= MAX_BUFFERED_ROM_SIZE {
         let data = match storage::read(&full_path) {
@@ -212,14 +236,14 @@ fn scan_entry(
         rom_filename: filename.to_string(),
         content: RomContent::Loose(buffer),
     };
-    match import_rom(db, &rom, system) {
+    match import_rom(scan, &rom, system) {
         Ok(()) => ScanOutcome::processed(),
         Err(reason) => ScanOutcome::failed(failure(&rom.source_path, reason)),
     }
 }
 
 fn import_archive(
-    db: &Mutex<Connection>,
+    scan: &Scan,
     archive_path: &Path,
     folder_system: Option<&'static str>,
     read: fn(&Path, Option<&str>) -> Result<Option<ArchivedRom>, ArchiveError>,
@@ -244,7 +268,7 @@ fn import_archive(
         rom_filename,
         content: RomContent::Archived(data),
     };
-    match import_rom(db, &rom, system) {
+    match import_rom(scan, &rom, system) {
         Ok(()) => ScanOutcome::processed(),
         Err(reason) => ScanOutcome::failed(failure(archive_path, reason)),
     }
@@ -280,25 +304,35 @@ fn lock(db: &Mutex<Connection>) -> Result<MutexGuard<'_, Connection>, String> {
         .map_err(|_| "The database lock is poisoned".to_string())
 }
 
-fn import_rom(db: &Mutex<Connection>, rom: &RomFile, system: &'static str) -> Result<(), String> {
-    let size = storage::metadata(&rom.source_path)
+fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), String> {
+    let len = storage::metadata(&rom.source_path)
         .map_err(|err| err.to_string())?
-        .len as i64;
+        .len;
+    let size = len as i64;
     let file_path = rom.source_path.to_string_lossy().into_owned();
-    if reclassify_known_file(&*lock(db)?, &file_path, size, system)? {
+    if reclassify_known_file(&*lock(scan.db)?, &file_path, size, system)? {
         return Ok(());
     }
 
-    let ramd5 = ra_hash(rom, system)?;
-    let file_hashes = match &rom.content {
-        RomContent::Loose(Some(data)) => hash_bytes(data),
-        _ => hash_file(&rom.source_path).map_err(|err| err.to_string())?,
+    let mtime_ms = scan_cache::mtime_ms(&rom.source_path);
+    let cached = scan
+        .cache
+        .borrow()
+        .lookup(&rom.source_path, len, mtime_ms)
+        .cloned();
+    let hashes = match cached {
+        Some(hashes) => hashes,
+        None => {
+            let hashes = hash_rom(rom, system, len, mtime_ms)?;
+            scan.cache
+                .borrow_mut()
+                .record(&rom.source_path, hashes.clone());
+            hashes
+        }
     };
-    // An archive's MD5 is of the ROM inside it, so the same game zipped or loose dedupes.
-    let md5 = match &rom.content {
-        RomContent::Archived(data) => hash_bytes(data).md5,
-        RomContent::Loose(_) => file_hashes.md5,
-    };
+    let CachedHashes {
+        md5, crc32, ramd5, ..
+    } = hashes;
     let game = ramd5.as_deref().and_then(gamedb::lookup);
     let display_name = match game {
         Some(game) => game.title.clone(),
@@ -313,11 +347,34 @@ fn import_rom(db: &Mutex<Connection>, rom: &RomFile, system: &'static str) -> Re
         rom_filename: rom.rom_filename.clone(),
         size,
         md5,
-        file_crc32: file_hashes.crc32,
+        file_crc32: crc32,
         ramd5,
         verified: game.is_some(),
     };
-    add_rom(&*lock(db)?, &draft)
+    add_rom(&*lock(scan.db)?, &draft)
+}
+
+fn hash_rom(rom: &RomFile, system: &str, size: u64, mtime_ms: i64) -> Result<CachedHashes, String> {
+    let ramd5 = ra_hash(rom, system)?;
+    let file_hashes = match &rom.content {
+        RomContent::Loose(Some(data)) => hash_bytes(data),
+        RomContent::Loose(None) => {
+            sampled_hashes(&rom.source_path, size).map_err(|err| err.to_string())?
+        }
+        RomContent::Archived(_) => hash_file(&rom.source_path).map_err(|err| err.to_string())?,
+    };
+    // An archive's MD5 is of the ROM inside it, so the same game zipped or loose dedupes.
+    let md5 = match &rom.content {
+        RomContent::Archived(data) => hash_bytes(data).md5,
+        RomContent::Loose(_) => file_hashes.md5,
+    };
+    Ok(CachedHashes {
+        size,
+        mtime_ms,
+        md5,
+        crc32: file_hashes.crc32,
+        ramd5,
+    })
 }
 
 fn ra_hash(rom: &RomFile, system: &str) -> Result<Option<String>, String> {
@@ -375,6 +432,26 @@ pub fn hash_file(path: &Path) -> std::io::Result<FileHashes> {
     Ok(FileHashes {
         md5: hex(&md5.finalize()),
         crc32: format!("{:08x}", crc.finalize()),
+    })
+}
+
+/// A disc image too big to buffer is identified by its size and the MD5 of 1 MB samples from its
+/// start, middle and end, so a first scan reads a few MB of it instead of all of it. Its CRC32
+/// stays empty until sync verifies a copy against the source.
+fn sampled_hashes(path: &Path, size: u64) -> std::io::Result<FileHashes> {
+    let mut file = storage::open(path)?;
+    let mut md5 = Md5::new();
+    md5.update(size.to_le_bytes());
+    let mut sample = Vec::with_capacity(SAMPLE_LENGTH as usize);
+    for offset in [0, size / 2, size.saturating_sub(SAMPLE_LENGTH)] {
+        file.seek(SeekFrom::Start(offset))?;
+        sample.clear();
+        (&mut file).take(SAMPLE_LENGTH).read_to_end(&mut sample)?;
+        md5.update(&sample);
+    }
+    Ok(FileHashes {
+        md5: format!("{SAMPLED_PREFIX}{}", hex(&md5.finalize())),
+        crc32: String::new(),
     })
 }
 
@@ -516,7 +593,7 @@ mod tests {
 
         fn import(&self) -> (RomImportResult, Vec<String>) {
             let seen = RefCell::new(Vec::new());
-            let result = import_folder(&self.db, &self.roms(), &|file| {
+            let result = import_folder(&self.db, &self.roms(), self.dir.path(), &|file| {
                 seen.borrow_mut().push(file.to_string())
             });
             (result, seen.into_inner())
@@ -833,6 +910,93 @@ mod tests {
         // A disc image small enough to buffer can't get a GameCube RA hash.
         assert_eq!(result.failed.len(), 1);
         assert!(result.failed[0].file.ends_with("Some Game (USA).nkit.iso"));
+    }
+
+    #[test]
+    fn a_disc_image_too_big_to_buffer_gets_a_sampled_fingerprint_and_no_crc() {
+        let lib = library();
+        let ps2 = lib.roms().join("ps2");
+        fs::create_dir(&ps2).unwrap();
+        let big = MAX_BUFFERED_ROM_SIZE + 1;
+        for (name, byte_in_middle) in [("A.iso", 1u8), ("B.iso", 2u8)] {
+            let file = fs::File::create(ps2.join(name)).unwrap();
+            file.set_len(big).unwrap();
+            let mut file = std::io::BufWriter::new(file);
+            file.seek(SeekFrom::Start(big / 2)).unwrap();
+            std::io::Write::write_all(&mut file, &[byte_in_middle]).unwrap();
+        }
+
+        let (result, _) = lib.import();
+
+        assert!(result.failed.is_empty(), "{:?}", result.failed);
+        let conn = lib.db.lock().unwrap();
+        let hashes: Vec<(String, String)> = conn
+            .prepare("SELECT md5, fileCrc32 FROM roms ORDER BY filename")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(hashes.len(), 2, "different middles are different games");
+        assert!(hashes[0].0.starts_with(SAMPLED_PREFIX));
+        assert_ne!(hashes[0].0, hashes[1].0);
+        assert_eq!(hashes[0].1, "");
+    }
+
+    #[test]
+    fn another_machine_reuses_the_hashes_saved_in_the_library() {
+        let lib = library();
+        fs::write(lib.roms().join("Tetris (World).gb"), rom_bytes(1)).unwrap();
+        lib.import();
+        let first = lib.rows();
+        assert!(ScanCache::file_path(lib.dir.path()).exists());
+
+        let cache_path = ScanCache::file_path(lib.dir.path());
+        let saved = fs::read_to_string(&cache_path).unwrap();
+        let md5 = hex(&Md5::digest(rom_bytes(1)));
+        fs::write(&cache_path, saved.replace(&md5, "from-the-cache")).unwrap();
+        let other = Library {
+            db: Mutex::new(crate::db::open(&lib.dir.path().join("other.db")).unwrap()),
+            dir: lib.dir,
+        };
+
+        let (result, _) = other.import();
+
+        assert!(result.failed.is_empty(), "{:?}", result.failed);
+        assert_eq!(other.rows(), first);
+        let md5: String = other
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT md5 FROM roms", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(md5, "from-the-cache");
+    }
+
+    #[test]
+    fn an_edited_file_is_hashed_again() {
+        let lib = library();
+        let path = lib.roms().join("Tetris (World).gb");
+        fs::write(&path, rom_bytes(1)).unwrap();
+        lib.import();
+        lib.db
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM roms", [])
+            .unwrap();
+        let mut edited = rom_bytes(2);
+        edited.push(0);
+        fs::write(&path, &edited).unwrap();
+
+        lib.import();
+
+        let md5: String = lib
+            .db
+            .lock()
+            .unwrap()
+            .query_row("SELECT md5 FROM roms", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(md5, hex(&Md5::digest(&edited)));
     }
 
     #[test]

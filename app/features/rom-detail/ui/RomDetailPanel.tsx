@@ -22,6 +22,7 @@ import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
 import { DeleteRomDialog } from '@/entities/rom/ui/DeleteRomDialog';
 import { useRomMetadataQuery } from '@/entities/rom/hooks/useRomMetadataQuery';
 import { formatImportDate, formatSize } from '@/features/rom-detail/lib/format';
+import { getHashRow } from '@/features/rom-detail/lib/hash-row';
 import { useRetroAchievementsEnabled } from '@/entities/settings/hooks/useRetroAchievementsConfigQuery';
 import { useInstalledRomsQuery } from '@/entities/rom/hooks/useInstalledRomsQuery';
 import { useRemoveRomsMutation, useUpdateRomMutation } from '@/entities/rom/hooks/useRomMutations';
@@ -53,6 +54,7 @@ export function RomDetailPanel({ romId, onDeleted, className }: RomDetailPanelPr
   const showAchievements = rom.verified && raEnabled;
   const metadataLoading = metadataQuery.isLoading;
   const fileMissing = !rom.filePathExists && !rom.volumeDisconnected;
+  const hashRow = getHashRow(rom);
   const details = [
     { label: 'Size', value: formatSize(rom.size) },
     { label: 'Region', value: rom.region },
@@ -155,11 +157,7 @@ export function RomDetailPanel({ romId, onDeleted, className }: RomDetailPanelPr
               <span className="text-sm">{value}</span>
             </li>
           ))}
-          {rom.ramd5 ? (
-            <RomHashRow label="Hash" hash={rom.ramd5} />
-          ) : (
-            <RomHashRow label="MD5" hash={rom.md5} />
-          )}
+          <RomHashRow label={hashRow.label} hash={hashRow.hash} />
         </ul>
         <TagsEditor tags={rom.tags ?? []} onChange={handleTagsChange} />
         <Button
