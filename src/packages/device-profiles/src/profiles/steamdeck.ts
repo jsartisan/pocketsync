@@ -15,11 +15,15 @@ const systemMappings: Record<SystemCode, DeviceSystemProfile> = {
     folderName: 'gc',
     supportedFormats: ['.iso', '.rvz', '.gcm', '.gcz', '.ciso', '.wia', '.m3u'],
   },
+  wii: { folderName: 'wii', supportedFormats: ['.wbfs', '.rvz', '.iso', '.wia', '.gcz', '.ciso'] },
+  wiiu: { folderName: 'wiiu', supportedFormats: ['.wux', '.wud', '.wua', '.rpx'] },
+  switch: { folderName: 'switch', supportedFormats: ['.nsp', '.xci'] },
   gb: { folderName: 'gb', supportedFormats: ['.gb', '.dmg', '.sgb', '.zip', '.7z'] },
   gbc: { folderName: 'gbc', supportedFormats: ['.gbc', '.gb', '.cgb', '.zip', '.7z'] },
   gba: { folderName: 'gba', supportedFormats: ['.gba', '.agb', '.zip', '.7z'] },
   nds: { folderName: 'nds', supportedFormats: ['.nds', '.dsi', '.ids', '.zip', '.7z'] },
   ndsi: { folderName: 'nds', supportedFormats: ['.nds', '.dsi', '.zip', '.7z'] },
+  n3ds: { folderName: 'n3ds', supportedFormats: ['.3ds', '.cci', '.cxi', '.3dsx', '.zip', '.7z'] },
   ngp: { folderName: 'ngpc', supportedFormats: ['.ngp', '.ngc', '.ngpc', '.npc', '.zip', '.7z'] },
   genesis: {
     folderName: 'genesis',
@@ -30,6 +34,10 @@ const systemMappings: Record<SystemCode, DeviceSystemProfile> = {
   psx: {
     folderName: 'psx',
     supportedFormats: ['.chd', '.cue', '.bin', '.iso', '.img', '.pbp', '.m3u', '.ecm', '.zip', '.7z'],
+  },
+  ps2: {
+    folderName: 'ps2',
+    supportedFormats: ['.iso', '.chd', '.cso', '.zso', '.bin', '.m3u', '.gz'],
   },
   psp: { folderName: 'psp', supportedFormats: ['.iso', '.cso', '.chd', '.pbp', '.zip', '.7z'] },
   lynx: { folderName: 'atarilynx', supportedFormats: ['.lnx', '.lyx', '.o', '.zip', '.7z'] },
