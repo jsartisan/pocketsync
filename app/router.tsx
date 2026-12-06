@@ -6,6 +6,7 @@ import { tagRoute } from './routes/tag';
 import { systemRoute } from './routes/system';
 import { deviceRoute } from './routes/device';
 import { favoritesRoute } from './routes/favorites';
+import { emulatorsRoute } from './routes/emulators';
 import { addDeviceRoute } from './routes/add-device';
 import { indexRoute, rootRoute } from './routes/root';
 
@@ -15,6 +16,7 @@ const routeTree = rootRoute.addChildren([
   importRoute,
   addDeviceRoute,
   favoritesRoute,
+  emulatorsRoute,
   tagRoute,
   deviceRoute,
   systemRoute,

@@ -1,6 +1,5 @@
 use super::catalog::{
-    emulator, player, EmulatorId, Player, Standalone, MACOS_CORES, PCSX2_MACOS_INI,
-    PPSSPP_BUNDLE_ID,
+    emulator, player, EmulatorId, Platform, Player, MACOS_CORES, PCSX2_MACOS_INI, PPSSPP_BUNDLE_ID,
 };
 use crate::systems;
 
@@ -145,7 +144,8 @@ impl LaunchError {
 
 /// The emulator that plays `system`, or the error that says there is none.
 pub fn player_for(system: &str) -> Result<Player, LaunchError> {
-    player(system).ok_or_else(|| LaunchError::UnsupportedSystem(system.to_string()))
+    player(Platform::Macos, system)
+        .ok_or_else(|| LaunchError::UnsupportedSystem(system.to_string()))
 }
 
 /// The macOS command that opens `rom_path` in the system's emulator with the library's save folders.
@@ -157,12 +157,15 @@ pub fn build_launch_command(
     paths: &LaunchPaths,
 ) -> Result<LaunchCommand, LaunchError> {
     let id = player.emulator();
-    let spec = emulator(id).macos.ok_or(LaunchError::UnsupportedHost(id))?;
+    let spec = emulator(id)
+        .macos
+        .as_ref()
+        .ok_or(LaunchError::UnsupportedHost(id))?;
     let app_path = paths
         .app_path
         .as_deref()
         .ok_or(LaunchError::EmulatorNotInstalled(id))?;
-    let command = join(app_path, spec.binary);
+    let command = join(app_path, &spec.binary);
     let saves = layout.saves(id, system);
     let rom = rom_path.to_string();
 
@@ -212,7 +215,7 @@ pub fn build_launch_command(
         }
         // PPSSPP keeps saves (PSP/SAVEDATA), states (PSP/PPSSPP_STATE) and its config (PSP/SYSTEM)
         // in one memory stick folder, and on macOS reads its location only from this user default.
-        Player::Standalone(Standalone::Ppsspp) => LaunchCommand {
+        Player::Standalone(EmulatorId::Ppsspp) => LaunchCommand {
             emulator: id,
             command,
             args: vec![rom],
@@ -232,7 +235,7 @@ pub fn build_launch_command(
         },
         // PCSX2 reads its folders from PCSX2.ini and finds the BIOS by scanning the BIOS folder.
         // `-batch` quits PCSX2 when the game closes, so a local copy's saves sync right after.
-        Player::Standalone(Standalone::Pcsx2) => {
+        Player::Standalone(EmulatorId::Pcsx2) => {
             let states = layout.states(id, system);
             let entry = |section: &str, key: &str, value: String| {
                 (section.to_string(), key.to_string(), value)
@@ -256,6 +259,7 @@ pub fn build_launch_command(
                 ],
             }
         }
+        Player::Standalone(other) => return Err(LaunchError::UnsupportedHost(other)),
     })
 }
 

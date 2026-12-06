@@ -386,7 +386,30 @@ async fn emulator_install(
     emulator_id: emulators::catalog::EmulatorId,
 ) -> CommandResult<api::ApiResult<()>> {
     let home = home_dir(&app)?;
-    blocking(move || emulators::install(emulator_id, &home)).await
+    blocking(move || {
+        emulators::install(emulator_id, &home, &mut |progress| {
+            let _ = app.emit(
+                "emulator:install-progress",
+                serde_json::json!({
+                    "emulatorId": emulator_id,
+                    "received": progress.received,
+                    "total": progress.total,
+                }),
+            );
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn emulator_overview(app: AppHandle) -> CommandResult<emulators::EmulatorsOverview> {
+    let home = home_dir(&app)?;
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            emulators::library_overview(conn, &home)
+        })
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -897,6 +920,7 @@ pub fn run() {
             sync_cancel,
             emulator_play,
             emulator_install,
+            emulator_overview,
             install_game,
             install_remove,
             install_list,

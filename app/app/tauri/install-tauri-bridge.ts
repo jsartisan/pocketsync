@@ -24,6 +24,7 @@ import type {
   OrganizeResult,
   OrganizeUndoResult,
 } from '@/types/organize';
+import type { EmulatorInstallProgress, EmulatorsOverview } from '@/types/emulator';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
 import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
 
@@ -189,6 +190,9 @@ export function installTauriBridge() {
     installGame: (romId) => invoke<ApiResult<void>>('install_game', { romId }),
     removeGame: (romId) => invoke<ApiResult<void>>('install_remove', { romId }),
     installedGames: () => invoke<string[]>('install_list'),
+    overview: () => invoke<EmulatorsOverview>('emulator_overview'),
+    onInstallProgress: (callback) =>
+      subscribe<EmulatorInstallProgress>('emulator:install-progress', callback),
   };
 
   window.ra = {

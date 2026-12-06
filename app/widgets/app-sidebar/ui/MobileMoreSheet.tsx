@@ -1,7 +1,7 @@
 import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
-import { IconBrandGithub, IconMoon, IconSettings, IconSun } from '@tabler/icons-react';
+import { IconBrandGithub, IconCpu, IconMoon, IconSettings, IconSun } from '@tabler/icons-react';
 
 import { getSystemDisplayName } from '@/utils/systems';
 import { SidebarCount } from '@/shared/ui/SidebarCount';
@@ -35,6 +35,10 @@ export function MobileMoreSheet({ isOpen }: MobileMoreSheetProps) {
   return (
     <MobileNavSheet title="More" isOpen={isOpen}>
       <div className="flex flex-col gap-0.5 px-2">
+        <LinkButton to="/emulators" variant="ghost" className={mobileNavRowStyles}>
+          <Icon icon={IconCpu} size="md" />
+          Emulators
+        </LinkButton>
         <Button variant="ghost" className={mobileNavRowStyles} onPress={handleOpenPreferences}>
           <Icon icon={IconSettings} size="md" />
           Preferences

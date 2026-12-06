@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'ui/components/Toast';
 
 import { queryKeys } from '@/shared/model/query-keys';
+import { EmulatorInstallError, installEmulatorWithProgress } from '@/shared/lib/install-emulator';
 import type { ApiResult, EmulatorMissing, PlayResult } from '@/types/electron-api';
 import type { Rom } from '@/types/rom';
 
@@ -78,66 +79,68 @@ function unwrapPlay(result: PlayResult): void {
 
 type InstallAndPlay = { romId: string; emulator: EmulatorMissing['emulator'] };
 
-/** Installs the emulator the ROM found missing, then plays the ROM. */
+/** Installs the emulator the ROM found missing, showing its download, then plays the ROM. */
 function useInstallAndPlayMutation() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ romId, emulator }: InstallAndPlay) => {
-      unwrap(await window.emulator.install(emulator.id));
+      await installEmulatorWithProgress(emulator);
       unwrapPlay(await window.emulator.play(romId));
     },
-    onMutate: ({ emulator }) => {
-      toast.loading(`Installing ${emulator.name}…`, { id: `install-${emulator.id}` });
-    },
-    onSuccess: (_, { emulator }) => {
-      toast.success(`${emulator.name} installed.`, { id: `install-${emulator.id}` });
-    },
-    onError: (error, { emulator }) => {
-      toast.error(error.message, { id: `install-${emulator.id}` });
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.roms.emulators() }),
+    onError: (error) => {
+      if (!(error instanceof EmulatorInstallError)) toast.error(error.message);
     },
     meta: { errorToast: false },
   });
 }
 
 /**
- * Launches the ROM in its emulator. A failure toasts the main process's reason, and a missing
- * emulator comes with an action that installs it and then plays the ROM.
+ * Launches the ROM in its emulator. When the emulator is missing it installs it first, with a
+ * progress toast, and then plays. Any other failure toasts the backend's reason.
  */
 export function usePlayRomMutation() {
   const installAndPlay = useInstallAndPlayMutation();
   return useMutation({
     mutationFn: async (romId: string) => unwrapPlay(await window.emulator.play(romId)),
     onError: (error, romId) => {
-      if (!(error instanceof EmulatorMissingError)) {
-        toast.error(error.message);
+      if (error instanceof EmulatorMissingError) {
+        installAndPlay.mutate({ romId, emulator: error.emulator });
         return;
       }
-      const { emulator } = error;
-      const handleInstall = () => installAndPlay.mutate({ romId, emulator });
-      toast.error(error.message, {
-        description: 'Pocketsync can download the official build and add it to Applications.',
-        duration: 15_000,
-        action: { label: `Install ${emulator.name}`, onClick: handleInstall },
-      });
+      toast.error(error.message);
     },
     meta: { errorToast: false },
   });
 }
 
-export type InstallRomVariables = { romId: string; name: string };
+export type InstallRomVariables = { romId: string; name: string; system: Rom['system'] };
 
-/** Installs the game on this device, toasting its progress. */
+/**
+ * Installs the game on this device. A missing emulator installs first, in its own step with a
+ * download toast, then the game copies over.
+ */
 export function useInstallRomMutation() {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateRoms();
   return useMutation({
-    mutationFn: async ({ romId }: InstallRomVariables) =>
-      unwrap(await window.emulator.installGame(romId)),
-    onMutate: ({ romId, name }) => {
-      toast.loading(`Installing ${name}…`, { id: `install-rom-${romId}` });
+    mutationFn: async ({ romId, name, system }: InstallRomVariables) => {
+      const overview = await queryClient.fetchQuery({
+        queryKey: queryKeys.roms.emulators(),
+        queryFn: () => window.emulator.overview(),
+      });
+      const missing = overview.emulators.find(
+        (emulator) => emulator.state === 'missing' && emulator.systems.includes(system)
+      );
+      if (missing) await installEmulatorWithProgress(missing);
+      toast.loading(`Copying ${name} to this device…`, { id: `install-rom-${romId}` });
+      unwrap(await window.emulator.installGame(romId));
     },
     onSuccess: (_, { romId, name }) => {
       toast.success(`${name} is installed on this device.`, { id: `install-rom-${romId}` });
     },
     onError: (error, { romId }) => {
+      if (error instanceof EmulatorInstallError) return;
       toast.error(error.message, { id: `install-rom-${romId}` });
     },
     onSettled: invalidate,
