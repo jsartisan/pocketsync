@@ -35,7 +35,7 @@ class ApkArgs {
 @InvokeArg
 class LaunchArgs {
   lateinit var packageName: String
-  lateinit var activity: String
+  var activities: Array<String> = emptyArray()
   var action: String? = null
   var category: String? = null
   var data: String? = null
@@ -158,8 +158,22 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
       File(args.romPath)
     )
     val fill = { value: String -> value.replace("{romUri}", romUri.toString()) }
+    val component = args.activities
+      .map { ComponentName(args.packageName, it) }
+      .firstOrNull { candidate ->
+        try {
+          activity.packageManager.getActivityInfo(candidate, 0)
+          true
+        } catch (_: PackageManager.NameNotFoundException) {
+          false
+        }
+      }
+    if (component == null) {
+      invoke.reject("The emulator app isn't installed, or this version opens games differently.")
+      return
+    }
     val intent = Intent().apply {
-      component = ComponentName(args.packageName, args.activity)
+      this.component = component
       args.action?.let { action = it }
       args.category?.let { addCategory(it) }
       args.data?.let { data = Uri.parse(fill(it)) }

@@ -46,7 +46,7 @@ export function EmulatorRow({ emulator, installing, disabled, onInstall }: Emula
   };
 
   return (
-    <li className="flex items-center gap-3 py-3">
+    <li className="flex items-start gap-3 py-3">
       <div className="flex min-w-0 grow flex-col gap-1.5">
         <span className="text-sm font-medium">{emulator.name}</span>
         <span className="flex flex-wrap items-center gap-1" title={systemNames}>
@@ -54,6 +54,9 @@ export function EmulatorRow({ emulator, installing, disabled, onInstall }: Emula
             <SystemBadge key={system} code={system} />
           ))}
         </span>
+        {emulator.note ? (
+          <span className="text-muted-foreground text-xs">{emulator.note}</span>
+        ) : null}
       </div>
       {renderState()}
     </li>

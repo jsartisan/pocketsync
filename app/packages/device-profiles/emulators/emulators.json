@@ -94,6 +94,22 @@
         }
       }
     },
+    "armsx2": {
+      "name": "ARMSX2",
+      "homepage": "https://github.com/ARMSX2/ARMSX2",
+      "android": {
+        "package": "come.nanodata.armsx2",
+        "install": "playStore",
+        "launch": {
+          "activity": "com.armsx2.MainActivity",
+          "fallbackActivities": [
+            "kr.co.iefriends.pcsx2.MainActivity"
+          ],
+          "action": "android.intent.action.VIEW",
+          "data": "{romUri}"
+        }
+      }
+    },
     "dolphin": {
       "name": "Dolphin",
       "homepage": "https://dolphin-emu.org",
@@ -581,7 +597,7 @@
         "emulator": "ppsspp"
       },
       "ps2": {
-        "emulator": "aethersx2"
+        "emulator": "armsx2"
       },
       "switch": {
         "emulator": "eden"
