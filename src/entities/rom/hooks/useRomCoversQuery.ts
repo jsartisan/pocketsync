@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 
+import { coverUrl } from '@/shared/lib/media-url';
 import { queryKeys } from '@/shared/model/query-keys';
 
 const coversQuery = queryOptions({
@@ -10,7 +11,5 @@ const coversQuery = queryOptions({
 /** The cover image URL for a ROM, or null while it has none. */
 export function useRomCoverUrl(romId: string) {
   const { data: version } = useQuery({ ...coversQuery, select: (covers) => covers[romId] });
-  return version === undefined
-    ? null
-    : `pocketsync-media://cover/${encodeURIComponent(romId)}?v=${version}`;
+  return version === undefined ? null : coverUrl(romId, version);
 }

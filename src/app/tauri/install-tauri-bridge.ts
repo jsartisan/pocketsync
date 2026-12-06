@@ -1,12 +1,16 @@
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 import type { DeviceProfile } from '@romie/device-profiles';
 
+import { setMediaOrigin } from '@/shared/lib/media-url';
 import type { Device } from '@/types/device';
+import type { ApiResult, DatabaseBackupDialogResult } from '@/types/electron-api';
+import type { MediaDownloadStatus, SteamGridDbKeySource } from '@/types/media';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
-import type { AppSettings } from '@/types/settings';
+import type { AppSettings, RetroAchievementsConfig } from '@/types/settings';
 
 type WireDates<T> = Omit<T, 'createdAt' | 'updatedAt'> & {
   createdAt: number | string;
@@ -21,6 +25,21 @@ const notPortedYet = (name: string) => () =>
 
 const noSubscription = () => () => undefined;
 
+/** Wraps a command in the `ApiResult` shape Electron's handlers return. */
+async function apiResult<T>(command: Promise<T>, userMessage: string): Promise<ApiResult<T>> {
+  try {
+    return { success: true, data: await command };
+  } catch (error) {
+    return { success: false, error: String(error), userMessage };
+  }
+}
+
+/** Subscribes to a Rust event and hands back an unsubscribe function synchronously. */
+function subscribe<T>(event: string, callback: (payload: T) => void) {
+  const unlisten = listen<T>(event, ({ payload }) => callback(payload));
+  return () => void unlisten.then((stop) => stop());
+}
+
 const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 
 /**
@@ -30,7 +49,9 @@ const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 export function installTauriBridge() {
   const appWindow = getCurrentWindow();
 
-  window.crashReporting = { enabled: false };
+  // Rust's initialization script sets window.crashReporting from the setting before this runs.
+  window.crashReporting ??= { enabled: false };
+  setMediaOrigin(convertFileSrc('', 'pocketsync-media'));
 
   window.util = {
     openExternalLink: (url) => openUrl(url),
@@ -94,23 +115,32 @@ export function installTauriBridge() {
   };
 
   window.db = {
-    exportBackup: notPortedYet('Backups'),
-    importBackup: notPortedYet('Backups'),
-    reset: notPortedYet('Resetting the library'),
+    exportBackup: () =>
+      apiResult(
+        invoke<DatabaseBackupDialogResult>('db_export_backup'),
+        'Failed to export database backup.'
+      ),
+    importBackup: () =>
+      apiResult(
+        invoke<DatabaseBackupDialogResult>('db_import_backup'),
+        'Failed to restore database from backup zip.'
+      ),
+    reset: () => apiResult(invoke<void>('db_reset'), 'Failed to reset database.'),
   };
 
   window.diagnostics = {
-    exportLogs: notPortedYet('Exporting logs'),
+    exportLogs: () =>
+      apiResult(invoke<{ canceled: boolean }>('diagnostics_export_logs'), 'Failed to export logs.'),
   };
 
   window.media = {
-    download: notPortedYet('Downloading covers'),
-    covers: () => Promise.resolve({}),
-    chooseLibraryPath: notPortedYet('Choosing the library folder'),
-    steamGridDbKeySource: () => Promise.resolve('none'),
-    setSteamGridDbKey: notPortedYet('SteamGridDB keys'),
-    removeSteamGridDbKey: notPortedYet('SteamGridDB keys'),
-    onProgress: noSubscription,
+    download: () => invoke<MediaDownloadStatus>('media_download'),
+    covers: () => invoke<Record<string, number>>('media_covers'),
+    chooseLibraryPath: () => invoke<string | null>('media_choose_library_path'),
+    steamGridDbKeySource: () => invoke<SteamGridDbKeySource>('media_steam_grid_db_key_source'),
+    setSteamGridDbKey: (apiKey) => invoke<void>('media_set_steam_grid_db_key', { apiKey }),
+    removeSteamGridDbKey: () => invoke<void>('media_remove_steam_grid_db_key'),
+    onProgress: (callback) => subscribe<MediaDownloadStatus>('media:progress', callback),
   };
 
   window.emulator = {
@@ -119,10 +149,11 @@ export function installTauriBridge() {
   };
 
   window.ra = {
-    getConfig: () => Promise.resolve(null),
-    setConfig: notPortedYet('RetroAchievements'),
-    removeConfig: notPortedYet('RetroAchievements'),
-    getUserProfile: notPortedYet('RetroAchievements'),
-    getGameInfoAndUserProgress: () => Promise.resolve(null),
+    getConfig: () => invoke<RetroAchievementsConfig | null>('ra_get_config'),
+    setConfig: (config) => invoke<void>('ra_set_config', { config }),
+    removeConfig: () => invoke<void>('ra_remove_config'),
+    getUserProfile: () => invoke('ra_get_user_profile'),
+    getGameInfoAndUserProgress: (romHash) =>
+      invoke('ra_get_game_info_and_user_progress', { romHash }),
   };
 }
