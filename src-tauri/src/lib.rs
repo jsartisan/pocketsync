@@ -18,6 +18,7 @@ mod profiles;
 mod retroachievements;
 mod rhash;
 mod rom_names;
+mod scan_cache;
 mod secrets;
 mod settings;
 mod steamgriddb;
@@ -116,13 +117,20 @@ async fn rom_scan(app: AppHandle) -> CommandResult<import::RomImportResult> {
             return Ok(import::RomImportResult::canceled());
         };
         let db = app.state::<Db>();
+        let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+        let library_root = with_db(&db, |conn| emulators::library_root(conn, &data_dir))?;
         let progress = |file: &str| {
             let status = import::ImportStatus {
                 current_file: file.to_string(),
             };
             let _ = app.emit("rom:import-progress", status);
         };
-        Ok(import::import_folder(&db.0, &dir, &progress))
+        Ok(import::import_folder(
+            &db.0,
+            &dir,
+            Path::new(&library_root),
+            &progress,
+        ))
     })
     .await
     .map_err(|err| err.to_string())?

@@ -1,0 +1,172 @@
+//! The hashes an import worked out, kept in the master library at `<library>/pocketsync/scan-cache.json`
+//! so another machine opening the same drive does not hash its files again. Entries are keyed by
+//! the path relative to the library and trusted only while the file's size and mtime match.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde::{Deserialize, Serialize};
+
+const VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedHashes {
+    pub size: u64,
+    pub mtime_ms: i64,
+    pub md5: String,
+    pub crc32: String,
+    pub ramd5: Option<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct CacheFile {
+    version: u32,
+    entries: BTreeMap<String, CachedHashes>,
+}
+
+pub struct ScanCache {
+    root: PathBuf,
+    entries: BTreeMap<String, CachedHashes>,
+    dirty: bool,
+}
+
+pub fn mtime_ms(metadata: &fs::Metadata) -> i64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+impl ScanCache {
+    pub fn file_path(root: &Path) -> PathBuf {
+        root.join("pocketsync").join("scan-cache.json")
+    }
+
+    /// A missing, unreadable or older cache starts empty.
+    pub fn load(root: &Path) -> Self {
+        let entries = fs::read(Self::file_path(root))
+            .ok()
+            .and_then(|data| serde_json::from_slice::<CacheFile>(&data).ok())
+            .filter(|file| file.version == VERSION)
+            .map(|file| file.entries)
+            .unwrap_or_default();
+        Self {
+            root: root.to_path_buf(),
+            entries,
+            dirty: false,
+        }
+    }
+
+    fn key(&self, path: &Path) -> Option<String> {
+        let relative = path.strip_prefix(&self.root).ok()?;
+        let parts: Vec<_> = relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect();
+        Some(parts.join("/"))
+    }
+
+    pub fn lookup(&self, path: &Path, size: u64, mtime_ms: i64) -> Option<&CachedHashes> {
+        self.entries
+            .get(&self.key(path)?)
+            .filter(|entry| entry.size == size && entry.mtime_ms == mtime_ms)
+    }
+
+    /// Files outside the library are not cached.
+    pub fn record(&mut self, path: &Path, hashes: CachedHashes) {
+        let Some(key) = self.key(path) else {
+            return;
+        };
+        if self.entries.get(&key) != Some(&hashes) {
+            self.entries.insert(key, hashes);
+            self.dirty = true;
+        }
+    }
+
+    /// Writes the cache when an import added to it, through a temporary file so a reader never
+    /// sees half of it.
+    pub fn save(&mut self) -> std::io::Result<()> {
+        if !self.dirty {
+            return Ok(());
+        }
+        let path = Self::file_path(&self.root);
+        fs::create_dir_all(path.parent().expect("the cache sits in a folder"))?;
+        let file = CacheFile {
+            version: VERSION,
+            entries: std::mem::take(&mut self.entries),
+        };
+        let json = serde_json::to_vec(&file).expect("the cache serializes");
+        self.entries = file.entries;
+        let temp = path.with_extension("json.tmp");
+        fs::write(&temp, json)?;
+        fs::rename(&temp, &path)?;
+        self.dirty = false;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hashes(size: u64, mtime_ms: i64) -> CachedHashes {
+        CachedHashes {
+            size,
+            mtime_ms,
+            md5: "md5".into(),
+            crc32: "crc".into(),
+            ramd5: Some("ra".into()),
+        }
+    }
+
+    #[test]
+    fn survives_a_reload_and_trusts_an_entry_only_while_size_and_mtime_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("roms/ps2/Okami.iso");
+        let mut cache = ScanCache::load(dir.path());
+        cache.record(&game, hashes(10, 5));
+        cache.save().unwrap();
+
+        let cache = ScanCache::load(dir.path());
+        assert_eq!(cache.lookup(&game, 10, 5), Some(&hashes(10, 5)));
+        assert_eq!(cache.lookup(&game, 11, 5), None);
+        assert_eq!(cache.lookup(&game, 10, 6), None);
+        let saved = fs::read_to_string(ScanCache::file_path(dir.path())).unwrap();
+        assert!(saved.contains("\"roms/ps2/Okami.iso\""), "{saved}");
+    }
+
+    #[test]
+    fn ignores_files_outside_the_library_and_writes_nothing_without_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cache = ScanCache::load(&dir.path().join("library"));
+        cache.record(&dir.path().join("elsewhere/Tetris.gb"), hashes(1, 1));
+        cache.save().unwrap();
+        assert!(!dir.path().join("library/pocketsync").exists());
+    }
+
+    #[test]
+    fn a_corrupt_cache_starts_empty_and_a_missing_drive_fails_only_the_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = ScanCache::file_path(dir.path());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"{ not json").unwrap();
+        let mut cache = ScanCache::load(dir.path());
+        let game = dir.path().join("roms/gb/Tetris.gb");
+        assert_eq!(cache.lookup(&game, 1, 1), None);
+
+        let not_a_folder = dir.path().join("file");
+        fs::write(&not_a_folder, b"").unwrap();
+        let mut unplugged = ScanCache::load(&not_a_folder.join("Emulation"));
+        unplugged.record(
+            &not_a_folder.join("Emulation/roms/gb/Tetris.gb"),
+            hashes(1, 1),
+        );
+        assert!(unplugged.save().is_err());
+        cache.record(&game, hashes(1, 1));
+        cache.save().unwrap();
+    }
+}
