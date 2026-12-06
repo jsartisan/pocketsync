@@ -47,6 +47,39 @@ export const SYSTEM_REGISTRY: Partial<Record<SystemCode, SystemInfo>> = {
     manufacturer: 'Nintendo',
     releaseYear: 2001,
   },
+  wii: {
+    code: 'wii',
+    displayName: 'Wii',
+    fullName: 'Nintendo Wii',
+    type: 'console',
+    extensions: ['.wbfs', '.rvz', '.iso', '.wia'],
+    aliases: ['wii', 'nintendo wii', 'nintendowii'],
+    requiresBios: false,
+    manufacturer: 'Nintendo',
+    releaseYear: 2006,
+  },
+  wiiu: {
+    code: 'wiiu',
+    displayName: 'Wii U',
+    fullName: 'Nintendo Wii U',
+    type: 'console',
+    extensions: ['.wux', '.wud', '.wua'],
+    aliases: ['wiiu', 'wii u', 'nintendo wii u'],
+    requiresBios: false,
+    manufacturer: 'Nintendo',
+    releaseYear: 2012,
+  },
+  switch: {
+    code: 'switch',
+    displayName: 'Switch',
+    fullName: 'Nintendo Switch',
+    type: 'console',
+    extensions: ['.nsp', '.xci', '.nsz', '.xcz'],
+    aliases: ['switch', 'nsw', 'nintendo switch', 'nintendoswitch'],
+    requiresBios: true,
+    manufacturer: 'Nintendo',
+    releaseYear: 2017,
+  },
   vb: {
     code: 'vb',
     displayName: 'Virtual Boy',
@@ -118,6 +151,18 @@ export const SYSTEM_REGISTRY: Partial<Record<SystemCode, SystemInfo>> = {
     releaseYear: 2009,
   },
 
+  n3ds: {
+    code: 'n3ds',
+    displayName: '3DS',
+    fullName: 'Nintendo 3DS',
+    type: 'handheld',
+    extensions: ['.3ds', '.cci', '.cia', '.cxi'],
+    aliases: ['3ds', 'n3ds', 'nintendo 3ds', 'nintendo3ds'],
+    requiresBios: false,
+    manufacturer: 'Nintendo',
+    releaseYear: 2011,
+  },
+
   // === SEGA CONSOLES ===
   genesis: {
     code: 'genesis',
@@ -154,17 +199,18 @@ export const SYSTEM_REGISTRY: Partial<Record<SystemCode, SystemInfo>> = {
   },
 
   // === SONY ===
-  // UNSUPPORTED - Requires special handling for multi-disc games and bin
-  // psx: {
-  //   code: "psx",
-  //   displayName: "Sony PlayStation",
-  //   type: "console",
-  //   extensions: [".iso", ".chd", ".pbp"],
-  //   requiresBios: true,
-  //   biosFiles: ["scph1001.bin", "scph7001.bin", "scph5501.bin"],
-  //   manufacturer: "Sony",
-  //   releaseYear: 1994,
-  // },
+  // bin/cue dumps span several files, so only single-file formats are imported for now.
+  psx: {
+    code: 'psx',
+    displayName: 'PlayStation',
+    fullName: 'Sony PlayStation',
+    type: 'console',
+    extensions: ['.chd', '.pbp'],
+    aliases: ['psx', 'ps1', 'playstation', 'sony playstation'],
+    requiresBios: true,
+    manufacturer: 'Sony',
+    releaseYear: 1994,
+  },
   psp: {
     code: 'psp',
     displayName: 'PSP',
@@ -175,6 +221,18 @@ export const SYSTEM_REGISTRY: Partial<Record<SystemCode, SystemInfo>> = {
     requiresBios: false,
     manufacturer: 'Sony',
     releaseYear: 2004,
+  },
+
+  ps2: {
+    code: 'ps2',
+    displayName: 'PS2',
+    fullName: 'PlayStation 2',
+    type: 'console',
+    extensions: ['.iso', '.chd', '.cso'],
+    aliases: ['ps2', 'playstation2', 'playstation 2', 'sony playstation 2'],
+    requiresBios: true,
+    manufacturer: 'Sony',
+    releaseYear: 2000,
   },
 
   // === ATARI ===

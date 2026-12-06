@@ -2,69 +2,113 @@
 
 # Pocketsync
 
-Pocketsync helps you import, organize, and sync your ROM libraries to portable retro gaming devices. Create custom playlists (tags) of your favorite games and sync them to your device's SD card. Pocketsync automatically handles the correct folder structure for your device.
+Pocketsync is a desktop app for macOS and Windows that keeps one master game library on an external SSD and sets up your retro handhelds from it. You organize ROMs, BIOS files, covers and saves once, in one place. Pocketsync then copies the right files into the right folders for each device.
 
 Built on [ROMie](https://github.com/jzimz/romie) (MIT), by JZimz.
 
-## Features
+## Why Pocketsync
 
-- **ROM Library Management** - Import and organize your ROM collections
-- **Device Sync** - Copy ROMs to your handheld with the correct folder structure
-- **Playlist System** - Create custom collections with tags
-- **ROM Verification** - MD5 hash matching against RetroAchievements database
-- **Smart Naming** - Normalize filenames to proper game titles
-- **Achievement Tracking** - View your RetroAchievements progress for verified ROMs
-- **Archive Support** - Handles compressed ROMs in zip and 7z formats
+Every handheld frontend expects its own folder names, its own media layout and its own save paths. Keeping three devices in step by hand means copying the same games three times and fixing paths each time. Pocketsync treats the SSD as the source of truth and translates it for each device at sync time, so adding a device is a profile, not a rebuild.
 
-**[View complete list of supported systems →](SUPPORTED_SYSTEMS.md)**
+The goal is end-to-end device setup from that one library:
 
-## Supported Device Operating Systems
+- ROMs, sorted per system
+- BIOS files
+- Covers, screenshots and other scraped media
+- Saves and save states, copied to the device first and backed up later
+- Emulator and frontend configuration, later on
 
-Each handheld operating system organizes ROMs differently. ROMie uses device profiles to handle this automatically. They're essentially system-to-folder mappings that ensure your ROMs end up in the right place on your device.
+Everything runs locally. There is no server and no account.
 
-- **Onion OS** (MiyooMini, MiyooMini+)
-- **muOS** (RG35XX family and other Anbernic devices)
-- **Knulli** (Anbernic and other ARM handhelds)
-- **RetroArch** - Generic profile for devices with a standard RetroArch folder layout
-- **Custom** - Download the profile template, adjust it for your device, and upload it
+## Target devices
 
-## Quick Start
+- **Steam Deck** with EmuDeck. This is the first target.
+- **Android handhelds** such as the AYN Thor and Retroid Pocket, with ES-DE and RetroArch. These come next.
+- **Linux firmware handhelds** through the profiles inherited from ROMie: Onion OS (Miyoo Mini and Mini+), muOS and Knulli (Anbernic and other ARM handhelds), and a generic RetroArch layout.
+- **Anything else** through a custom profile. Download the template, adjust it for your device and upload it.
 
-1. Download the latest release for your platform
-2. Launch ROMie and import your ROM folder
-3. Create playlists by tagging your favorite games
-4. Select your device profile and SD card location
-5. Hit sync - your ROMs are copied with the right folder structure
+Device profiles are data files, so a new device or a changed folder layout does not need a code change. The Steam Deck and Android profiles are still on the roadmap below. Today the shipped profiles are the ROMie ones.
+
+## Library layout
+
+Pocketsync keeps the master library in one folder on the SSD:
+
+```
+Emulation/
+├── roms/<system>/                          # one folder per ES-DE system name
+├── bios/
+├── saves/<emulator>/<system>/
+├── states/<emulator>/<system>/
+├── media/<system>/
+│   ├── covers/
+│   ├── screenshots/
+│   ├── titlescreens/
+│   └── videos/
+└── pocketsync/                             # app database, device profiles, sync history
+```
+
+System folders use ES-DE's system names. Emulators are installed on each device, not stored in the library. Device profiles map this layout onto each device's folders when you sync. The app moves to this layout in stages. Today your ROMs stay where you import them from, and the app database lives in the app's own data folder.
+
+## What works today
+
+- **Library management.** Import a ROM folder, detect each game's system and normalize file names to proper titles. Zip and 7z archives that hold one ROM stay compressed.
+- **Playlists.** Tag games into collections and sync a playlist to a device.
+- **Device sync.** Copy ROMs to an SD card or device folder with the folder structure its profile expects.
+- **RetroAchievements.** Match ROMs by hash against the RetroAchievements database and show your achievement progress. Your API key is encrypted with Electron's `safeStorage` and never leaves your machine.
+- **Library views.** Switch the library between list, grid and details layouts.
+- **Styles.** Pick one of nine looks (Default, Pixel, Flat, CRT terminal, Synthwave, Pocket LCD, Deck, Neon split and Wave), each with a light and a dark palette.
+
+See the [supported systems](SUPPORTED_SYSTEMS.md) for every system and file extension the importer recognizes.
+
+## Roadmap
+
+These are planned and not in the app yet:
+
+1. Android profile for ES-DE and RetroArch (AYN Thor, Retroid Pocket)
+2. Steam Deck profile for EmuDeck
+3. Incremental sync that copies only what changed
+4. BIOS sync
+5. Covers and metadata from a scraper, written into each frontend's media folders
+6. RetroArch save backup from the device to the library
+7. Two-way save sync
+8. Emulator and frontend setup on the device
+9. Move the library to the layout above
+
+Track work and report bugs in [GitHub issues](https://github.com/jsartisan/pocketsync/issues).
 
 ## Download
 
-[Latest Releases](https://github.com/jzimz/romie/releases)
+There are no Pocketsync releases yet. Build it from source as described below.
 
-Requires macOS 13 (Ventura) or later, 64-bit Windows 10 or later, or a recent 64-bit Linux distribution (Ubuntu 24.04, Debian 13, Fedora 39 or newer).
+## Development
 
-- **macOS**: Download the `.zip` file
-- **Windows**: Download the `.exe` file
-- **Linux**: Download the `.deb`, `.rpm`, or `.AppImage` file (x64 and ARM64) - [Flatpak coming soon](https://github.com/jzimz/romie/issues/41)
+Pocketsync is an Electron app with a React and TypeScript renderer, built with Vite through Electron Forge. Data lives in SQLite through Drizzle ORM.
 
-## Roadmap & Issues
+You need Node 26, which `.nvmrc` pins, and pnpm. `pnpm install` refuses other Node versions.
 
-All development is tracked publicly on GitHub:
+```bash
+nvm use            # or: fnm use, mise use node@26
+pnpm install
+pnpm start         # run the app in development
+pnpm test          # Vitest suite
+pnpm lint          # oxlint, ESLint, type check and Prettier
+pnpm package       # build a packaged app
+```
 
-- [View current roadmap](https://github.com/users/JZimz/projects/2)
-- [Report bugs or request features](https://github.com/jzimz/romie/issues)
-- [See what's coming next](https://github.com/jzimz/romie/milestones)
+[`AGENTS.md`](AGENTS.md) describes the project structure, code style and conventions. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers bug reports and pull requests.
 
-## Community
+## License and credits
 
-- [Join our Discord community](https://discord.gg/ZmhHgEfAsD) - Share your handheld setups, chat with other ROM collectors, and help shape ROMie's development
-- [Report bugs or request features](https://github.com/jzimz/romie/issues)
+Pocketsync is released under the MIT license. See [`LICENSE`](LICENSE).
 
-## Screenshots
+Pocketsync started as an import of [ROMie](https://github.com/jzimz/romie) by JZimz, also MIT. The library import, RetroAchievements matching, playlists, device sync and the Onion OS, muOS, Knulli and RetroArch profiles come from ROMie. ROMie's license and copyright notice stay in this repository.
 
-### ROM Library Management
+Pocketsync adds:
 
-<img width="600" height="390" alt="ROMie main interface showing imported ROM library organized by gaming system with game titles, file sizes, and verification status" src="https://github.com/user-attachments/assets/00cd8844-aa1c-4efe-92ac-9265d90cd78a" />
+- A React renderer on a React Aria and Tailwind CSS component kit, replacing ROMie's Vue UI
+- List, grid and details layouts for the library
+- Nine switchable styles with light and dark palettes
+- The Pocketsync name and logo
+- The external SSD library, Android and Steam Deck work in the roadmap above
 
-### Sync to Your Device
-
-<img width="600" height="390" alt="ROMie device sync screen showing playlist selection and sync progress to SD card with folder structure preview" src="https://github.com/user-attachments/assets/a5edbcc5-2d2d-4fab-8f80-7eb229930acf" />
+Pocketsync is an independent project. It is not affiliated with or endorsed by Valve, AYN, Retroid, RetroAchievements, ES-DE, EmuDeck, RetroArch or any console maker. Product names are used only to say which devices and tools Pocketsync works with.
