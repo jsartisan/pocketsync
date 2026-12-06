@@ -6,7 +6,9 @@ import { getAllDeviceProfiles, getDeviceProfile } from './index';
 describe('built-in device profiles', () => {
   it('loads every profile file with real dates', () => {
     const ids = getAllDeviceProfiles().map((profile) => profile.id);
-    expect(ids.sort()).toEqual(['knulli', 'muos', 'onion-os', 'retroarch', 'steamdeck']);
+    expect(ids.sort()).toEqual([
+      'android-esde',
+      'knulli', 'muos', 'onion-os', 'retroarch', 'steamdeck']);
     expect(getDeviceProfile('onion-os')?.createdAt).toBeInstanceOf(Date);
   });
 
@@ -18,8 +20,8 @@ describe('built-in device profiles', () => {
     }
   });
 
-  it('gives the Steam Deck a folder for every system', () => {
-    const deck = getDeviceProfile('steamdeck');
-    expect(Object.keys(deck?.systemMappings ?? {}).sort()).toEqual([...SYSTEM_CODES].sort());
+  it.each(['steamdeck', 'android-esde'])('gives %s a folder for every system', (id) => {
+    const profile = getDeviceProfile(id);
+    expect(Object.keys(profile?.systemMappings ?? {}).sort()).toEqual([...SYSTEM_CODES].sort());
   });
 });

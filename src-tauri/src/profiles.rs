@@ -7,6 +7,7 @@ use serde_json::Value;
 /// Built-in profiles ship as the JSON files in `app/packages/device-profiles/profiles/`, which the
 /// renderer reads too.
 const BUILT_IN: &[&str] = &[
+    include_str!("../../app/packages/device-profiles/profiles/android-esde.json"),
     include_str!("../../app/packages/device-profiles/profiles/knulli.json"),
     include_str!("../../app/packages/device-profiles/profiles/muos.json"),
     include_str!("../../app/packages/device-profiles/profiles/onion-os.json"),
@@ -23,6 +24,10 @@ pub struct SystemMapping {
     pub(crate) emulators: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) special_requirements: Option<String>,
+    /// What `{saveFolder}` in a save location stands for, such as the folder RetroArch names
+    /// after the core it runs the system with. Systems without one have no saves there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) save_folder: Option<String>,
 }
 
 /// A device profile as the renderer's `DeviceProfile` type expects it. Built-in files carry ISO
@@ -104,7 +109,14 @@ mod tests {
         let ids: Vec<_> = built_in().into_iter().map(|p| p.id).collect();
         assert_eq!(
             ids,
-            ["knulli", "muos", "onion-os", "retroarch", "steamdeck"]
+            [
+                "android-esde",
+                "knulli",
+                "muos",
+                "onion-os",
+                "retroarch",
+                "steamdeck"
+            ]
         );
     }
 
@@ -120,7 +132,7 @@ mod tests {
         let profiles = list(&conn).unwrap();
         assert_eq!(profiles[0].name, "A custom");
         assert_eq!(profiles[0].system_mappings["gb"].folder_name, "GB");
-        assert_eq!(profiles.len(), 6);
+        assert_eq!(profiles.len(), 7);
         let json = serde_json::to_value(&profiles[0]).unwrap();
         assert_eq!(json["romBasePath"], "/Games/");
         assert_eq!(json["isBuiltIn"], false);

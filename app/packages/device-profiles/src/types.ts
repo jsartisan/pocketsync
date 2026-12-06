@@ -21,6 +21,8 @@ export interface DeviceSystemProfile {
   supportedFormats: string[]; // e.g., [".nes", ".zip", ".7z"]
   emulators?: string[]; // Available emulator cores
   specialRequirements?: string; // e.g., "ROMs must contain headers"
+  /** What `{saveFolder}` in a save location stands for, such as RetroArch's folder for the core. */
+  saveFolder?: string;
 }
 
 export interface DeviceProfile {

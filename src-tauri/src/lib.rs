@@ -163,7 +163,14 @@ fn device_list_profiles(db: State<Db>) -> CommandResult<Vec<profiles::DeviceProf
 #[tauri::command]
 async fn device_list_storage(db: State<'_, Db>) -> CommandResult<Vec<devices::StorageDevice>> {
     let library = with_db(&db, |conn| settings::get_value(conn, "libraryPath"))?;
-    Ok(devices::list_storage(library.as_deref().map(Path::new)))
+    let mut found = devices::list_storage(library.as_deref().map(Path::new));
+    if cfg!(target_os = "android") {
+        if let Ok(phone) = devices::this_phone(Path::new(ANDROID_SHARED_STORAGE)) {
+            found.retain(|storage| storage.mount != phone.mount);
+            found.insert(0, phone);
+        }
+    }
+    Ok(found)
 }
 
 #[tauri::command]
@@ -257,6 +264,17 @@ fn home_dir(app: &AppHandle) -> CommandResult<String> {
         .map_err(|err| err.to_string())
 }
 
+/// The folder ES-DE expands `~` to: the home folder, or shared storage on Android, where ES-DE
+/// keeps its `ES-DE` data folder and its default `ROMs` folder.
+fn esde_home(app: &AppHandle) -> CommandResult<String> {
+    if cfg!(target_os = "android") {
+        return Ok(ANDROID_SHARED_STORAGE.to_string());
+    }
+    home_dir(app)
+}
+
+const ANDROID_SHARED_STORAGE: &str = "/storage/emulated/0";
+
 /// Runs blocking work (copies, downloads, processes) off the main thread.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -334,7 +352,7 @@ async fn sync_start(
     device_id: String,
     options: sync::SyncOptions,
 ) -> CommandResult<sync::SyncStatus> {
-    let home = home_dir(&app)?;
+    let home = esde_home(&app)?;
     blocking(move || {
         let state = app.state::<sync::SyncState>();
         let db = app.state::<Db>();

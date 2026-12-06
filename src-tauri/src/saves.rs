@@ -14,7 +14,8 @@ use crate::emulators::catalog::EmulatorId;
 use crate::emulators::launch::LibraryLayout;
 use crate::library;
 use crate::profiles::{self, DeviceProfile};
-use crate::sync::{crc32_file, join_under};
+use crate::storage;
+use crate::sync::{crc32_of, join_under, sanitize_filename};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,30 +50,97 @@ pub struct SaveFolder {
     key: String,
     library: PathBuf,
     device: PathBuf,
+    /// Set when other systems share the device folder, as Game Boy and Game Boy Color share
+    /// RetroArch's Gambatte folder: the names of this system's games, whose files are the only
+    /// device files that belong here.
+    games: Option<BTreeSet<String>>,
 }
 
-pub fn folders(profile: &DeviceProfile, library_root: &str, mount: &Path) -> Vec<SaveFolder> {
+impl SaveFolder {
+    fn holds_on_device(&self, relative: &str) -> bool {
+        let Some(games) = &self.games else {
+            return true;
+        };
+        let name = relative.split('/').next().unwrap_or(relative);
+        games.iter().any(|game| {
+            name.strip_prefix(game.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+    }
+}
+
+/// Each system's save folders on the device, for the systems the profile gives a folder in
+/// every location. `roms` names the games, which tell apart systems that share a device folder.
+pub fn folders(
+    profile: &DeviceProfile,
+    library_root: &str,
+    mount: &Path,
+    roms: &[library::Rom],
+) -> Vec<SaveFolder> {
     let layout = LibraryLayout::new(library_root);
     let mut found = Vec::new();
     for location in &profile.save_locations {
         for (system, mapping) in &profile.system_mappings {
+            let device = location.path.replace("{folderName}", &mapping.folder_name);
+            let device = match (&mapping.save_folder, device.contains("{saveFolder}")) {
+                (Some(folder), true) => device.replace("{saveFolder}", folder),
+                (None, true) => continue,
+                (_, false) => device,
+            };
             let library = match location.kind {
                 SaveKind::Saves => layout.saves(location.emulator, system),
                 SaveKind::States => layout.states(location.emulator, system),
             };
-            let device = location.path.replace("{folderName}", &mapping.folder_name);
-            found.push(SaveFolder {
-                key: format!(
-                    "{}/{}/{system}",
-                    location.kind.as_str(),
-                    location.emulator.as_str()
-                ),
-                library: PathBuf::from(library),
-                device: join_under(mount, &device),
-            });
+            found.push((
+                system.as_str(),
+                SaveFolder {
+                    key: format!(
+                        "{}/{}/{system}",
+                        location.kind.as_str(),
+                        location.emulator.as_str()
+                    ),
+                    library: PathBuf::from(library),
+                    device: join_under(mount, &device),
+                    games: None,
+                },
+            ));
         }
     }
+    let mut systems_per_device: BTreeMap<PathBuf, usize> = BTreeMap::new();
+    for (_, folder) in &found {
+        *systems_per_device.entry(folder.device.clone()).or_default() += 1;
+    }
     found
+        .into_iter()
+        .map(|(system, mut folder)| {
+            if systems_per_device[&folder.device] > 1 {
+                folder.games = Some(game_names(roms, system));
+            }
+            folder
+        })
+        .collect()
+}
+
+/// The names a system's games can have on a device, which emulators name saves after: the
+/// library file's name and the clean name, each without its extension.
+fn game_names(roms: &[library::Rom], system: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for rom in roms {
+        if rom.system != system {
+            continue;
+        }
+        let stem = Path::new(&rom.file_path)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        for name in [stem.as_str(), rom.display_name.as_str()] {
+            let name = sanitize_filename(name);
+            if !name.is_empty() {
+                names.insert(name);
+            }
+        }
+    }
+    names
 }
 
 /// What both sides held after the last sync, by file key, as `<crc32>-<size>`.
@@ -101,8 +169,12 @@ fn write_manifest(mount: &Path, manifest: &Manifest) -> std::io::Result<()> {
 }
 
 fn fingerprint(path: &Path) -> std::io::Result<Option<String>> {
-    match fs::metadata(path) {
-        Ok(meta) if meta.is_file() => Ok(Some(format!("{}-{}", crc32_file(path)?, meta.len()))),
+    match storage::metadata(path) {
+        Ok(meta) if meta.is_file => Ok(Some(format!(
+            "{}-{}",
+            crc32_of(storage::open(path)?)?,
+            meta.len
+        ))),
         Ok(_) => Ok(None),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err),
@@ -131,24 +203,25 @@ pub fn decide(library: Option<&str>, device: Option<&str>, last: Option<&str>) -
 }
 
 /// Every file name under `dir`, as `/`-joined paths relative to it. Hidden files are left out:
-/// `.DS_Store`, AppleDouble `._*` files and partial copies.
+/// `.DS_Store`, AppleDouble `._*` files and partial copies. The library may be a USB drive that
+/// Android reaches only through the folder picker, so this goes through `storage`.
 fn relative_files(dir: &Path, prefix: &str, found: &mut BTreeSet<String>) {
-    let Ok(entries) = fs::read_dir(dir) else {
+    let Ok(names) = storage::read_dir_names(dir) else {
         return;
     };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
+    for name in names {
         if name.starts_with('.') {
             continue;
         }
+        let path = dir.join(&name);
         let relative = if prefix.is_empty() {
             name
         } else {
             format!("{prefix}/{name}")
         };
-        match entry.file_type() {
-            Ok(kind) if kind.is_dir() => relative_files(&entry.path(), &relative, found),
-            Ok(kind) if kind.is_file() => {
+        match storage::metadata(&path) {
+            Ok(meta) if meta.is_dir => relative_files(&path, &relative, found),
+            Ok(meta) if meta.is_file => {
                 found.insert(relative);
             }
             _ => {}
@@ -171,7 +244,12 @@ pub struct SaveCopy {
 }
 
 fn describe(path: &Path) -> Option<SaveCopy> {
-    let meta = fs::metadata(path).ok()?;
+    let Ok(meta) = fs::metadata(path) else {
+        return storage::metadata(path).ok().map(|meta| SaveCopy {
+            size: meta.len,
+            modified: None,
+        });
+    };
     let modified = meta
         .modified()
         .ok()
@@ -224,7 +302,13 @@ fn plan(folders: &[SaveFolder], manifest: &Manifest, report: &mut SavesReport) -
     for folder in folders {
         let mut names = BTreeSet::new();
         relative_files(&folder.library, "", &mut names);
-        relative_files(&folder.device, "", &mut names);
+        let mut on_device = BTreeSet::new();
+        relative_files(&folder.device, "", &mut on_device);
+        names.extend(
+            on_device
+                .into_iter()
+                .filter(|name| folder.holds_on_device(name)),
+        );
         for name in names {
             let key = format!("{}/{name}", folder.key);
             let (library, device) = (under(&folder.library, &name), under(&folder.device, &name));
@@ -296,8 +380,8 @@ pub fn sync(folders: &[SaveFolder], mount: &Path) -> SavesReport {
     let mut done = Vec::with_capacity(planned.len());
     for file in planned {
         let copied = match file.step {
-            Step::ToDevice => crate::installs::copy_file(&file.library, &file.device),
-            Step::ToLibrary => crate::installs::copy_file(&file.device, &file.library),
+            Step::ToDevice => copy_save(&file.library, &file.device),
+            Step::ToLibrary => copy_save(&file.device, &file.library),
             Step::InSync | Step::Conflict => Ok(()),
         };
         if let Err(err) = copied {
@@ -320,6 +404,15 @@ pub fn sync(folders: &[SaveFolder], mount: &Path) -> SavesReport {
         });
     }
     report
+}
+
+/// Copies a save, keeping its modified time where the filesystem has one. A library drive that
+/// Android reaches only through the folder picker takes the bytes through `storage`.
+fn copy_save(from: &Path, to: &Path) -> std::io::Result<()> {
+    if storage::reached_through_picker(to) {
+        return storage::write_atomically(to, &storage::read(from)?);
+    }
+    crate::installs::copy_file(from, to)
 }
 
 /// Which copy of a conflicting save the user keeps.
@@ -345,7 +438,7 @@ pub fn resolve(folders: &[SaveFolder], mount: &Path, key: &str, keep: Keep) -> R
         Keep::Library => (&library, &device),
         Keep::Device => (&device, &library),
     };
-    crate::installs::copy_file(from, to).map_err(|err| format!("Couldn't copy {name}: {err}"))?;
+    copy_save(from, to).map_err(|err| format!("Couldn't copy {name}: {err}"))?;
     let settled = fingerprint(to)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| format!("{name} is gone"))?;
@@ -376,8 +469,9 @@ pub fn load(conn: &Connection, device_id: &str, library_root: &str) -> Result<De
         .find(|profile| profile.id == device.profile_id)
         .ok_or_else(|| format!("Device profile {} not found", device.profile_id))?;
     let mount = PathBuf::from(mount);
+    let roms = library::list_roms(conn).map_err(|err| err.to_string())?;
     Ok(DeviceSaves {
-        folders: folders(&profile, library_root, &mount),
+        folders: folders(&profile, library_root, &mount, &roms),
         mount,
     })
 }
@@ -407,7 +501,7 @@ mod tests {
         let mount = dir.path().join("deck");
         fs::create_dir_all(&library).unwrap();
         fs::create_dir_all(&mount).unwrap();
-        let folders = folders(&deck_profile(), library.to_str().unwrap(), &mount);
+        let folders = folders(&deck_profile(), library.to_str().unwrap(), &mount, &[]);
         Sides {
             _dir: dir,
             library,
@@ -603,7 +697,7 @@ mod tests {
             .into_iter()
             .find(|profile| profile.id == "onion-os")
             .unwrap();
-        let folders = folders(&onion, "/library", dir.path());
+        let folders = folders(&onion, "/library", dir.path(), &[]);
         assert!(!preview(&folders, dir.path()).supported);
     }
 }

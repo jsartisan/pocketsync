@@ -117,6 +117,32 @@ pub fn status(library_root: &str, library_systems: &BTreeSet<String>) -> Vec<Sys
         .collect()
 }
 
+/// The BIOS files in the library's bios folder that emulators read from one flat system folder,
+/// such as RetroArch's, for these systems. Keys and firmware in subfolders are left out, as each
+/// emulator that needs them reads its own folder.
+pub fn flat_bios_files(library_root: &Path, systems: &BTreeSet<&str>) -> Vec<String> {
+    let names = names_in(&library_root.join("bios"));
+    let mut found = BTreeSet::new();
+    for (system, needs) in requirements() {
+        if !systems.contains(system.as_str()) {
+            continue;
+        }
+        let patterns = needs
+            .iter()
+            .flat_map(|requirement| requirement.any_of.iter().chain(&requirement.all_of))
+            .filter(|pattern| !pattern.contains('/'));
+        for pattern in patterns {
+            found.extend(
+                names
+                    .iter()
+                    .filter(|name| glob_matches(pattern, name))
+                    .cloned(),
+            );
+        }
+    }
+    found.into_iter().collect()
+}
+
 /// Where a picked file goes, decided by its name.
 #[derive(Debug, PartialEq)]
 enum Placement {
@@ -230,6 +256,22 @@ mod tests {
 
     fn systems(codes: &[&str]) -> BTreeSet<String> {
         codes.iter().map(|code| code.to_string()).collect()
+    }
+
+    #[test]
+    fn picks_the_flat_bios_files_of_the_systems_asked_for() {
+        let library = library();
+        let bios = library.path().join("bios");
+        fs::create_dir_all(bios.join("switch")).unwrap();
+        for name in ["gba_bios.bin", "SCPH5501.BIN", "bios7.bin", "readme.txt"] {
+            fs::write(bios.join(name), "bios").unwrap();
+        }
+        fs::write(bios.join("switch/prod.keys"), "keys").unwrap();
+        let systems = BTreeSet::from(["gba", "psx", "switch"]);
+        assert_eq!(
+            flat_bios_files(library.path(), &systems),
+            ["SCPH5501.BIN", "gba_bios.bin"]
+        );
     }
 
     #[test]

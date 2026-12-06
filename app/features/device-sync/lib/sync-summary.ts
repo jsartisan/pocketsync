@@ -5,12 +5,13 @@ import {
   IconBan,
   IconCheck,
   IconCircleMinus,
+  IconCpu,
   IconInfoCircle,
   IconPhoto,
   IconX,
 } from '@tabler/icons-react';
 
-import type { EsdeReport, SyncStatus } from '@/types/electron-api';
+import type { BiosReport, EsdeReport, SyncStatus } from '@/types/electron-api';
 import { describeSyncedSaves } from '@/entities/device/lib/saves-summary';
 import { pluralize } from '@/utils/string.utils';
 
@@ -22,7 +23,18 @@ export function summarizeSync(status: SyncStatus): SyncSummaryMessage[] {
     ? [{ icon: IconArrowsExchange, text: describeSyncedSaves(status.saves) }]
     : [];
   const esde = status.esde ? summarizeEsde(status.esde) : [];
-  return [...summarizeRoms(status), ...esde, ...saves];
+  const bios = status.bios ? summarizeBios(status.bios) : [];
+  return [...summarizeRoms(status), ...bios, ...esde, ...saves];
+}
+
+/** Says nothing when the device already had every BIOS file. */
+function summarizeBios({ copied, error }: BiosReport): SyncSummaryMessage[] {
+  const messages: SyncSummaryMessage[] = [];
+  if (copied > 0) {
+    messages.push({ icon: IconCpu, text: `Copied ${copied} BIOS ${pluralize(copied, 'file')}` });
+  }
+  if (error) messages.push({ icon: IconAlertTriangle, text: error });
+  return messages;
 }
 
 function summarizeEsde({ mediaCopied, gamelistsWritten, error }: EsdeReport): SyncSummaryMessage[] {

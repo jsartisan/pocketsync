@@ -1,0 +1,332 @@
+{
+  "id": "android-esde",
+  "name": "Android (ES-DE + RetroArch)",
+  "description": "For Android handhelds and phones such as the AYN Thor and Retroid Pocket: ROMs in ES-DE's ROMs folder, BIOS in RetroArch/system, ES-DE media in ES-DE/downloaded_media, and RetroArch's saves and states, which it keeps in one folder per core.",
+  "romBasePath": "/ROMs/",
+  "biosBasePath": "/RetroArch/system/",
+  "isBuiltIn": true,
+  "version": 1,
+  "createdAt": "2026-12-06T00:00:00.000Z",
+  "updatedAt": "2026-12-06T00:00:00.000Z",
+  "esde": {
+    "mediaPath": "/ES-DE/downloaded_media/"
+  },
+  "saveLocations": [
+    {
+      "emulator": "retroarch",
+      "kind": "saves",
+      "path": "/RetroArch/saves/{saveFolder}/"
+    },
+    {
+      "emulator": "retroarch",
+      "kind": "states",
+      "path": "/RetroArch/states/{saveFolder}/"
+    }
+  ],
+  "systemMappings": {
+    "nes": {
+      "folderName": "nes",
+      "supportedFormats": [
+        ".nes",
+        ".fds",
+        ".unf",
+        ".unif",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Mesen"
+    },
+    "snes": {
+      "folderName": "snes",
+      "supportedFormats": [
+        ".sfc",
+        ".smc",
+        ".snes",
+        ".bs",
+        ".fig",
+        ".swc",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Snes9x"
+    },
+    "vb": {
+      "folderName": "virtualboy",
+      "supportedFormats": [
+        ".vb",
+        ".vboy",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Beetle VB"
+    },
+    "n64": {
+      "folderName": "n64",
+      "supportedFormats": [
+        ".n64",
+        ".v64",
+        ".z64",
+        ".ndd",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Mupen64Plus-Next"
+    },
+    "gc": {
+      "folderName": "gc",
+      "supportedFormats": [
+        ".iso",
+        ".rvz",
+        ".gcm",
+        ".gcz",
+        ".ciso",
+        ".wia",
+        ".m3u"
+      ]
+    },
+    "wii": {
+      "folderName": "wii",
+      "supportedFormats": [
+        ".wbfs",
+        ".rvz",
+        ".iso",
+        ".wia",
+        ".gcz",
+        ".ciso"
+      ]
+    },
+    "wiiu": {
+      "folderName": "wiiu",
+      "supportedFormats": [
+        ".wux",
+        ".wud",
+        ".wua",
+        ".rpx"
+      ]
+    },
+    "switch": {
+      "folderName": "switch",
+      "supportedFormats": [
+        ".nsp",
+        ".xci"
+      ]
+    },
+    "gb": {
+      "folderName": "gb",
+      "supportedFormats": [
+        ".gb",
+        ".dmg",
+        ".sgb",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Gambatte"
+    },
+    "gbc": {
+      "folderName": "gbc",
+      "supportedFormats": [
+        ".gbc",
+        ".gb",
+        ".cgb",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Gambatte"
+    },
+    "gba": {
+      "folderName": "gba",
+      "supportedFormats": [
+        ".gba",
+        ".agb",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "mGBA"
+    },
+    "nds": {
+      "folderName": "nds",
+      "supportedFormats": [
+        ".nds",
+        ".dsi",
+        ".ids",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "melonDS DS"
+    },
+    "ndsi": {
+      "folderName": "nds",
+      "supportedFormats": [
+        ".nds",
+        ".dsi",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "melonDS DS"
+    },
+    "n3ds": {
+      "folderName": "n3ds",
+      "supportedFormats": [
+        ".3ds",
+        ".cci",
+        ".cxi",
+        ".3dsx",
+        ".zip",
+        ".7z"
+      ]
+    },
+    "ngp": {
+      "folderName": "ngpc",
+      "supportedFormats": [
+        ".ngp",
+        ".ngc",
+        ".ngpc",
+        ".npc",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Beetle NeoPop"
+    },
+    "genesis": {
+      "folderName": "genesis",
+      "supportedFormats": [
+        ".md",
+        ".gen",
+        ".smd",
+        ".bin",
+        ".32x",
+        ".chd",
+        ".cue",
+        ".m3u",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Genesis Plus GX"
+    },
+    "sms": {
+      "folderName": "mastersystem",
+      "supportedFormats": [
+        ".sms",
+        ".sg",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Genesis Plus GX"
+    },
+    "gg": {
+      "folderName": "gamegear",
+      "supportedFormats": [
+        ".gg",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Genesis Plus GX"
+    },
+    "psx": {
+      "folderName": "psx",
+      "supportedFormats": [
+        ".chd",
+        ".cue",
+        ".bin",
+        ".iso",
+        ".img",
+        ".pbp",
+        ".m3u",
+        ".ecm",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Beetle PSX"
+    },
+    "ps2": {
+      "folderName": "ps2",
+      "supportedFormats": [
+        ".iso",
+        ".chd",
+        ".cso",
+        ".zso",
+        ".bin",
+        ".m3u",
+        ".gz"
+      ]
+    },
+    "psp": {
+      "folderName": "psp",
+      "supportedFormats": [
+        ".iso",
+        ".cso",
+        ".chd",
+        ".pbp",
+        ".zip",
+        ".7z"
+      ]
+    },
+    "lynx": {
+      "folderName": "atarilynx",
+      "supportedFormats": [
+        ".lnx",
+        ".lyx",
+        ".o",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Handy"
+    },
+    "atari2600": {
+      "folderName": "atari2600",
+      "supportedFormats": [
+        ".a26",
+        ".bin",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Stella"
+    },
+    "pce": {
+      "folderName": "pcengine",
+      "supportedFormats": [
+        ".pce",
+        ".sgx",
+        ".chd",
+        ".cue",
+        ".ccd",
+        ".m3u",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Beetle PCE"
+    },
+    "msx": {
+      "folderName": "msx",
+      "supportedFormats": [
+        ".rom",
+        ".mx1",
+        ".mx2",
+        ".dsk",
+        ".cas",
+        ".m3u",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "blueMSX"
+    },
+    "ws": {
+      "folderName": "wonderswancolor",
+      "supportedFormats": [
+        ".ws",
+        ".wsc",
+        ".pc2",
+        ".zip",
+        ".7z"
+      ],
+      "saveFolder": "Beetle WonderSwan"
+    },
+    "arcade": {
+      "folderName": "arcade",
+      "supportedFormats": [
+        ".zip",
+        ".7z"
+      ]
+    }
+  }
+}

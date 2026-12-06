@@ -208,6 +208,14 @@ export interface SyncStatus {
   saves?: SavesReport;
   /** Media and gamelists given to ES-DE, when the device's profile runs it */
   esde?: EsdeReport;
+  /** BIOS files copied into the device profile's BIOS folder, when it names one */
+  bios?: BiosReport;
+}
+
+export interface BiosReport {
+  copied: number;
+  /** The first failure, such as a full card */
+  error?: string;
 }
 
 export interface EsdeReport {

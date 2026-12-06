@@ -54,7 +54,8 @@ pub struct Target {
 }
 
 /// ES-DE on this machine reads the device when its ROMDirectory is the device's ROM folder, as on
-/// a Steam Deck that runs Pocketsync. Then its own settings say where media goes. Otherwise media
+/// a Steam Deck or an Android handheld that runs Pocketsync. `home` is ES-DE's `~`, which on
+/// Android is shared storage, `/storage/emulated/0`. Then its own settings say where media goes. Otherwise media
 /// goes to the profile's folder on the device and gamelists are left alone.
 pub fn target(config: &EsdeConfig, mount: &Path, rom_dir: &Path, home: &Path) -> Target {
     let settings = std::fs::read_to_string(home.join("ES-DE/settings/es_settings.xml")).ok();
@@ -65,7 +66,11 @@ pub fn target(config: &EsdeConfig, mount: &Path, rom_dir: &Path, home: &Path) ->
             .filter(|value| !value.is_empty())
             .map(|value| expand_home(&value, home))
     };
-    if setting("ROMDirectory").is_some_and(|dir| dir == rom_dir) {
+    // An empty ROMDirectory means ES-DE's default, ~/ROMs, which is where it keeps games on Android.
+    let roms = settings
+        .as_ref()
+        .map(|_| setting("ROMDirectory").unwrap_or_else(|| home.join("ROMs")));
+    if roms.is_some_and(|dir| dir == rom_dir) {
         return Target {
             media: setting("MediaDirectory").unwrap_or_else(|| home.join("ES-DE/downloaded_media")),
             gamelists: Some(home.join("ES-DE/gamelists")),
