@@ -2,7 +2,12 @@ import { ipcMain } from 'electron';
 import { addRetroAchievementsConfig } from '@main/roms/romDatabase';
 import { settings, integrations } from '@main/db/queries';
 import { getUserProfile, getGameInfoAndUserProgress } from '@main/retroachievements';
-import { AppSettings, RetroAchievementsConfig, isAppStyle } from '@/types/settings';
+import {
+  AppSettings,
+  RetroAchievementsConfig,
+  isAppStyle,
+  isLibraryLayout,
+} from '@/types/settings';
 import { CRASH_REPORTING_SETTING_KEY } from '@/sentry.config';
 
 function parseSystemOrder(raw: string | undefined): AppSettings['systemOrder'] {
@@ -24,6 +29,7 @@ function getUiSettings() {
     theme: (all.theme as AppSettings['theme']) || 'system',
     style: isAppStyle(all.style) ? all.style : 'default',
     systemOrder: parseSystemOrder(all.systemOrder),
+    libraryLayout: isLibraryLayout(all.libraryLayout) ? all.libraryLayout : undefined,
     crashReporting: all[CRASH_REPORTING_SETTING_KEY] !== 'false',
   };
 }
@@ -35,6 +41,7 @@ export function registerSettingsIpc() {
     if (update.theme) next.theme = update.theme;
     if (isAppStyle(update.style)) next.style = update.style;
     if (update.systemOrder) next.systemOrder = JSON.stringify(update.systemOrder);
+    if (isLibraryLayout(update.libraryLayout)) next.libraryLayout = update.libraryLayout;
     if (typeof update.crashReporting === 'boolean') {
       next[CRASH_REPORTING_SETTING_KEY] = String(update.crashReporting);
     }

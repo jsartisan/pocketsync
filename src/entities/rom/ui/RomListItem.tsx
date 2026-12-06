@@ -1,39 +1,25 @@
-import { Icon } from 'ui/components/Icon';
-import { Focusable } from 'react-aria-components';
-import { IconAlertCircle } from '@tabler/icons-react';
-import { Tooltip, TooltipTrigger } from 'ui/components/Tooltip';
+import { cn } from 'ui/lib/utils';
 
 import type { Rom } from '@/types/rom';
 
 import { SystemBadge } from './SystemBadge';
+import { RomMissingIcon } from './RomMissingIcon';
+import { isRomAvailable } from '../lib/availability';
 
 export type RomListItemProps = {
   rom: Rom;
 };
 
 export function RomListItem({ rom }: RomListItemProps) {
-  const available = !!rom.filePathExists || !!rom.volumeDisconnected;
+  const available = isRomAvailable(rom);
   return (
-    <div className={available ? 'flex items-center gap-2' : 'flex items-center gap-2 opacity-50'}>
+    <div className={cn('flex items-center gap-2', !available && 'opacity-50')}>
       <SystemBadge code={rom.system} />
-      <span
-        className={
-          available ? 'truncate font-medium' : 'text-muted-foreground truncate font-medium'
-        }
-      >
+      <span className={cn('truncate font-medium', !available && 'text-muted-foreground')}>
         {rom.displayName}
       </span>
       <span className="text-muted-foreground text-xs whitespace-nowrap">{rom.region}</span>
-      {available ? null : (
-        <TooltipTrigger delay={0}>
-          <Focusable>
-            <span role="img" aria-label="File not found" className="text-warning inline-flex">
-              <Icon icon={IconAlertCircle} size="xxs" />
-            </span>
-          </Focusable>
-          <Tooltip>File not found</Tooltip>
-        </TooltipTrigger>
-      )}
+      {available ? null : <RomMissingIcon />}
     </div>
   );
 }
