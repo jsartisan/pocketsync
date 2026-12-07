@@ -98,9 +98,10 @@ fn settings_update(
     with_db(&db, |conn| settings::update(conn, update))
 }
 
+/// Runs off the main thread: on a phone, checking files on the library drive asks Android.
 #[tauri::command]
-fn rom_list(db: State<Db>) -> CommandResult<Vec<library::Rom>> {
-    with_db(&db, library::list_roms)
+async fn rom_list(app: AppHandle) -> CommandResult<Vec<library::Rom>> {
+    blocking(move || with_db(&app.state::<Db>(), library::list_roms)).await?
 }
 
 #[tauri::command]

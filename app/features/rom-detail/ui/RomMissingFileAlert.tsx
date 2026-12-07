@@ -2,13 +2,19 @@ import { IconAlertTriangle, IconBan } from '@tabler/icons-react';
 import { Alert, AlertDescription, AlertIcon } from 'ui/components/Alert';
 
 import type { Rom } from '@/types/rom';
+import { useInstalledRomsQuery } from '@/entities/rom/hooks/useInstalledRomsQuery';
 
 export type RomMissingFileAlertProps = {
   rom: Rom;
 };
 
-/** Says when the ROM's file is gone or its drive is unplugged; renders nothing otherwise. */
+/**
+ * Says when the ROM's file is gone or its drive is unplugged; renders nothing otherwise, and
+ * nothing for a game installed on this device, which plays from its own copy.
+ */
 export function RomMissingFileAlert({ rom }: RomMissingFileAlertProps) {
+  const { data: installedIds } = useInstalledRomsQuery();
+  if (installedIds?.has(rom.id)) return null;
   if (rom.volumeDisconnected) {
     return (
       <Alert variant="warning" appearance="tinted">

@@ -1,0 +1,1 @@
+CREATE INDEX `roms_file_path_idx` ON `roms` (`filePath`);

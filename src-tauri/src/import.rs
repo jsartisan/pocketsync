@@ -145,6 +145,7 @@ impl ScanOutcome {
 struct RomFile {
     source_path: PathBuf,
     len: u64,
+    mtime_ms: i64,
     filename: String,
     rom_filename: String,
     content: RomContent,
@@ -200,8 +201,8 @@ pub fn import_folder(
 /// below it until a deeper system folder overrides it. Folders of BIOS files, saves and emulator
 /// data below the scanned folder are passed over.
 pub fn scan_directory(scan: &Scan, dir: &Path, folder_system: Option<&'static str>) -> ScanOutcome {
-    // The listing carries each entry's type and size, so a folder on a drive the phone reaches
-    // through the picker costs one call instead of one per file.
+    // The listing carries each entry's type, size and modified time, so a folder on a drive the
+    // phone reaches through the picker costs one call instead of one per file.
     let mut entries = match storage::read_dir_entries(dir) {
         Ok(entries) => entries,
         Err(err) => return ScanOutcome::failed(failure(dir, unreadable(err))),
@@ -209,61 +210,67 @@ pub fn scan_directory(scan: &Scan, dir: &Path, folder_system: Option<&'static st
     // Node's readdir returns names sorted, which decides which of two copies is imported.
     entries.sort_by(|a, b| a.name.cmp(&b.name));
     let mut outcome = ScanOutcome::default();
-    for entry in entries {
-        outcome.merge(scan_entry(
-            scan,
-            dir,
-            &entry.name,
-            &entry.meta,
-            folder_system,
-        ));
+    for entry in &entries {
+        outcome.merge(scan_entry(scan, dir, entry, folder_system));
     }
     outcome
+}
+
+/// A file the scan listed.
+struct FoundFile<'a> {
+    path: PathBuf,
+    filename: &'a str,
+    len: u64,
+    mtime_ms: i64,
+    /// A zip or 7z the scan unpacks for the ROM inside, rather than a ROM itself.
+    archive: bool,
 }
 
 fn scan_entry(
     scan: &Scan,
     dir: &Path,
-    filename: &str,
-    metadata: &storage::Meta,
+    entry: &storage::DirEntry,
     folder_system: Option<&'static str>,
 ) -> ScanOutcome {
+    let filename = entry.name.as_str();
     let full_path = dir.join(filename);
     if filename.starts_with('.') {
         return ScanOutcome::default();
     }
-    if metadata.is_dir {
+    if entry.meta.is_dir {
         if systems::is_non_game_folder(filename) {
             return ScanOutcome::default();
         }
         let system = systems::system_for_folder(filename).or(folder_system);
         return scan_directory(scan, &full_path, system);
     }
-    if !metadata.is_file {
+    if !entry.meta.is_file {
         return ScanOutcome::default();
     }
 
     let ext = systems::extension(filename);
+    // Arcade romsets are zips of many chip dumps, so an arcade folder imports the zip itself.
+    let archive = ext == ".7z" || (ext == ".zip" && folder_system != Some(systems::ARCADE));
+    let file = FoundFile {
+        mtime_ms: entry
+            .modified_ms
+            .unwrap_or_else(|| scan_cache::mtime_ms(&full_path)),
+        path: full_path,
+        filename,
+        len: entry.meta.len,
+        archive,
+    };
+    if let Some(outcome) = import_unchanged(scan, &file, folder_system) {
+        return outcome;
+    }
+
     if ext == ".7z" {
         (scan.progress)(filename);
-        return import_archive(
-            scan,
-            &full_path,
-            metadata.len,
-            folder_system,
-            archive::read_rom_from_seven_zip,
-        );
+        return import_archive(scan, &file, folder_system, archive::read_rom_from_seven_zip);
     }
-    // Arcade romsets are zips of many chip dumps, so an arcade folder imports the zip itself.
-    if ext == ".zip" && folder_system != Some(systems::ARCADE) {
+    if archive {
         (scan.progress)(filename);
-        let outcome = import_archive(
-            scan,
-            &full_path,
-            metadata.len,
-            folder_system,
-            archive::read_rom_from_zip,
-        );
+        let outcome = import_archive(scan, &file, folder_system, archive::read_rom_from_zip);
         // A zip with no ROM inside falls through only outside console folders, where it may be
         // an arcade set.
         if outcome.skipped.is_empty() || folder_system.is_some() {
@@ -271,75 +278,127 @@ fn scan_entry(
         }
     }
 
-    let Some(system) = systems::classify_rom_file(filename, folder_system) else {
-        return ScanOutcome::skipped(&full_path);
+    let Some(system) = rom_system(filename, folder_system) else {
+        return ScanOutcome::skipped(&file.path);
     };
-    if system == systems::SWITCH
-        && systems::switch_content_kind(filename) != SwitchContentKind::Base
-    {
-        return ScanOutcome::skipped(&full_path);
-    }
 
     (scan.progress)(filename);
-    if metadata.len <= MAX_BUFFERED_ROM_SIZE {
-        match read_head(&full_path) {
-            Ok(head) if is_plain_text(&head) => return ScanOutcome::skipped(&full_path),
+    if file.len <= MAX_BUFFERED_ROM_SIZE {
+        match read_head(&file.path) {
+            Ok(head) if is_plain_text(&head) => return ScanOutcome::skipped(&file.path),
             Ok(_) => {}
-            Err(err) => return ScanOutcome::failed(failure(&full_path, unreadable(err))),
+            Err(err) => return ScanOutcome::failed(failure(&file.path, unreadable(err))),
         }
     }
     // The contents are read only when the scan cache has no hashes for the file.
     let rom = RomFile {
-        source_path: full_path,
-        len: metadata.len,
+        source_path: file.path,
+        len: file.len,
+        mtime_ms: file.mtime_ms,
         filename: filename.to_string(),
         rom_filename: filename.to_string(),
         content: RomContent::Loose(None),
     };
-    match import_rom(scan, &rom, system) {
-        Ok(()) => ScanOutcome::processed(),
-        Err(reason) => ScanOutcome::failed(failure(&rom.source_path, reason)),
+    finish(&rom.source_path, import_rom(scan, &rom, system))
+}
+
+/// The system a ROM file belongs to. Switch updates and DLC are not games of their own.
+fn rom_system(rom_filename: &str, folder_system: Option<&'static str>) -> Option<&'static str> {
+    let system = systems::classify_rom_file(rom_filename, folder_system)?;
+    if system == systems::SWITCH
+        && systems::switch_content_kind(rom_filename) != SwitchContentKind::Base
+    {
+        return None;
     }
+    Some(system)
+}
+
+fn finish(path: &Path, result: Result<(), ImportError>) -> ScanOutcome {
+    match result {
+        Ok(()) => ScanOutcome::processed(),
+        Err(reason) => ScanOutcome::failed(failure(path, reason)),
+    }
+}
+
+/// Imports a file that an earlier scan read and that has kept its size and modified time, from
+/// its library row or its scan cache entry, without opening it. For a zip or 7z that skips
+/// unpacking it, which is most of a rescan's time on a zipped library. `None` means the file
+/// needs reading.
+fn import_unchanged(
+    scan: &Scan,
+    file: &FoundFile,
+    folder_system: Option<&'static str>,
+) -> Option<ScanOutcome> {
+    let file_path = file.path.to_string_lossy();
+    let known = lock(scan.db).and_then(|conn| known_file(&conn, &file_path, file.len as i64));
+    let known = match known {
+        Ok(known) => known,
+        Err(reason) => return Some(ScanOutcome::failed(failure(&file.path, reason.into()))),
+    };
+    if let Some(known) = known {
+        let system = rom_system(&known.rom_filename, folder_system)?;
+        (scan.progress)(file.filename);
+        record_known(scan, &file.path, file.len, file.mtime_ms, &known);
+        let result = lock(scan.db)
+            .map_err(ImportError::from)
+            .and_then(|conn| reclassify_known_file(&conn, &known, system));
+        return Some(finish(&file.path, result));
+    }
+
+    let cached = scan
+        .cache
+        .borrow()
+        .lookup(&file.path, file.len, file.mtime_ms)
+        .cloned()?;
+    let rom_filename = match &cached.rom_filename {
+        Some(name) => name.clone(),
+        None if !file.archive => file.filename.to_string(),
+        None => return None,
+    };
+    let system = rom_system(&rom_filename, folder_system)?;
+    (scan.progress)(file.filename);
+    let result = add_hashed(
+        scan,
+        &file.path,
+        file.filename,
+        &rom_filename,
+        system,
+        cached,
+    );
+    Some(finish(&file.path, result))
 }
 
 fn import_archive(
     scan: &Scan,
-    archive_path: &Path,
-    len: u64,
+    file: &FoundFile,
     folder_system: Option<&'static str>,
     read: fn(&Path, Option<&str>) -> Result<Option<ArchivedRom>, ArchiveError>,
 ) -> ScanOutcome {
-    let found = match read(archive_path, folder_system) {
+    let found = match read(&file.path, folder_system) {
         Ok(found) => found,
         Err(err) => {
             let error = ImportError {
                 kind: FailureKind::Archive,
                 reason: err.reason,
             };
-            return ScanOutcome::failed(failure(archive_path, error));
+            return ScanOutcome::failed(failure(&file.path, error));
         }
     };
     let Some(ArchivedRom { rom_filename, data }) = found else {
-        return ScanOutcome::skipped(archive_path);
+        return ScanOutcome::skipped(&file.path);
     };
     let Some(system) = systems::classify_rom_file(&rom_filename, folder_system) else {
-        return ScanOutcome::skipped(archive_path);
+        return ScanOutcome::skipped(&file.path);
     };
-    let filename = archive_path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
     let rom = RomFile {
-        source_path: archive_path.to_path_buf(),
-        len,
-        filename,
+        source_path: file.path.clone(),
+        len: file.len,
+        mtime_ms: file.mtime_ms,
+        filename: file.filename.to_string(),
         rom_filename,
         content: RomContent::Archived(data),
     };
-    match import_rom(scan, &rom, system) {
-        Ok(()) => ScanOutcome::processed(),
-        Err(reason) => ScanOutcome::failed(failure(archive_path, reason)),
-    }
+    finish(&file.path, import_rom(scan, &rom, system))
 }
 
 fn read_head(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -380,30 +439,39 @@ fn lock(db: &Mutex<Connection>) -> Result<MutexGuard<'_, Connection>, String> {
         .map_err(|_| "The database lock is poisoned".to_string())
 }
 
+/// The ROM a zip or 7z holds, which the scan cache keeps so a rescan need not unpack it.
+fn archive_member(filename: &str, rom_filename: &str) -> Option<String> {
+    matches!(systems::extension(filename).as_str(), ".zip" | ".7z")
+        .then(|| rom_filename.to_string())
+}
+
+fn record_known(scan: &Scan, path: &Path, len: u64, mtime_ms: i64, known: &KnownFile) {
+    scan.cache.borrow_mut().record(
+        path,
+        CachedHashes {
+            size: len,
+            mtime_ms,
+            md5: known.md5.clone(),
+            crc32: known.crc32.clone(),
+            ramd5: known.ramd5.clone(),
+            rom_filename: archive_member(&known.filename, &known.rom_filename),
+        },
+    );
+}
+
 fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), ImportError> {
     let len = rom.len;
-    let size = len as i64;
     let file_path = rom.source_path.to_string_lossy().into_owned();
-    let mtime_ms = scan_cache::mtime_ms(&rom.source_path);
-    let known = known_file(&*lock(scan.db)?, &file_path, size)?;
+    let known = known_file(&*lock(scan.db)?, &file_path, len as i64)?;
     if let Some(known) = known {
-        scan.cache.borrow_mut().record(
-            &rom.source_path,
-            CachedHashes {
-                size: len,
-                mtime_ms,
-                md5: known.md5.clone(),
-                crc32: known.crc32.clone(),
-                ramd5: known.ramd5.clone(),
-            },
-        );
+        record_known(scan, &rom.source_path, len, rom.mtime_ms, &known);
         return reclassify_known_file(&*lock(scan.db)?, &known, system);
     }
 
     let cached = scan
         .cache
         .borrow()
-        .lookup(&rom.source_path, len, mtime_ms)
+        .lookup(&rom.source_path, len, rom.mtime_ms)
         .cloned();
     let hashes = match cached {
         Some(hashes) => hashes,
@@ -416,6 +484,7 @@ fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), Im
                         content: RomContent::Loose(Some(data)),
                         source_path: rom.source_path.clone(),
                         len,
+                        mtime_ms: rom.mtime_ms,
                         filename: rom.filename.clone(),
                         rom_filename: rom.rom_filename.clone(),
                     };
@@ -423,29 +492,51 @@ fn import_rom(scan: &Scan, rom: &RomFile, system: &'static str) -> Result<(), Im
                 }
                 _ => rom,
             };
-            let hashes = hash_rom(rom, system, len, mtime_ms)?;
+            let hashes = hash_rom(rom, system)?;
             scan.cache
                 .borrow_mut()
                 .record(&rom.source_path, hashes.clone());
             hashes
         }
     };
+    add_hashed(
+        scan,
+        &rom.source_path,
+        &rom.filename,
+        &rom.rom_filename,
+        system,
+        hashes,
+    )
+}
+
+fn add_hashed(
+    scan: &Scan,
+    path: &Path,
+    filename: &str,
+    rom_filename: &str,
+    system: &'static str,
+    hashes: CachedHashes,
+) -> Result<(), ImportError> {
     let CachedHashes {
-        md5, crc32, ramd5, ..
+        size,
+        md5,
+        crc32,
+        ramd5,
+        ..
     } = hashes;
     let game = ramd5.as_deref().and_then(gamedb::lookup);
     let display_name = match game {
         Some(game) => game.title.clone(),
-        None => rom_names::clean_display_name(&rom.rom_filename),
+        None => rom_names::clean_display_name(rom_filename),
     };
     let draft = RomDraft {
         system: system.to_string(),
         display_name,
-        region: rom_names::region_from_filename(&rom.rom_filename).to_string(),
-        file_path,
-        filename: rom.filename.clone(),
-        rom_filename: rom.rom_filename.clone(),
-        size,
+        region: rom_names::region_from_filename(rom_filename).to_string(),
+        file_path: path.to_string_lossy().into_owned(),
+        filename: filename.to_string(),
+        rom_filename: rom_filename.to_string(),
+        size: size as i64,
         md5,
         file_crc32: crc32,
         ramd5,
@@ -465,11 +556,12 @@ pub fn draft_for_bytes(system: &str, file_path: &Path, data: Vec<u8>) -> Result<
     let rom = RomFile {
         source_path: file_path.to_path_buf(),
         len,
+        mtime_ms: 0,
         filename: filename.clone(),
         rom_filename: filename.clone(),
         content: RomContent::Loose(Some(data)),
     };
-    let hashes = hash_rom(&rom, system, len, 0).map_err(|err| err.reason)?;
+    let hashes = hash_rom(&rom, system).map_err(|err| err.reason)?;
     let game = hashes.ramd5.as_deref().and_then(gamedb::lookup);
     Ok(RomDraft {
         system: system.to_string(),
@@ -489,16 +581,11 @@ pub fn draft_for_bytes(system: &str, file_path: &Path, data: Vec<u8>) -> Result<
     })
 }
 
-fn hash_rom(
-    rom: &RomFile,
-    system: &str,
-    size: u64,
-    mtime_ms: i64,
-) -> Result<CachedHashes, ImportError> {
+fn hash_rom(rom: &RomFile, system: &str) -> Result<CachedHashes, ImportError> {
     let ramd5 = ra_hash(rom, system)?;
     let file_hashes = match &rom.content {
         RomContent::Loose(Some(data)) => hash_bytes(data),
-        RomContent::Loose(None) => sampled_hashes(&rom.source_path, size).map_err(unreadable)?,
+        RomContent::Loose(None) => sampled_hashes(&rom.source_path, rom.len).map_err(unreadable)?,
         RomContent::Archived(_) => hash_file(&rom.source_path).map_err(unreadable)?,
     };
     // An archive's MD5 is of the ROM inside it, so the same game zipped or loose dedupes.
@@ -507,11 +594,12 @@ fn hash_rom(
         RomContent::Loose(_) => file_hashes.md5,
     };
     Ok(CachedHashes {
-        size,
-        mtime_ms,
+        size: rom.len,
+        mtime_ms: rom.mtime_ms,
         md5,
         crc32: file_hashes.crc32,
         ramd5,
+        rom_filename: archive_member(&rom.filename, &rom.rom_filename),
     })
 }
 
@@ -601,6 +689,7 @@ fn sampled_hashes(path: &Path, size: u64) -> std::io::Result<FileHashes> {
 struct KnownFile {
     id: String,
     filename: String,
+    rom_filename: String,
     system: String,
     md5: String,
     crc32: String,
@@ -609,16 +698,17 @@ struct KnownFile {
 
 fn known_file(conn: &Connection, file_path: &str, size: i64) -> Result<Option<KnownFile>, String> {
     conn.query_row(
-        "SELECT id, filename, system, md5, fileCrc32, ramd5 FROM roms WHERE filePath = ?1 AND size = ?2 LIMIT 1",
+        "SELECT id, filename, romFilename, system, md5, fileCrc32, ramd5 FROM roms WHERE filePath = ?1 AND size = ?2 LIMIT 1",
         params![file_path, size],
         |row| {
             Ok(KnownFile {
                 id: row.get(0)?,
                 filename: row.get(1)?,
-                system: row.get(2)?,
-                md5: row.get(3)?,
-                crc32: row.get(4)?,
-                ramd5: row.get(5)?,
+                rom_filename: row.get(2)?,
+                system: row.get(3)?,
+                md5: row.get(4)?,
+                crc32: row.get(5)?,
+                ramd5: row.get(6)?,
             })
         },
     )
@@ -1165,6 +1255,39 @@ mod tests {
     }
 
     #[test]
+    fn a_rescan_takes_a_zipped_rom_from_the_cache_without_unpacking_it() {
+        let lib = library();
+        fs::create_dir(lib.roms().join("gba")).unwrap();
+        let zip = lib.roms().join("gba/Metroid Fusion (USA).zip");
+        write_zip(&zip, &[("Metroid Fusion (USA).gba", &rom_bytes(3))]);
+        lib.import();
+        let first = lib.rows();
+        let modified = fs::metadata(&zip).unwrap().modified().unwrap();
+        let unreadable = vec![0u8; fs::metadata(&zip).unwrap().len() as usize];
+        fs::write(&zip, unreadable).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&zip)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+
+        let (again, _) = lib.import();
+        let other = Library {
+            db: Mutex::new(crate::db::open(&lib.dir.path().join("other.db")).unwrap()),
+            dir: lib.dir,
+        };
+        let (result, seen) = other.import();
+
+        assert_eq!(again.failed.len(), 1, "{:?}", again.failed);
+        assert_eq!(again.failed[0].kind, FailureKind::Duplicate);
+        assert!(result.failed.is_empty(), "{:?}", result.failed);
+        assert_eq!(seen, ["Metroid Fusion (USA).zip"]);
+        assert_eq!(other.rows(), first);
+        assert_eq!(first[0].1, "Metroid Fusion (USA).gba");
+    }
+
+    #[test]
     fn an_edited_file_is_hashed_again() {
         let lib = library();
         let path = lib.roms().join("Tetris (World).gb");
@@ -1202,5 +1325,80 @@ mod tests {
         let whole = hash_bytes(&data);
         assert_eq!(streamed.md5, whole.md5);
         assert_eq!(streamed.crc32, whole.crc32);
+    }
+}
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use crate::archive::tests::write_zip;
+    use std::fs;
+    use std::time::Instant;
+
+    fn pseudo_random(seed: u64, len: usize) -> Vec<u8> {
+        let mut state = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (0..len)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state as u8
+            })
+            .collect()
+    }
+
+    fn bytes_read() -> u64 {
+        fs::read_to_string("/proc/self/io")
+            .ok()
+            .and_then(|io| {
+                io.lines()
+                    .find_map(|line| line.strip_prefix("rchar: ")?.parse().ok())
+            })
+            .unwrap_or(0)
+    }
+
+    /// `SCAN_BENCH_DIR=/tmp/bench cargo test --release --lib bench -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn warm_scan() {
+        let root = PathBuf::from(std::env::var("SCAN_BENCH_DIR").unwrap());
+        let roms = root.join("roms");
+        if !roms.exists() {
+            fs::create_dir_all(roms.join("gba")).unwrap();
+            fs::create_dir_all(roms.join("snes")).unwrap();
+            for i in 0..2000u64 {
+                fs::write(
+                    roms.join(format!("gba/Game {i}.gba")),
+                    pseudo_random(i, 256 * 1024),
+                )
+                .unwrap();
+            }
+            for i in 0..400u64 {
+                let data = pseudo_random(10_000 + i, 2 * 1024 * 1024);
+                write_zip(
+                    &roms.join(format!("snes/Game {i}.zip")),
+                    &[(&format!("Game {i}.sfc"), &data)],
+                );
+            }
+        }
+        let _ = fs::remove_file(ScanCache::file_path(&root));
+        let _ = fs::remove_file(root.join("a.db"));
+        let _ = fs::remove_file(root.join("b.db"));
+        let time = |db: &str, label: &str| {
+            let conn = Mutex::new(crate::db::open(&root.join(db)).unwrap());
+            let read_before = bytes_read();
+            let started = Instant::now();
+            let result = import_folder(&conn, &roms, &root, &|_| {});
+            println!(
+                "{label}: {:?}, {} MB read ({} processed, {} failed)",
+                started.elapsed(),
+                (bytes_read() - read_before) / 1_000_000,
+                result.total_processed,
+                result.failed.len()
+            );
+        };
+        time("a.db", "cold scan");
+        time("a.db", "rescan, same machine");
+        time("b.db", "other machine, cache warm");
     }
 }
