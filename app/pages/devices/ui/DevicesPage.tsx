@@ -16,7 +16,7 @@ export function DevicesPage() {
   const { data: profiles = [] } = useDeviceProfilesQuery();
 
   const addButton = (
-    <LinkButton to="/add-device" className="self-start">
+    <LinkButton to="/add-device">
       <Icon icon={IconPlus} size="sm" />
       Add device
     </LinkButton>
@@ -68,7 +68,7 @@ export function DevicesPage() {
             );
           })}
         </ul>
-        {addButton}
+        <div className="self-start">{addButton}</div>
       </div>
     </PageLayout>
   );
