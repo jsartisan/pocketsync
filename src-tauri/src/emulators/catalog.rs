@@ -185,6 +185,9 @@ pub struct AndroidLaunch {
     /// Start the activity in a fresh task, so a game already running in the app gives way.
     #[serde(default)]
     pub clear_task: bool,
+    /// The permission the app needs to read a game it gets by path. Without it, Pocketsync opens
+    /// the app on its own, where it asks for the permission.
+    pub read_permission: Option<String>,
 }
 
 /// Where to get the Android app: the official APK, which Android's installer asks the user to

@@ -43,6 +43,7 @@ class LaunchArgs {
   var extras: Map<String, String> = emptyMap()
   var boolExtras: Map<String, Boolean> = emptyMap()
   var clearTask: Boolean = false
+  var readPermission: String? = null
   lateinit var romPath: String
 }
 
@@ -152,11 +153,25 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
   /**
    * Starts the emulator on a game. `{romUri}` becomes a content URI for the game file, granted
    * through the intent's clip data so it reaches the app whether it reads the URI from the data
-   * or from an extra.
+   * or from an extra. An app without `readPermission` can't read the game, so it opens on its
+   * own screen instead, where it asks for the permission.
    */
   @Command
   fun launch(invoke: Invoke) {
     val args = invoke.parseArgs(LaunchArgs::class.java)
+    val permission = args.readPermission
+    if (permission != null &&
+      activity.packageManager.checkPermission(permission, args.packageName) != PackageManager.PERMISSION_GRANTED
+    ) {
+      val app = activity.packageManager.getLaunchIntentForPackage(args.packageName)
+      if (app == null) {
+        invoke.reject("The emulator app isn't installed.")
+        return
+      }
+      activity.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      invoke.resolve(JSObject().put("opened", "app"))
+      return
+    }
     val romUri = FileProvider.getUriForFile(
       activity,
       "${activity.packageName}.fileprovider",
@@ -196,7 +211,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     }
     try {
       activity.startActivity(intent)
-      invoke.resolve(JSObject())
+      invoke.resolve(JSObject().put("opened", "game"))
     } catch (error: ActivityNotFoundException) {
       invoke.reject("The emulator app isn't installed.")
     } catch (error: SecurityException) {

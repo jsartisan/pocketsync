@@ -309,7 +309,10 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
         );
     };
     match android::plugin::launch(&intent) {
-        Ok(()) => PlayResult::Done(ApiResult::ok(())),
+        Ok(android::Opened::Game) => PlayResult::Done(ApiResult::ok(())),
+        Ok(android::Opened::App) => {
+            PlayResult::fail("needs-permission", permission_message(id, player))
+        }
         Err(error) => PlayResult::fail(
             error.clone(),
             format!("Couldn't start {}: {error}", emulator(id).name),
@@ -814,6 +817,21 @@ pub fn overview(
     }
 }
 
+/// What to do after Pocketsync opened the emulator on its own screen because it can't read games
+/// yet. RetroArch also has no cores until the user downloads them there.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn permission_message(id: EmulatorId, player: catalog::Player) -> String {
+    let name = &emulator(id).name;
+    match player {
+        catalog::Player::Libretro { core } => format!(
+            "{name} needs storage access to open your games. Allow it in {name}, download the {core} core in Online Updater, Core Downloader, then tap Play again."
+        ),
+        catalog::Player::Standalone(_) => format!(
+            "{name} needs storage access to open your games. Allow it in {name}, then tap Play again."
+        ),
+    }
+}
+
 /// What the user does in the emulator itself before it plays games. On Android, RetroArch can't
 /// download cores for Pocketsync, and an app with no official download is installed by hand.
 fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Option<String> {
@@ -902,6 +920,14 @@ pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_the_core_to_download_when_retroarch_opened_for_storage_access() {
+        assert_eq!(
+            permission_message(EmulatorId::Retroarch, catalog::Player::Libretro { core: "fbneo" }),
+            "RetroArch needs storage access to open your games. Allow it in RetroArch, download the fbneo core in Online Updater, Core Downloader, then tap Play again."
+        );
+    }
 
     #[test]
     fn groups_library_systems_by_emulator_with_each_ones_state() {

@@ -30,7 +30,9 @@
             "ROM": "{romPath}",
             "LIBRETRO": "/data/data/com.retroarch.aarch64/cores/{core}_libretro_android.so",
             "CONFIGFILE": "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg"
-          }
+          },
+          "clearTask": true,
+          "readPermission": "android.permission.READ_EXTERNAL_STORAGE"
         },
         "systemFiles": {
           "folder": "/storage/emulated/0/RetroArch/system",

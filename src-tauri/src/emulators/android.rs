@@ -46,7 +46,17 @@ pub struct LaunchIntent {
     pub extras: BTreeMap<String, String>,
     pub bool_extras: BTreeMap<String, bool>,
     pub clear_task: bool,
+    pub read_permission: Option<String>,
     pub rom_path: String,
+}
+
+/// What the plugin started: the game, or the app on its own screen so it asks for the permission
+/// it needs to read games.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Opened {
+    Game,
+    App,
 }
 
 /// The intent that opens `rom_path` in the app that plays the system, or `None` when the catalog
@@ -80,6 +90,7 @@ pub fn launch_intent(player: Player, rom_path: &str) -> Option<LaunchIntent> {
             .collect(),
         bool_extras: launch.bool_extras.clone(),
         clear_task: launch.clear_task,
+        read_permission: launch.read_permission.clone(),
         rom_path: rom_path.to_string(),
     })
 }
@@ -200,9 +211,15 @@ pub mod plugin {
         package_name: &'a str,
     }
 
-    /// Starts the emulator on the game.
-    pub fn launch(intent: &super::LaunchIntent) -> Result<(), String> {
-        call::<Done>("launch", intent).map(|_| ())
+    #[derive(Deserialize)]
+    struct Launch {
+        opened: super::Opened,
+    }
+
+    /// Starts the emulator on the game, or on its own screen when it lacks the intent's
+    /// `read_permission`.
+    pub fn launch(intent: &super::LaunchIntent) -> Result<super::Opened, String> {
+        call::<Launch>("launch", intent).map(|launch| launch.opened)
     }
 
     #[derive(Serialize)]
@@ -305,6 +322,11 @@ mod tests {
         assert_eq!(
             intent.extras["ROM"],
             "/storage/emulated/0/Pocketsync/roms/gba/Zelda.gba"
+        );
+        assert!(intent.clear_task);
+        assert_eq!(
+            intent.read_permission.as_deref(),
+            Some("android.permission.READ_EXTERNAL_STORAGE")
         );
     }
 
