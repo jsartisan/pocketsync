@@ -15,7 +15,17 @@ pub enum AppInstall {
     PlayStore { package: String },
 }
 
-pub fn plan_install(emulator: &EmulatorDef) -> Result<AppInstall, InstallError> {
+/// The phone's Android API level, or 0 when Android won't say.
+pub fn device_sdk() -> u32 {
+    std::process::Command::new("getprop")
+        .arg("ro.build.version.sdk")
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8_lossy(&out.stdout).trim().parse().ok())
+        .unwrap_or(0)
+}
+
+pub fn plan_install(emulator: &EmulatorDef, sdk: u32) -> Result<AppInstall, InstallError> {
     let app = emulator
         .android
         .as_ref()
@@ -26,6 +36,14 @@ pub fn plan_install(emulator: &EmulatorDef) -> Result<AppInstall, InstallError> 
             url: url.clone(),
             package,
         }),
+        Some(AndroidInstall::ApkBySdk(apks)) => apks
+            .iter()
+            .find(|apk| apk.min_sdk <= sdk)
+            .map(|apk| AppInstall::Apk {
+                url: apk.url.clone(),
+                package,
+            })
+            .ok_or(InstallError::NoInstallSource),
         Some(AndroidInstall::PlayStore) => Ok(AppInstall::PlayStore { package }),
         None => Err(InstallError::NoInstallSource),
     }
@@ -395,24 +413,39 @@ mod tests {
     #[test]
     fn installs_official_apks_and_sends_play_store_only_apps_to_the_store() {
         assert_eq!(
-            plan_install(emulator(EmulatorId::Eden)),
+            plan_install(emulator(EmulatorId::Eden), 35),
             Ok(AppInstall::Apk {
                 url: "https://stable.eden-emu.dev/v0.2.1/Eden-Android-v0.2.1-standard.apk".into(),
                 package: "dev.eden.eden_emulator".into(),
             })
         );
         assert_eq!(
-            plan_install(emulator(EmulatorId::Duckstation)),
+            plan_install(emulator(EmulatorId::Duckstation), 35),
             Ok(AppInstall::PlayStore {
                 package: "com.github.stenzek.duckstation".into(),
             })
         );
+        let armsx2 = |sdk| match plan_install(emulator(EmulatorId::Armsx2), sdk) {
+            Ok(AppInstall::Apk { url, package }) => {
+                assert_eq!(package, "com.armsx2");
+                url.rsplit('-').next().unwrap().to_string()
+            }
+            other => panic!("expected an APK, got {other:?}"),
+        };
+        assert_eq!(armsx2(36), "sdk35.apk");
+        assert_eq!(armsx2(34), "sdk33.apk");
+        assert_eq!(armsx2(30), "sdk30.apk");
+        assert_eq!(armsx2(28), "sdk26.apk");
         assert_eq!(
-            plan_install(emulator(EmulatorId::Aethersx2)),
+            plan_install(emulator(EmulatorId::Armsx2), 25),
             Err(InstallError::NoInstallSource)
         );
         assert_eq!(
-            plan_install(emulator(EmulatorId::Pcsx2)),
+            plan_install(emulator(EmulatorId::Aethersx2), 35),
+            Err(InstallError::NoInstallSource)
+        );
+        assert_eq!(
+            plan_install(emulator(EmulatorId::Pcsx2), 35),
             Err(InstallError::UnsupportedHost)
         );
     }

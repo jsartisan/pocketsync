@@ -132,8 +132,16 @@
       "name": "ARMSX2",
       "homepage": "https://github.com/ARMSX2/ARMSX2",
       "android": {
-        "package": "come.nanodata.armsx2",
-        "install": "playStore",
+        "package": "com.armsx2",
+        "install": {
+          "apkBySdk": [
+            { "minSdk": 35, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-a15-armv8.2-sdk35.apk" },
+            { "minSdk": 33, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-a13-armv8.2-sdk33.apk" },
+            { "minSdk": 30, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-a11-armv8.2-sdk30.apk" },
+            { "minSdk": 26, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-legacy-armv8.0-sdk26.apk" }
+          ]
+        },
+        "version": "3.0.2",
         "launch": {
           "activity": "com.armsx2.MainActivity",
           "fallbackActivities": [

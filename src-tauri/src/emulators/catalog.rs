@@ -203,7 +203,17 @@ pub struct AndroidLaunch {
 #[serde(rename_all = "camelCase")]
 pub enum AndroidInstall {
     Apk(String),
+    /// Official APKs built for different Android versions, newest first.
+    ApkBySdk(Vec<SdkApk>),
     PlayStore,
+}
+
+/// An APK for phones running at least this Android API level.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SdkApk {
+    #[serde(rename = "minSdk")]
+    pub min_sdk: u32,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -425,12 +435,12 @@ mod tests {
                 assert_eq!(version.is_none(), rolling, "{} macOS: {url}", def.name);
             }
             if let Some(AndroidApp {
-                install: Some(AndroidInstall::Apk(url)),
+                install: Some(AndroidInstall::Apk(_) | AndroidInstall::ApkBySdk(_)),
                 version,
                 ..
             }) = &def.android
             {
-                assert!(version.is_some(), "{} Android: {url}", def.name);
+                assert!(version.is_some(), "{} Android", def.name);
             }
         }
     }

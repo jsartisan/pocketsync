@@ -728,7 +728,7 @@ fn install_android_app(
 ) -> ApiResult<()> {
     use android::{plugin, AppInstall};
     let name = &emulator.name;
-    let plan = match android::plan_install(emulator) {
+    let plan = match android::plan_install(emulator, android::device_sdk()) {
         Ok(plan) => plan,
         Err(error) => return failure(error.kind(), error.message(emulator)),
     };
