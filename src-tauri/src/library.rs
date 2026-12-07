@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -46,9 +46,10 @@ pub fn list_roms(conn: &Connection) -> rusqlite::Result<Vec<Rom>> {
                 size, md5, fileCrc32, ramd5, verified, tags, favorite, notes
          FROM roms",
     )?;
+    let mut check = AvailabilityCheck::default();
     let rows = stmt.query_map([], |row| {
         let file_path: String = row.get(6)?;
-        let availability = availability(Path::new(&file_path));
+        let availability = check.availability(Path::new(&file_path));
         let ramd5: Option<String> = row.get(12)?;
         let verified: bool = row.get(13)?;
         let num_achievements = ramd5
@@ -160,18 +161,54 @@ fn is_unmounted_mount_point(_dir: &Path) -> bool {
 }
 
 pub fn availability(path: &Path) -> Availability {
-    let volume_ok = volume_root(path)
-        .map(|root| root.exists() && !is_unmounted_mount_point(&root))
-        .unwrap_or(true);
-    if !volume_ok {
-        return Availability {
-            exists: false,
-            volume_disconnected: true,
-        };
+    AvailabilityCheck::default().availability(path)
+}
+
+/// Checks many paths at once, looking at each folder only once. On a phone a missing drive
+/// answers through the folder picker, so asking once per folder instead of once per game keeps
+/// the library quick to open with the drive unplugged.
+#[derive(Default)]
+pub struct AvailabilityCheck {
+    folders: HashMap<PathBuf, bool>,
+}
+
+impl AvailabilityCheck {
+    fn folder_reachable(&mut self, dir: &Path) -> bool {
+        if let Some(&reachable) = self.folders.get(dir) {
+            return reachable;
+        }
+        let reachable = crate::storage::metadata(dir).is_ok_and(|meta| meta.is_dir);
+        self.folders.insert(dir.to_path_buf(), reachable);
+        reachable
     }
-    Availability {
-        exists: crate::storage::exists(path),
-        volume_disconnected: false,
+
+    /// A drive Android hides from apps has no mount point to look at, so it counts as unplugged
+    /// when no folder on it can be reached. A moved folder on a plugged-in drive leaves its
+    /// parents reachable.
+    fn removable_volume_gone(&mut self, path: &Path) -> bool {
+        crate::storage::on_removable_volume(path)
+            && !path
+                .ancestors()
+                .skip(1)
+                .take_while(|dir| crate::storage::on_removable_volume(dir))
+                .any(|dir| self.folder_reachable(dir))
+    }
+
+    pub fn availability(&mut self, path: &Path) -> Availability {
+        let volume_ok = volume_root(path)
+            .map(|root| self.folder_reachable(&root) && !is_unmounted_mount_point(&root))
+            .unwrap_or(true);
+        if !volume_ok || self.removable_volume_gone(path) {
+            return Availability {
+                exists: false,
+                volume_disconnected: true,
+            };
+        }
+        let folder_ok = path.parent().is_none_or(|dir| self.folder_reachable(dir));
+        Availability {
+            exists: folder_ok && crate::storage::exists(path),
+            volume_disconnected: false,
+        }
     }
 }
 
@@ -554,5 +591,20 @@ mod tests {
             Some("/run/media/deck/SSD".into())
         );
         assert_eq!(volume_root(Path::new("/home/deck/a.gb")), None);
+    }
+
+    #[test]
+    fn a_phone_drive_with_no_reachable_folder_counts_as_unplugged() {
+        let unplugged = availability(Path::new("/storage/6864-D0A8/Emulation/roms/psp/Game.iso"));
+        assert!(unplugged.volume_disconnected);
+        assert!(!unplugged.exists);
+    }
+
+    #[test]
+    fn a_file_gone_from_a_reachable_folder_is_missing_not_unplugged() {
+        let dir = tempfile::tempdir().unwrap();
+        let moved = availability(&dir.path().join("roms/gb/Tetris.gb"));
+        assert!(!moved.exists);
+        assert!(!moved.volume_disconnected);
     }
 }

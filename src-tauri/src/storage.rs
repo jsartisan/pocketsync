@@ -166,8 +166,12 @@ fn document_id(path: &Path) -> Option<String> {
     Some(format!("{volume}:{relative}"))
 }
 
+/// Whether the path is on a USB drive or SD card plugged into an Android phone.
+pub fn on_removable_volume(path: &Path) -> bool {
+    volume_document(path).is_some()
+}
+
 /// Splits `/storage/<volume>/<relative>` for any volume but the phone's own storage.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn volume_document(path: &Path) -> Option<(String, String)> {
     let rest = path.to_str()?.strip_prefix("/storage/")?;
     let (volume, relative) = rest.split_once('/').unwrap_or((rest, ""));
