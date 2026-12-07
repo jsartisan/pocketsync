@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.result.ActivityResult
@@ -69,6 +70,8 @@ class PermissionArgs {
   lateinit var packageName: String
   lateinit var permission: String
 }
+
+private const val BOUNCE_WINDOW_MS = 2_000L
 
 /**
  * Emulator apps on this phone: which are installed, installing an official APK through Android's
@@ -209,11 +212,30 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     }
     try {
       activity.startActivity(intent)
+      bounce = Bounce(intent, SystemClock.elapsedRealtime())
       invoke.resolve(JSObject().put("opened", "game"))
     } catch (error: ActivityNotFoundException) {
       invoke.reject("The emulator app isn't installed.")
     } catch (error: SecurityException) {
       invoke.reject(error.message ?: "Android didn't let Pocketsync start the emulator.")
+    }
+  }
+
+  private class Bounce(val intent: Intent, val at: Long)
+
+  private var bounce: Bounce? = null
+
+  /**
+   * An emulator still running in the background can drop a new game and close itself, which
+   * brings Pocketsync straight back. Its next start is fresh, so send the game once more.
+   */
+  override fun onResume() {
+    val last = bounce ?: return
+    bounce = null
+    if (SystemClock.elapsedRealtime() - last.at > BOUNCE_WINDOW_MS) return
+    try {
+      activity.startActivity(last.intent)
+    } catch (_: RuntimeException) {
     }
   }
 

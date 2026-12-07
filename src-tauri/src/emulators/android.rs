@@ -347,7 +347,8 @@ mod tests {
             intent.extras["ROM"],
             "/storage/emulated/0/Pocketsync/roms/gba/Zelda.gba"
         );
-        assert!(intent.clear_task);
+        assert!(intent.extras.contains_key("QUITFOCUS"));
+        assert!(!intent.clear_task);
         assert_eq!(
             intent.read_permission.as_deref(),
             Some("android.permission.READ_EXTERNAL_STORAGE")
