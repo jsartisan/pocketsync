@@ -1,11 +1,5 @@
 const DAY_MS = 1000 * 60 * 60 * 24;
 
-export function formatSize(size: number): string {
-  if (size < 1024) return size + ' bytes';
-  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
-  return (size / (1024 * 1024)).toFixed(2) + ' MB';
-}
-
 /** "Today", "3 days ago", "January 5", or "Jan 5, 2024". */
 export function formatImportDate(ts: number): string {
   const d = new Date(ts);

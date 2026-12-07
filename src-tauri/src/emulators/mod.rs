@@ -541,12 +541,34 @@ pub fn prepare_install_game(
         player_here(&rom.system).map_err(|error| failure(error.kind(), error.message()))?;
     let library_root = library_root(conn, &host.data_dir).map_err(db_failure)?;
     let local_root = installs::local_root(&host.home_dir);
+    let plan = installs::plan_install(&rom, player.emulator(), &library_root, &local_root);
+    let needed = installs::bytes_to_copy(&plan, rom.size.max(0) as u64);
+    if let Some(free) = installs::free_space(Path::new(&plan.rom.1)) {
+        if let Some(message) = space_shortfall(needed, free) {
+            return Err(failure("not-enough-space", message));
+        }
+    }
     Ok(ReadyInstall {
         emulator: player.emulator(),
-        plan: installs::plan_install(&rom, player.emulator(), &library_root, &local_root),
+        plan,
         library_root,
         host: host.clone(),
     })
+}
+
+/// What to tell the player when the game doesn't fit, with room left over for the emulator to
+/// write saves and caches.
+fn space_shortfall(needed: u64, free: u64) -> Option<String> {
+    const HEADROOM: u64 = 512 * 1024 * 1024;
+    if needed == 0 || needed + HEADROOM <= free {
+        return None;
+    }
+    let gigabytes = |bytes: u64| format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0));
+    Some(format!(
+        "This game needs {} free on this device, and it has {}. Free up some space, then try again.",
+        gigabytes(needed + HEADROOM),
+        gigabytes(free)
+    ))
 }
 
 /// Installs the game's emulator when it is missing, then copies the game into the local library.
@@ -964,6 +986,17 @@ pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_a_game_bigger_than_the_free_space() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        assert_eq!(
+            space_shortfall(8 * GB, 2 * GB).as_deref(),
+            Some("This game needs 8.5 GB free on this device, and it has 2.0 GB. Free up some space, then try again.")
+        );
+        assert_eq!(space_shortfall(GB, 2 * GB), None);
+        assert_eq!(space_shortfall(0, 0), None);
+    }
 
     #[test]
     fn asks_for_storage_access_when_the_emulator_opened_without_the_game() {

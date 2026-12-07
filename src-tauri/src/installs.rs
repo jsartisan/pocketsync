@@ -118,14 +118,20 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     let name = to.file_name().unwrap_or_default().to_string_lossy();
     let partial = to.with_file_name(format!(".{name}.partial"));
-    let mut copy = fs::File::create(&partial)?;
-    std::io::copy(&mut storage::open(from)?, &mut copy)?;
-    // A library drive Android reaches only through the folder picker has no modified times.
-    if let Ok(modified) = fs::metadata(from).and_then(|meta| meta.modified()) {
-        copy.set_modified(modified)?;
+    let copied = (|| {
+        let mut copy = fs::File::create(&partial)?;
+        std::io::copy(&mut storage::open(from)?, &mut copy)?;
+        // A library drive Android reaches only through the folder picker has no modified times.
+        if let Ok(modified) = fs::metadata(from).and_then(|meta| meta.modified()) {
+            copy.set_modified(modified)?;
+        }
+        Ok(())
+    })();
+    if copied.is_err() {
+        // A cut-off copy of a large game would otherwise keep holding the space it filled.
+        let _ = fs::remove_file(&partial);
     }
-    drop(copy);
-    fs::rename(&partial, to)
+    copied.and_then(|()| fs::rename(&partial, to))
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -191,6 +197,22 @@ pub fn copy_if_changed(from: &Path, to: &Path) -> std::io::Result<()> {
     copy_file(from, to)
 }
 
+/// Bytes the game file still needs on this device: none when a copy of the same size is there.
+pub fn bytes_to_copy(plan: &InstallPlan, size: u64) -> u64 {
+    match fs::metadata(&plan.rom.1) {
+        Ok(copy) if copy.len() == size => 0,
+        _ => size,
+    }
+}
+
+/// Free bytes on the storage that would hold `path`, read from its nearest folder that exists.
+pub fn free_space(path: &Path) -> Option<u64> {
+    let folder = path.ancestors().find(|folder| folder.is_dir())?;
+    fs4::statvfs(folder)
+        .ok()
+        .map(|stats| stats.available_space())
+}
+
 pub fn run_install(plan: &InstallPlan, library_root: &str) -> std::io::Result<()> {
     copy_if_changed(Path::new(&plan.rom.0), Path::new(&plan.rom.1))?;
     copy_newer(Path::new(&plan.bios.0), Path::new(&plan.bios.1))?;
@@ -224,6 +246,25 @@ pub fn remove(rom: &Rom, local_root: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_same_size_copy_needs_no_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = dir.path().join("local/roms/nes/Game.nes");
+        let plan = InstallPlan {
+            rom: (
+                "/library/Game.nes".into(),
+                local.to_string_lossy().into_owned(),
+            ),
+            bios: (String::new(), String::new()),
+            media: vec![],
+            saves: vec![],
+        };
+        assert_eq!(bytes_to_copy(&plan, 4), 4);
+        write(&local, "abcd");
+        assert_eq!(bytes_to_copy(&plan, 4), 0);
+        assert!(free_space(&local.with_file_name("missing/deeper.nes")).is_some());
+    }
     use std::time::Duration;
 
     fn rom(file_path: &str, system: &str) -> Rom {

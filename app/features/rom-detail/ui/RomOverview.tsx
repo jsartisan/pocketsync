@@ -5,7 +5,8 @@ import type { Rom } from '@/types/rom';
 import { getSystemDisplayName } from '@/utils/systems';
 import { TagsEditor } from '@/entities/rom/ui/TagsEditor';
 import { useUpdateRomMutation } from '@/entities/rom/hooks/useRomMutations';
-import { formatImportDate, formatSize } from '@/features/rom-detail/lib/format';
+import { formatImportDate } from '@/features/rom-detail/lib/format';
+import { formatBytes } from '@/utils/number.utils';
 
 import { RomFactList } from './RomFactList';
 import { RomMissingFileAlert } from './RomMissingFileAlert';
@@ -39,7 +40,7 @@ export function RomOverview({ rom, metadata }: RomOverviewProps) {
     { label: 'Genre', value: metadata?.genre },
     { label: 'Developer', value: metadata?.developer },
     { label: 'Publisher', value: metadata?.publisher },
-    { label: 'Size', value: formatSize(rom.size) },
+    { label: 'Size', value: formatBytes(rom.size) },
     { label: 'Added', value: formatImportDate(rom.createdAt.getTime()) },
   ];
 

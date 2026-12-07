@@ -17,7 +17,8 @@ import { TagsEditor } from '@/entities/rom/ui/TagsEditor';
 import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
 import { DeleteRomDialog } from '@/entities/rom/ui/DeleteRomDialog';
 import { useRomMetadataQuery } from '@/entities/rom/hooks/useRomMetadataQuery';
-import { formatImportDate, formatSize } from '@/features/rom-detail/lib/format';
+import { formatImportDate } from '@/features/rom-detail/lib/format';
+import { formatBytes } from '@/utils/number.utils';
 import { getHashRow } from '@/features/rom-detail/lib/hash-row';
 import { useRetroAchievementsEnabled } from '@/entities/settings/hooks/useRetroAchievementsConfigQuery';
 import { useInstalledRomsQuery } from '@/entities/rom/hooks/useInstalledRomsQuery';
@@ -58,7 +59,7 @@ export function RomDetailPanel({ romId, onDeleted, onOpenPage, className }: RomD
   const metadataLoading = metadataQuery.isLoading;
   const hashRow = getHashRow(rom);
   const details = [
-    { label: 'Size', value: formatSize(rom.size) },
+    { label: 'Size', value: formatBytes(rom.size) },
     { label: 'Region', value: rom.region },
     { label: 'Imported on', value: formatImportDate(rom.createdAt.getTime()) },
     { label: 'Filename', value: rom.filename },

@@ -3,7 +3,7 @@ import { Icon } from 'ui/components/Icon';
 
 import type { Rom } from '@/types/rom';
 import { getHashRow } from '@/features/rom-detail/lib/hash-row';
-import { formatSize } from '@/features/rom-detail/lib/format';
+import { formatBytes } from '@/utils/number.utils';
 
 import { RomHashRow } from './RomHashRow';
 import { RomPatchButton } from './RomPatchButton';
@@ -23,7 +23,7 @@ export function RomFiles({ rom }: RomFilesProps) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{rom.filename}</p>
-          <p className="text-muted-foreground text-xs">{formatSize(rom.size)}</p>
+          <p className="text-muted-foreground text-xs">{formatBytes(rom.size)}</p>
         </div>
       </div>
       <code className="bg-secondary rounded-sm px-2 py-1.5 font-mono text-[11px] break-all">
