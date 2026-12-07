@@ -23,7 +23,7 @@ import { RomListItem } from '@/entities/rom/ui/RomListItem';
 
 import { RomDetailsRow } from './RomDetailsRow';
 import { RomDetailsHeader } from './RomDetailsHeader';
-import { selectionAfterClick, type ClickModifiers } from '../lib/rom-selection';
+import { rowClickResult, type ClickModifiers } from '../lib/rom-selection';
 
 const SKELETON_WIDTHS = [210, 330, 185, 275, 190, 245, 320, 205, 295, 180, 260, 340, 225, 305, 195];
 
@@ -58,7 +58,7 @@ export type RomListProps = {
   loading: boolean;
   selectedIds: string[];
   onSelectionChange: (ids: string[]) => void;
-  /** Opens a game's page: a double click or Enter, or a tap on a touch screen. */
+  /** Opens a game's page: a plain click or Enter, or a tap on a touch screen. */
   onOpen: (id: string) => void;
 };
 
@@ -70,9 +70,9 @@ export function RomList({
   onSelectionChange,
   onOpen,
 }: RomListProps) {
-  // react-aria's own Shift-click range drops its anchor when the detail pane
-  // opens and resizes the list, so pointer clicks use the library's rules.
-  const pointerClick = useRef<(ClickModifiers & { id: string; repeat?: boolean }) | null>(null);
+  // A mouse click is settled by the library's rules on click, so react-aria's
+  // own selection and action for that press are ignored until the next key or press.
+  const mouseClick = useRef<(ClickModifiers & { id: string }) | null>(null);
   const isMobile = useIsMobile();
 
   if (loading) {
@@ -91,33 +91,34 @@ export function RomList({
       event.pointerType === 'touch'
         ? null
         : (event.target as HTMLElement).closest<HTMLElement>('[data-key]');
-    pointerClick.current = row?.dataset.key
+    mouseClick.current = row?.dataset.key
       ? { id: row.dataset.key, toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }
       : null;
   };
 
-  // A double-click opens the game, so its second click must not deselect the row.
-  const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.detail > 1 && pointerClick.current) pointerClick.current.repeat = true;
+  const handleKeyDown = () => {
+    mouseClick.current = null;
   };
 
-  const applyPointerClick = () => {
-    const click = pointerClick.current;
-    pointerClick.current = null;
-    if (!click) return false;
+  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
+    const click = mouseClick.current;
+    if (!click) return;
     const ids = roms.map((rom) => rom.id);
-    onSelectionChange(
-      click.repeat ? [click.id] : selectionAfterClick(selectedIds, ids, click.id, click)
-    );
-    return true;
+    const result = rowClickResult(selectedIds, ids, click.id, click);
+    // The first click of a double-click already opened the game.
+    if (result.kind === 'open' && event.detail === 1) onOpen(result.id);
+    if (result.kind === 'select') onSelectionChange(result.ids);
   };
 
   const handleSelectionChange = (keys: Selection) => {
-    if (applyPointerClick()) return;
+    if (mouseClick.current) return;
     onSelectionChange(keys === 'all' ? roms.map((rom) => rom.id) : [...keys].map(String));
   };
 
-  const handleAction = (key: Key) => onOpen(String(key));
+  const handleAction = (key: Key) => {
+    if (mouseClick.current) return;
+    onOpen(String(key));
+  };
 
   const { scroller, className, Item } = ITEMS[layout];
 
@@ -152,8 +153,8 @@ export function RomList({
     <div
       className="flex h-full flex-col"
       onPointerDownCapture={handlePointerDown}
-      onMouseDownCapture={handleMouseDown}
-      onClickCapture={applyPointerClick}
+      onKeyDownCapture={handleKeyDown}
+      onClickCapture={handleClick}
     >
       {layout === 'details' ? <RomDetailsHeader /> : null}
       {layout === 'grid' ? (

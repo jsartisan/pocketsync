@@ -1,32 +1,33 @@
 export type ClickModifiers = { toggle: boolean; range: boolean };
 
+export type RowClickResult = { kind: 'open'; id: string } | { kind: 'select'; ids: string[] };
+
 /**
- * The selection after clicking a ROM row: a modifier-free click selects only
- * that row (or clears it when it was the only one selected), Ctrl/Cmd toggles
- * the row, and Shift selects the run from the last selected row to it.
+ * What a mouse click on a ROM row does: a modifier-free click opens the game,
+ * Ctrl/Cmd toggles the row in the selection, and Shift selects the run from
+ * the last selected row to it.
  */
-export function selectionAfterClick(
+export function rowClickResult(
   selected: string[],
   orderedIds: string[],
   clickedId: string,
   { toggle, range }: ClickModifiers
-): string[] {
+): RowClickResult {
   if (toggle) {
-    return selected.includes(clickedId)
+    const ids = selected.includes(clickedId)
       ? selected.filter((id) => id !== clickedId)
       : [...selected, clickedId];
+    return { kind: 'select', ids };
   }
-  if (range && selected.length > 0) {
-    const start = orderedIds.indexOf(selected[selected.length - 1]);
-    const end = orderedIds.indexOf(clickedId);
-    if (start === -1 || end === -1) return [clickedId];
-    const [from, to] = start < end ? [start, end] : [end, start];
-    const run = orderedIds.slice(from, to + 1);
-    // Keep the anchor last so a further Shift-click extends from it.
-    return [
-      ...run.filter((id) => id !== selected[selected.length - 1]),
-      selected[selected.length - 1],
-    ];
+  if (!range) return { kind: 'open', id: clickedId };
+  const anchor = selected[selected.length - 1];
+  const start = orderedIds.indexOf(anchor);
+  const end = orderedIds.indexOf(clickedId);
+  if (anchor === undefined || start === -1 || end === -1) {
+    return { kind: 'select', ids: [clickedId] };
   }
-  return selected.length === 1 && selected[0] === clickedId ? [] : [clickedId];
+  const [from, to] = start < end ? [start, end] : [end, start];
+  const run = orderedIds.slice(from, to + 1);
+  // Keep the anchor last so a further Shift-click extends from it.
+  return { kind: 'select', ids: [...run.filter((id) => id !== anchor), anchor] };
 }

@@ -19,7 +19,6 @@ import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
 import { RomFavoritesToggle } from '@/features/rom-list/ui/RomFavoritesToggle';
 import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
-import { RomDetailPanel } from '@/features/rom-detail/ui/RomDetailPanel';
 import { RomActionPanel } from '@/features/rom-actions/ui/RomActionPanel';
 import { useRemoveRomsMutation } from '@/entities/rom/hooks/useRomMutations';
 import {
@@ -100,7 +99,7 @@ function uniqueOptions<T extends string>(values: T[], label: (value: T) => strin
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** The ROM list screens: toolbar, search and filters, the list, and a detail pane for the selection. */
+/** The ROM list screens: toolbar, search and filters, the list, and bulk actions for the selection. */
 export function RomBrowser({ scope }: RomBrowserProps) {
   const { data: allRoms = [], isPending } = useRomsQuery();
   const removeRoms = useRemoveRomsMutation();
@@ -202,15 +201,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
       </div>
       {selectedIds.length > 0 && !isMobile ? (
         <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2" inert={gameOpen}>
-          {selectedIds.length === 1 ? (
-            <RomDetailPanel
-              romId={selectedIds[0]}
-              onDeleted={handleClearSelection}
-              onOpenPage={handleOpenRom}
-            />
-          ) : (
-            <RomActionPanel romIds={selectedIds} onDeleted={handleClearSelection} />
-          )}
+          <RomActionPanel romIds={selectedIds} onDeleted={handleClearSelection} />
         </div>
       ) : null}
       {/* On a phone a tap opens the game, so a selection only comes from a long press. */}
