@@ -16,6 +16,7 @@ import type { Rom } from '@/types/rom';
 import { getSystemDisplayName } from '@/utils/systems';
 import { getSystemColor } from '@/utils/system.utils';
 import { useRomCoverUrl } from '@/entities/rom/hooks/useRomCoversQuery';
+import { useCurrentShelf } from '@/entities/rom/hooks/useCurrentShelf';
 import { useUpdateRomMutation } from '@/entities/rom/hooks/useRomMutations';
 import { RomDetailCover } from '@/features/rom-detail/ui/RomDetailCover';
 import { RomPlayActions } from '@/features/rom-detail/ui/RomPlayActions';
@@ -31,6 +32,7 @@ export type GameHeroProps = {
 export function GameHero({ rom, installed, releaseYear, disabled }: GameHeroProps) {
   const coverUrl = useRomCoverUrl(rom.id);
   const updateRom = useUpdateRomMutation();
+  const shelf = useCurrentShelf();
   const backdrop: CSSProperties = coverUrl
     ? { backgroundImage: `url("${coverUrl}")` }
     : {
@@ -56,7 +58,11 @@ export function GameHero({ rom, installed, releaseYear, disabled }: GameHeroProp
             {rom.displayName}
           </h1>
           <p className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm">
-            <Link to="/systems/$system" params={{ system: rom.system }} variant="vanilla">
+            <Link
+              to="/$shelf/systems/$system"
+              params={{ shelf, system: rom.system }}
+              variant="vanilla"
+            >
               {getSystemDisplayName(rom.system)}
             </Link>
             {rom.region !== 'Unknown' ? <span aria-hidden>·</span> : null}

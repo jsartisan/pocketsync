@@ -23,7 +23,7 @@ export function DeleteDeviceButton({ deviceId, device, isDisabled }: DeleteDevic
   const handleAskDelete = () => setConfirmOpen(true);
   const handleConfirmDelete = () =>
     removeDevice.mutate(deviceId, {
-      onSuccess: () => void navigate({ to: '/library' }),
+      onSuccess: () => void navigate({ to: '/$shelf', params: { shelf: 'library' } }),
       onSettled: () => setConfirmOpen(false),
     });
 

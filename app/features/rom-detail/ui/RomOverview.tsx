@@ -4,6 +4,7 @@ import { Link } from 'ui/components/Link';
 import type { Rom } from '@/types/rom';
 import { getSystemDisplayName } from '@/utils/systems';
 import { TagsEditor } from '@/entities/rom/ui/TagsEditor';
+import { useCurrentShelf } from '@/entities/rom/hooks/useCurrentShelf';
 import { useUpdateRomMutation } from '@/entities/rom/hooks/useRomMutations';
 import { formatImportDate } from '@/features/rom-detail/lib/format';
 import { formatBytes } from '@/utils/number.utils';
@@ -19,6 +20,7 @@ export type RomOverviewProps = {
 /** What the game is: system, region, RetroAchievements metadata when known, and its tags. */
 export function RomOverview({ rom, metadata }: RomOverviewProps) {
   const updateRom = useUpdateRomMutation();
+  const shelf = useCurrentShelf();
   const handleTagsChange = (tags: string[]) => updateRom.mutate({ id: rom.id, update: { tags } });
 
   const facts = [
@@ -26,8 +28,8 @@ export function RomOverview({ rom, metadata }: RomOverviewProps) {
       label: 'System',
       value: (
         <Link
-          to="/systems/$system"
-          params={{ system: rom.system }}
+          to="/$shelf/systems/$system"
+          params={{ shelf, system: rom.system }}
           variant="vanilla"
           className="font-normal"
         >

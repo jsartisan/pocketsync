@@ -5,6 +5,7 @@ import { IconPlaylistAdd } from '@tabler/icons-react';
 import { TextField } from 'ui/components/TextField';
 import { useNavigate } from '@tanstack/react-router';
 
+import { useCurrentShelf } from '@/entities/rom/hooks/useCurrentShelf';
 import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 
@@ -18,6 +19,7 @@ export type SaveCollectionFormProps = {
 /** Names the current filters and saves them as a smart collection, then opens it. */
 export function SaveCollectionForm({ filters, onSaved }: SaveCollectionFormProps) {
   const navigate = useNavigate();
+  const shelf = useCurrentShelf();
   const { data: settings } = useAppSettingsQuery();
   const updateSettings = useUpdateAppSettingsMutation();
   const [isNaming, setNaming] = useState(false);
@@ -39,8 +41,8 @@ export function SaveCollectionForm({ filters, onSaved }: SaveCollectionFormProps
         onSuccess: () => {
           onSaved();
           void navigate({
-            to: '/collections/$collectionId',
-            params: { collectionId: collection.id },
+            to: '/$shelf/collections/$collectionId',
+            params: { shelf, collectionId: collection.id },
           });
         },
       }
