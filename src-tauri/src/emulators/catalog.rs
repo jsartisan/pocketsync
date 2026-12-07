@@ -331,6 +331,12 @@ pub const MACOS_CORES: MacCores = MacCores {
         "https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/{core}_libretro.dylib.zip",
 };
 
+/// Android's cores, which Pocketsync keeps in its own folder and Pocketsync's RetroArch build copies
+/// into its private one at launch (retroarch/android).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub const ANDROID_CORES_DOWNLOAD: &str =
+    "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/{core}_libretro_android.so.zip";
+
 pub const STEAMOS_CORES: FlatpakCores = FlatpakCores {
     dir: "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
     download: "https://buildbot.libretro.com/nightly/linux/x86_64/latest/{core}_libretro.so.zip",

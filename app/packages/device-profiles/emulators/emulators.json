@@ -19,17 +19,17 @@
       },
       "windows": {},
       "android": {
-        "package": "com.retroarch.aarch64",
+        "package": "app.pocketsync.retroarch",
         "install": {
-          "apk": "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk"
+          "apk": "https://github.com/jsartisan/pocketsync/releases/download/retroarch-android-1.22.2/RetroArch-Pocketsync-1.22.2-aarch64.apk"
         },
         "version": "1.22.2",
         "launch": {
           "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
           "extras": {
             "ROM": "{romPath}",
-            "LIBRETRO": "/data/data/com.retroarch.aarch64/cores/{core}_libretro_android.so",
-            "CONFIGFILE": "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg",
+            "LIBRETRO": "{coreFile}",
+            "CONFIGFILE": "/storage/emulated/0/Android/data/app.pocketsync.retroarch/files/retroarch.cfg",
             "QUITFOCUS": "1"
           },
           "readPermission": "android.permission.READ_EXTERNAL_STORAGE"

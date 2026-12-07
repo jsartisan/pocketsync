@@ -79,14 +79,25 @@ pub enum Opened {
 
 /// The intent that opens `rom_path` in the app that plays the system, or `None` when the catalog
 /// doesn't say how to start that app.
-pub fn launch_intent(player: Player, rom_path: &str) -> Option<LaunchIntent> {
+/// Where Pocketsync keeps a downloaded RetroArch core on the phone.
+pub fn core_path(local_root: &str, core: &str) -> String {
+    format!("{local_root}/cores/{core}_libretro_android.so")
+}
+
+/// `core_file` fills `{coreFile}`: the core Pocketsync downloaded, for RetroArch to copy in.
+pub fn launch_intent(player: Player, rom_path: &str, core_file: &str) -> Option<LaunchIntent> {
     let app = emulator(player.emulator()).android.as_ref()?;
     let launch = app.launch.as_ref()?;
     let core = match player {
         Player::Libretro { core } => core,
         Player::Standalone(_) => "",
     };
-    let fill = |value: &String| value.replace("{romPath}", rom_path).replace("{core}", core);
+    let fill = |value: &String| {
+        value
+            .replace("{romPath}", rom_path)
+            .replace("{coreFile}", core_file)
+            .replace("{core}", core)
+    };
     let qualify = |activity: &String| match activity.strip_prefix('.') {
         Some(_) => format!("{}{activity}", app.package),
         None => activity.clone(),
@@ -364,19 +375,21 @@ mod tests {
 
     #[test]
     fn opens_a_game_in_retroarch_by_path_with_its_core() {
+        let core = core_path("/storage/emulated/0/Pocketsync", "mgba");
         let intent = launch_intent(
             Player::Libretro { core: "mgba" },
             "/storage/emulated/0/Pocketsync/roms/gba/Zelda.gba",
+            &core,
         )
         .unwrap();
-        assert_eq!(intent.package, "com.retroarch.aarch64");
+        assert_eq!(intent.package, "app.pocketsync.retroarch");
         assert_eq!(
             intent.activities,
             ["com.retroarch.browser.retroactivity.RetroActivityFuture"]
         );
         assert_eq!(
             intent.extras["LIBRETRO"],
-            "/data/data/com.retroarch.aarch64/cores/mgba_libretro_android.so"
+            "/storage/emulated/0/Pocketsync/cores/mgba_libretro_android.so"
         );
         assert_eq!(
             intent.extras["ROM"],
@@ -392,8 +405,12 @@ mod tests {
 
     #[test]
     fn opens_standalone_apps_with_a_content_uri_the_plugin_grants() {
-        let duckstation =
-            launch_intent(Player::Standalone(EmulatorId::Duckstation), "/x/Crash.chd").unwrap();
+        let duckstation = launch_intent(
+            Player::Standalone(EmulatorId::Duckstation),
+            "/x/Crash.chd",
+            "",
+        )
+        .unwrap();
         assert_eq!(
             duckstation.activities,
             ["com.github.stenzek.duckstation.EmulationActivity"]
@@ -402,7 +419,7 @@ mod tests {
         assert!(!duckstation.bool_extras["resumeState"]);
         assert!(duckstation.clear_task);
 
-        let eden = launch_intent(Player::Standalone(EmulatorId::Eden), "/x/Zelda.nsp").unwrap();
+        let eden = launch_intent(Player::Standalone(EmulatorId::Eden), "/x/Zelda.nsp", "").unwrap();
         assert_eq!(eden.data.as_deref(), Some("{romUri}"));
         assert_eq!(
             eden.action.as_deref(),

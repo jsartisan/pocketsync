@@ -161,36 +161,6 @@ pub enum PlayResult {
         user_message: String,
         emulator: MissingEmulator,
     },
-    /// A RetroArch game whose core the user hasn't said they downloaded. RetroArch freezes on a
-    /// black screen without its core, and Android hides RetroArch's cores from other apps.
-    CoreUnchecked {
-        success: bool,
-        error: &'static str,
-        #[serde(rename = "userMessage")]
-        user_message: String,
-        core: &'static str,
-    },
-}
-
-/// The RetroArch cores the user said they downloaded, one per line, in the app's data folder.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-const READY_CORES_FILE: &str = "retroarch-cores.txt";
-
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-fn has_core(ready: &str, core: &str) -> bool {
-    ready.lines().any(|line| line == core)
-}
-
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-fn core_unchecked(core: &'static str) -> PlayResult {
-    PlayResult::CoreUnchecked {
-        success: false,
-        error: "core-unchecked",
-        user_message: format!(
-            "Get the {core} core in RetroArch's Online Updater first. Without it, RetroArch shows a black screen."
-        ),
-        core,
-    }
 }
 
 impl PlayResult {
@@ -288,12 +258,7 @@ fn player_here(system: &str) -> Result<catalog::Player, LaunchError> {
 /// Opens an installed game in its Android emulator app. Games play from the phone's own copy,
 /// because emulator apps can't open files on a USB drive Android keeps hidden from them.
 #[cfg(target_os = "android")]
-pub fn play_on_android(
-    conn: &Connection,
-    rom_id: &str,
-    host: &Host,
-    core_ready: bool,
-) -> PlayResult {
+pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResult {
     let rom = match find_rom(conn, rom_id) {
         Ok(rom) => rom,
         Err(refused) => return PlayResult::Done(refused),
@@ -347,19 +312,20 @@ pub fn play_on_android(
             }
         }
     }
-    if let catalog::Player::Libretro { core } = player {
-        let file = host.data_dir.join(READY_CORES_FILE);
-        let ready = std::fs::read_to_string(&file).unwrap_or_default();
-        if !has_core(&ready, core) {
-            if !core_ready {
-                return core_unchecked(core);
+    let core_file = match player {
+        catalog::Player::Libretro { core } => {
+            let file = android::core_path(&installs::local_root(&host.home_dir), core);
+            if let Err(error) = ensure_android_core(core, &file) {
+                return PlayResult::fail(
+                    error,
+                    format!("Couldn't download the {core} core. Check your connection, then tap Play again."),
+                );
             }
-            if let Err(err) = std::fs::write(&file, format!("{ready}{core}\n")) {
-                log::warn!("couldn't remember the {core} core: {err}");
-            }
+            file
         }
-    }
-    let Some(intent) = android::launch_intent(player, &rom_path) else {
+        catalog::Player::Standalone(_) => String::new(),
+    };
+    let Some(intent) = android::launch_intent(player, &rom_path, &core_file) else {
         return PlayResult::fail(
             "no-launch",
             format!(
@@ -370,14 +336,28 @@ pub fn play_on_android(
     };
     match android::plugin::launch(&intent) {
         Ok(android::Opened::Game) => PlayResult::Done(ApiResult::ok(())),
-        Ok(android::Opened::App) => {
-            PlayResult::fail("needs-permission", permission_message(id, player))
-        }
+        Ok(android::Opened::App) => PlayResult::fail("needs-permission", permission_message(id)),
         Err(error) => PlayResult::fail(
             error.clone(),
             format!("Couldn't start {}: {error}", emulator(id).name),
         ),
     }
+}
+
+/// Downloads the core from the libretro buildbot unless the phone has it. RetroArch copies it into
+/// its own folder at launch, since Android runs no code from shared storage.
+#[cfg(target_os = "android")]
+fn ensure_android_core(core: &str, file: &str) -> Result<(), String> {
+    let file = Path::new(file);
+    if file.exists() {
+        return Ok(());
+    }
+    let zip = download(&catalog::ANDROID_CORES_DOWNLOAD.replace("{core}", core))?;
+    unzip_flat(&zip, file.parent().unwrap_or(Path::new(".")))?;
+    if !file.exists() {
+        return Err(format!("the {core} download had no core in it"));
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "android")]
@@ -844,16 +824,10 @@ pub fn overview(
     latest: impl Fn(EmulatorId) -> Option<String>,
 ) -> EmulatorsOverview {
     let mut by_emulator: std::collections::BTreeMap<EmulatorId, Vec<String>> = Default::default();
-    let mut cores: Vec<&'static str> = Vec::new();
     let mut systems_without_emulator = Vec::new();
     for code in crate::systems::codes() {
         if !library_systems.contains(code) {
             continue;
-        }
-        if let Some(catalog::Player::Libretro { core }) = catalog::player(platform, code) {
-            if !cores.contains(&core) {
-                cores.push(core);
-            }
         }
         match catalog::player(platform, code) {
             Some(player) => by_emulator
@@ -885,7 +859,7 @@ pub fn overview(
                 state,
                 installed_version,
                 latest_version,
-                note: setup_note(platform, id, &cores),
+                note: setup_note(platform, id),
             }
         })
         .collect();
@@ -898,21 +872,16 @@ pub fn overview(
 /// What to do after Pocketsync opened the emulator on its own screen because it can't read games
 /// yet. RetroArch also has no cores until the user downloads them there.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-fn permission_message(id: EmulatorId, player: catalog::Player) -> String {
-    let name = &emulator(id).name;
-    match player {
-        catalog::Player::Libretro { core } => format!(
-            "Allow {name} storage access, get the {core} core in its Online Updater, then tap Play again."
-        ),
-        catalog::Player::Standalone(_) => format!(
-            "Allow {name} storage access, then tap Play again."
-        ),
-    }
+fn permission_message(id: EmulatorId) -> String {
+    format!(
+        "Allow {} storage access, then tap Play again.",
+        emulator(id).name
+    )
 }
 
-/// What the user does in the emulator itself before it plays games. On Android, RetroArch can't
-/// download cores for Pocketsync, and an app with no official download is installed by hand.
-fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Option<String> {
+/// What the user does in the emulator itself before it plays games. On Android, an app with no
+/// official download is installed by hand.
+fn setup_note(platform: catalog::Platform, id: EmulatorId) -> Option<String> {
     if platform != catalog::Platform::Android {
         return None;
     }
@@ -921,12 +890,6 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Op
         return Some(format!(
             "Install {name} from its store. Pocketsync opens games in it.",
             name = emulator(id).name
-        ));
-    }
-    if id == EmulatorId::Retroarch && !cores.is_empty() {
-        return Some(format!(
-            "Needs these cores from RetroArch's Online Updater: {}.",
-            cores.join(", ")
         ));
     }
     if let Some(step) = &app.first_run {
@@ -1003,25 +966,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn asks_about_a_core_until_the_user_says_they_have_it() {
-        assert!(!has_core("", "mesen"));
-        assert!(has_core("fbneo\nmesen\n", "mesen"));
-        assert!(!has_core("mesen_hd\n", "mesen"));
-        let PlayResult::CoreUnchecked {
-            core, user_message, ..
-        } = core_unchecked("mesen")
-        else {
-            panic!("expected the core question");
-        };
-        assert_eq!(core, "mesen");
-        assert!(user_message.contains("mesen core"));
-    }
-
-    #[test]
-    fn names_the_core_to_download_when_retroarch_opened_for_storage_access() {
+    fn asks_for_storage_access_when_the_emulator_opened_without_the_game() {
         assert_eq!(
-            permission_message(EmulatorId::Retroarch, catalog::Player::Libretro { core: "fbneo" }),
-            "Allow RetroArch storage access, get the fbneo core in its Online Updater, then tap Play again."
+            permission_message(EmulatorId::Retroarch),
+            "Allow RetroArch storage access, then tap Play again."
         );
     }
 
@@ -1103,7 +1051,10 @@ mod tests {
                 .and_then(|status| status.note.clone())
                 .unwrap_or_default()
         };
-        assert!(note(EmulatorId::Retroarch).contains("snes9x, mgba"));
+        assert_eq!(
+            note(EmulatorId::Retroarch),
+            "Allow it storage access when it first opens."
+        );
         assert!(note(EmulatorId::Armsx2).contains("Pocketsync/bios"));
         let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None, |_| None);
         assert!(elsewhere
