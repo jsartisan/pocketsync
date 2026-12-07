@@ -21,7 +21,7 @@ export function DevicePage({ deviceId }: DevicePageProps) {
   const profile = profiles?.find(({ id }) => id === device?.profileId);
 
   return (
-    <PageLayout title={device?.name} subtitle="Sync ROM files to your device">
+    <PageLayout title={device?.name}>
       <div className="flex max-w-3xl flex-col gap-4">
         <DeviceStatusCard
           deviceId={deviceId}

@@ -21,10 +21,7 @@ export function TroubleshootingSection() {
 
   return (
     <SettingsSection title="Troubleshooting">
-      <SettingRow
-        title="Export Logs"
-        description="Bundle all log files into a zip for easier sharing when troubleshooting."
-      >
+      <SettingRow title="Export Logs" description="Zips the logs to share when reporting a bug.">
         <Button size="sm" isPending={exportLogs.isPending} onPress={handleExportLogs}>
           <Icon icon={IconDownload} size="sm" />
           Export Logs

@@ -855,10 +855,10 @@ fn permission_message(id: EmulatorId, player: catalog::Player) -> String {
     let name = &emulator(id).name;
     match player {
         catalog::Player::Libretro { core } => format!(
-            "{name} needs storage access to open your games. Allow it in {name}, download the {core} core in Online Updater, Core Downloader, then tap Play again."
+            "Allow {name} storage access, get the {core} core in its Online Updater, then tap Play again."
         ),
         catalog::Player::Standalone(_) => format!(
-            "{name} needs storage access to open your games. Allow it in {name}, then tap Play again."
+            "Allow {name} storage access, then tap Play again."
         ),
     }
 }
@@ -872,21 +872,18 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Op
     let app = emulator(id).android.as_ref()?;
     if app.install.is_none() {
         return Some(format!(
-            "Pocketsync can't download {name}. Install it yourself, and Pocketsync opens games in it.",
+            "Install {name} from its store. Pocketsync opens games in it.",
             name = emulator(id).name
         ));
     }
     if id == EmulatorId::Retroarch && !cores.is_empty() {
         return Some(format!(
-            "Open RetroArch once and allow storage access. Then download these cores in Online Updater, Core Downloader: {}. Without them RetroArch opens to a black screen.",
+            "Needs these cores from RetroArch's Online Updater: {}.",
             cores.join(", ")
         ));
     }
     if let Some(step) = &app.first_run {
-        return Some(format!(
-            "Pocketsync opens {name} after installing it. {step}, or your saves won't stick.",
-            name = emulator(id).name
-        ));
+        return Some(format!("{step} when it first opens.",));
     }
     if let Some(catalog::AppSystemFiles {
         into: catalog::SystemFilesFolder::PickInApp(setting),
@@ -894,7 +891,7 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Op
     }) = &app.system_files
     {
         return Some(format!(
-            "Pocketsync puts your BIOS in the Pocketsync/bios folder on this phone. In {name}, set {setting} to that folder once.",
+            "In {name}, set {setting} to Pocketsync/bios.",
             name = emulator(id).name
         ));
     }
@@ -962,7 +959,7 @@ mod tests {
     fn names_the_core_to_download_when_retroarch_opened_for_storage_access() {
         assert_eq!(
             permission_message(EmulatorId::Retroarch, catalog::Player::Libretro { core: "fbneo" }),
-            "RetroArch needs storage access to open your games. Allow it in RetroArch, download the fbneo core in Online Updater, Core Downloader, then tap Play again."
+            "Allow RetroArch storage access, get the fbneo core in its Online Updater, then tap Play again."
         );
     }
 

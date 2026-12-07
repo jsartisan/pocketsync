@@ -37,7 +37,7 @@ export function AppearanceSection() {
 
   return (
     <SettingsSection title="Appearance">
-      <SettingRow title="Style" description="Changes the look of the whole app">
+      <SettingRow title="Style">
         <Select
           aria-label="Style"
           size="sm"
@@ -50,7 +50,7 @@ export function AppearanceSection() {
           {(option) => <SelectItem id={option.id}>{option.label}</SelectItem>}
         </Select>
       </SettingRow>
-      <SettingRow title="Theme" description="Sets the default theme for the application">
+      <SettingRow title="Theme">
         <Select
           aria-label="Theme"
           size="sm"

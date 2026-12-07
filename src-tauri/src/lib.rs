@@ -753,9 +753,8 @@ fn library_folder(db: &Mutex<Connection>) -> CommandResult<PathBuf> {
 
 /// Why the library folder can't be organized on this device, or `None` when it can.
 fn organize_blocker(root: &Path) -> Option<String> {
-    storage::reached_through_picker(root).then(|| {
-        "Organizing a USB drive from the phone isn't supported yet. Plug the drive into your computer and organize it there.".to_string()
-    })
+    storage::reached_through_picker(root)
+        .then(|| "Organize this drive from your computer.".to_string())
 }
 
 #[tauri::command]

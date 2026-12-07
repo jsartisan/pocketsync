@@ -21,8 +21,7 @@ export function SteamShortcutsCard({ deviceId }: SteamShortcutsCardProps) {
       <CardHeader>
         <CardTitle>Add games to Steam</CardTitle>
         <CardDescription>
-          Adds every synced game to your Steam library with its cover art, so it starts in RetroArch
-          straight from Game Mode. Close Steam first. Running it again updates the list.
+          Adds your games to Steam with their covers. Close Steam first.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

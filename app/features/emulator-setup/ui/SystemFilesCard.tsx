@@ -25,9 +25,7 @@ export function SystemFilesCard() {
     <Card>
       <CardHeader>
         <CardTitle>System files</CardTitle>
-        <CardDescription>
-          BIOS, keys and firmware from your own consoles. Pocketsync hands them to each emulator.
-        </CardDescription>
+        <CardDescription>BIOS, keys and firmware from your own consoles.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {systems.map(({ system, files }) => (

@@ -26,7 +26,7 @@ export function MediaSection() {
   const libraryDescription = settings?.libraryPath ? (
     <span className="font-mono text-xs break-all">{settings.libraryPath}</span>
   ) : (
-    'The Emulation folder of your master library, the one with roms in it. Pocketsync finds it when you import games from it, or you can pick it here.'
+    'The Emulation folder with your roms in it.'
   );
 
   return (
@@ -45,7 +45,7 @@ export function MediaSection() {
       <SteamGridDbKeyRow />
       <SettingRow
         title="Download covers"
-        description="Box art, screenshots and title screens from libretro-thumbnails, saved in media/<system>/ with the names ES-DE reads. Games it lacks, such as Switch games, get their cover from SteamGridDB. Games that already have a cover are skipped."
+        description="Box art and screenshots for games that don't have them yet."
       >
         <Button size="sm" isPending={downloadMedia.isPending} onPress={handleDownload}>
           <Icon icon={IconDownload} size="sm" />

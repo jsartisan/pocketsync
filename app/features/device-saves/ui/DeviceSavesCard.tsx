@@ -44,11 +44,7 @@ export function DeviceSavesCard({ deviceId, isDeviceConnected }: DeviceSavesCard
     <Card>
       <CardHeader>
         <CardTitle>Saves and States</CardTitle>
-        <CardDescription>
-          Brings saves from the device into your library and sends library saves back. Every sync
-          does this too. When a save changed on both sides, nothing is overwritten until you pick
-          the copy to keep.
-        </CardDescription>
+        <CardDescription>Keeps saves the same on the device and in your library.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex items-center gap-3">

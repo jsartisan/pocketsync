@@ -69,10 +69,7 @@ export function RomImportPanel() {
     <Card>
       <CardHeader>
         <CardTitle>Add games</CardTitle>
-        <CardDescription>
-          Pick your Emulation folder, its roms folder, or any folder of games. Pocketsync files each
-          game under its system and passes over BIOS files, saves and emulator data.
-        </CardDescription>
+        <CardDescription>Pick a folder of games, such as your Emulation folder.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-2 sm:flex-row">

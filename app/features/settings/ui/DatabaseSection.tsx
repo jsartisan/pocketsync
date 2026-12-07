@@ -67,7 +67,7 @@ export function DatabaseSection() {
     <SettingsSection title="Database Management">
       <SettingRow
         title="Export Backup"
-        description="Save a zip file containing your Pocketsync database (ROMs, playlists, devices, and settings)."
+        description="Games, playlists, devices and settings, as a zip."
       >
         <Button
           size="sm"
@@ -79,10 +79,7 @@ export function DatabaseSection() {
           Export
         </Button>
       </SettingRow>
-      <SettingRow
-        title="Restore Backup"
-        description="Restore from a zip backup. App restarts after import."
-      >
+      <SettingRow title="Restore Backup" description="Restores a backup. Pocketsync restarts.">
         <Button
           size="sm"
           variant="secondary"
@@ -96,7 +93,7 @@ export function DatabaseSection() {
       </SettingRow>
       <SettingRow
         title="Reset Database"
-        description="Clears all ROM entries, playlists, devices, and settings from Pocketsync. Your actual ROM files stay untouched."
+        description="Clears Pocketsync's data. Your game files stay."
       >
         <Button
           size="sm"

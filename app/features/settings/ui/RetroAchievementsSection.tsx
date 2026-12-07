@@ -30,10 +30,7 @@ export function RetroAchievementsSection() {
 
   return (
     <SettingsSection title="RetroAchievements">
-      <SettingRow
-        title="Enable Integration"
-        description="Connect to RetroAchievements for enhanced ROM data"
-      >
+      <SettingRow title="Enable Integration" description="Game info and achievements">
         <Switch aria-label="Enable Integration" isSelected={isEnabled} onChange={handleToggle} />
       </SettingRow>
       {isConnected ? <RetroAchievementsStatus /> : null}

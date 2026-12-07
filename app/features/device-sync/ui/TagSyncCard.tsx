@@ -55,10 +55,7 @@ export function TagSyncCard({ deviceId, isDeviceConnected, romBasePath }: TagSyn
     <Card>
       <CardHeader>
         <CardTitle>Tags to Sync</CardTitle>
-        <CardDescription>
-          Syncing copies your selected ROMs to the device. Existing ROMs and saves stay safe unless
-          you choose to clean the destination first.
-        </CardDescription>
+        <CardDescription>Copies the games you pick to the device.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <TagPicker
