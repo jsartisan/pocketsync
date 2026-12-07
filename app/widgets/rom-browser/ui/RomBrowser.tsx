@@ -3,6 +3,7 @@ import { toast } from 'ui/components/Toast';
 import { Modal } from 'ui/components/Modal';
 import { Dialog } from 'ui/components/Dialog';
 import { useIsMobile } from 'ui/hooks/useIsMobile';
+import { Alert, AlertDescription } from 'ui/components/Alert';
 import { Outlet, useChildMatches, useNavigate } from '@tanstack/react-router';
 
 import type { Rom } from '@/types/rom';
@@ -12,7 +13,9 @@ import { getSystemDisplayName } from '@/utils/systems';
 import { RomList } from '@/features/rom-list/ui/RomList';
 import { RomStats } from '@/features/rom-list/ui/RomStats';
 import { AppToolbar } from '@/widgets/app-toolbar/ui/AppToolbar';
-import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
+import { thisDeviceName } from '@/shared/lib/this-device';
+import { useShelfRoms } from '@/entities/rom/hooks/useShelfRoms';
+import { romRowState, type Shelf } from '@/entities/rom/model/shelf';
 import { RomFilterPanel } from '@/features/rom-list/ui/RomFilterPanel';
 import { RomSearchField } from '@/features/rom-list/ui/RomSearchField';
 import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
@@ -27,7 +30,9 @@ import {
   type RomListFilters,
 } from '@/features/rom-list/model/rom-list-filters';
 
+import { ShelfHeading } from './ShelfHeading';
 import { LibraryScopeChips } from './LibraryScopeChips';
+import { NothingInstalled } from './NothingInstalled';
 import { DeleteCollectionButton } from './DeleteCollectionButton';
 
 export type RomBrowserScope =
@@ -37,6 +42,7 @@ export type RomBrowserScope =
   | { mode: 'collection'; collection: SmartCollection };
 
 export type RomBrowserProps = {
+  shelf: Shelf;
   scope: RomBrowserScope;
 };
 
@@ -56,7 +62,7 @@ function romsInScope(roms: Rom[], scope: RomBrowserScope) {
   }
 }
 
-function scopeText(scope: RomBrowserScope) {
+function scopeText(shelf: Shelf, scope: RomBrowserScope) {
   switch (scope.mode) {
     case 'tag':
       return { placeholder: `Search ${scope.tag}`, label: `ROMs tagged "${scope.tag}"` };
@@ -70,26 +76,34 @@ function scopeText(scope: RomBrowserScope) {
         label: `ROMs in ${scope.collection.name}`,
       };
     case 'all':
-      return { placeholder: 'Search your library', label: 'ROMs' };
+      return shelf === 'library'
+        ? {
+            placeholder: `Search this ${thisDeviceName()}`,
+            label: `ROMs on this ${thisDeviceName()}`,
+          }
+        : { placeholder: 'Search the master library', label: 'ROMs in the master library' };
   }
 }
 
-function gameRoute(scope: RomBrowserScope, romId: string) {
+function gameRoute(shelf: Shelf, scope: RomBrowserScope, romId: string) {
   switch (scope.mode) {
     case 'tag':
-      return { to: '/tags/$tag/games/$romId', params: { tag: scope.tag, romId } } as const;
+      return {
+        to: '/$shelf/tags/$tag/games/$romId',
+        params: { shelf, tag: scope.tag, romId },
+      } as const;
     case 'system':
       return {
-        to: '/systems/$system/games/$romId',
-        params: { system: scope.system, romId },
+        to: '/$shelf/systems/$system/games/$romId',
+        params: { shelf, system: scope.system, romId },
       } as const;
     case 'collection':
       return {
-        to: '/collections/$collectionId/games/$romId',
-        params: { collectionId: scope.collection.id, romId },
+        to: '/$shelf/collections/$collectionId/games/$romId',
+        params: { shelf, collectionId: scope.collection.id, romId },
       } as const;
     case 'all':
-      return { to: '/library/games/$romId', params: { romId } } as const;
+      return { to: '/$shelf/games/$romId', params: { shelf, romId } } as const;
   }
 }
 
@@ -100,8 +114,8 @@ function uniqueOptions<T extends string>(values: T[], label: (value: T) => strin
 }
 
 /** The ROM list screens: toolbar, search and filters, the list, and bulk actions for the selection. */
-export function RomBrowser({ scope }: RomBrowserProps) {
-  const { data: allRoms = [], isPending } = useRomsQuery();
+export function RomBrowser({ shelf, scope }: RomBrowserProps) {
+  const { roms: allRoms, installedIds, isPending } = useShelfRoms(shelf);
   const removeRoms = useRemoveRomsMutation();
   const { data: settings } = useAppSettingsQuery();
   const updateSettings = useUpdateAppSettingsMutation();
@@ -115,13 +129,17 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const [filters, setFilters] = useState<RomListFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const missingRoms = allRoms.filter((rom) => !rom.filePathExists && !rom.volumeDisconnected);
+  const missingRoms =
+    shelf === 'master'
+      ? allRoms.filter((rom) => !rom.filePathExists && !rom.volumeDisconnected)
+      : [];
+  const driveUnplugged = shelf === 'master' && allRoms.some((rom) => rom.volumeDisconnected);
   const scoped = romsInScope(allRoms, scope);
   const { roms, size, total } = filterRoms(
     favoritesOnly ? scoped.filter((rom) => rom.favorite) : scoped,
     filters
   );
-  const text = scopeText(scope);
+  const text = scopeText(shelf, scope);
   const statsLabel = favoritesOnly ? `favorite ${text.label}` : text.label;
 
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
@@ -129,11 +147,12 @@ export function RomBrowser({ scope }: RomBrowserProps) {
   const handleClearSelection = () => setSelectedIds([]);
   const handleOpenRom = (romId: string) => {
     setSelectedIds([]);
-    void navigate(gameRoute(scope, romId));
+    void navigate(gameRoute(shelf, scope, romId));
   };
   const handleDetailOpenChange = (open: boolean) => {
     if (!open) handleClearSelection();
   };
+  const stateOf = (rom: Rom) => romRowState(rom, shelf, installedIds);
   const handleLayoutChange = (libraryLayout: LibraryLayout) =>
     updateSettings.mutate({ libraryLayout });
   const handleFavoritesOnlyChange = (favoritesOnly: boolean) =>
@@ -153,6 +172,7 @@ export function RomBrowser({ scope }: RomBrowserProps) {
     <div className="relative flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col" inert={gameOpen}>
         <AppToolbar
+          actions={<ShelfHeading shelf={shelf} />}
           unavailableCount={missingRoms.length}
           onFilterUnavailable={handleFilterUnavailable}
           onRemoveUnavailable={handleRemoveUnavailable}
@@ -186,18 +206,32 @@ export function RomBrowser({ scope }: RomBrowserProps) {
             </>
           }
         />
-        {isMobile ? <LibraryScopeChips scope={scope} /> : null}
-        <RomStats total={total} filtered={roms.length} size={size} label={statsLabel} />
-        <div className="min-h-0 flex-1">
-          <RomList
-            roms={roms}
-            layout={layout}
-            loading={isPending}
-            selectedIds={selectedIds}
-            onSelectionChange={setSelectedIds}
-            onOpen={handleOpenRom}
-          />
-        </div>
+        {isMobile ? <LibraryScopeChips shelf={shelf} scope={scope} /> : null}
+        {driveUnplugged ? (
+          <Alert variant="warning" appearance="tinted" className="mx-5 mb-2 w-auto max-md:mx-3">
+            <AlertDescription>
+              Your library drive isn&apos;t connected. Plug it in to install games.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {shelf === 'library' && !isPending && allRoms.length === 0 ? (
+          <NothingInstalled />
+        ) : (
+          <>
+            <RomStats total={total} filtered={roms.length} size={size} label={statsLabel} />
+            <div className="min-h-0 flex-1">
+              <RomList
+                roms={roms}
+                layout={layout}
+                loading={isPending}
+                selectedIds={selectedIds}
+                onSelectionChange={setSelectedIds}
+                stateOf={stateOf}
+                onOpen={handleOpenRom}
+              />
+            </div>
+          </>
+        )}
       </div>
       {selectedIds.length > 0 && !isMobile ? (
         <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2" inert={gameOpen}>

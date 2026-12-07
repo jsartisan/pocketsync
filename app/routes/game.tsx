@@ -2,17 +2,17 @@ import { createRoute } from '@tanstack/react-router';
 
 import { tagRoute } from './tag';
 import { systemRoute } from './system';
-import { libraryRoute } from './library';
+import { shelfRoute } from './shelf';
 import { collectionRoute } from './collection';
 import { GamePage } from '@/pages/game/ui/GamePage';
 
 // A game opens on top of the list it was picked from, so Back returns to that list as it was:
 // same search, filters and scroll position.
-export const libraryGameRoute = createRoute({
-  getParentRoute: () => libraryRoute,
+export const shelfGameRoute = createRoute({
+  getParentRoute: () => shelfRoute,
   path: 'games/$romId',
-  component: function LibraryGameRouteComponent() {
-    return <GamePage romId={libraryGameRoute.useParams().romId} />;
+  component: function ShelfGameRouteComponent() {
+    return <GamePage romId={shelfGameRoute.useParams().romId} />;
   },
 });
 

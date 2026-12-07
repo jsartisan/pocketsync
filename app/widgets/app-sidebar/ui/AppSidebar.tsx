@@ -7,10 +7,10 @@ import {
   IconDeviceGamepad2,
   IconFilterStar,
   IconFolder,
+  IconFolders,
   IconMoon,
   IconPlus,
   IconSun,
-  IconUpload,
 } from '@tabler/icons-react';
 import {
   Sidebar,
@@ -34,7 +34,7 @@ import { useNavData } from '../model/nav-data';
 const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
 
 export function AppSidebar() {
-  const { totalRoms, devices, systems, tags, collections } = useNavData();
+  const { shelf, counts, devices, systems, tags, collections } = useNavData();
   const updateSettings = useUpdateAppSettingsMutation();
   const isDark = useIsDarkMode();
 
@@ -47,19 +47,30 @@ export function AppSidebar() {
       <SidebarHeader className="app-region-drag h-8 shrink-0 p-0" />
       <SidebarContent className="gap-4 py-1">
         <SidebarGroup className="flex flex-col gap-0.5">
-          <SidebarNavLink to="/import">
-            <Icon icon={IconUpload} size="sm" />
-            <span className="box-trim">Import</span>
-          </SidebarNavLink>
           <SidebarNavLink to="/add-device">
             <Icon icon={IconPlus} size="sm" />
             <span className="box-trim">Add device</span>
           </SidebarNavLink>
-          <SidebarNavLink to="/library">
+          <LinkButton
+            to="/$shelf"
+            params={{ shelf: 'library' }}
+            variant="ghost"
+            className={sidebarNavLinkStyles}
+          >
             <Icon icon={IconFolder} size="sm" />
             <span className="box-trim">Library</span>
-            <SidebarCount count={totalRoms} />
-          </SidebarNavLink>
+            <SidebarCount count={counts.library} />
+          </LinkButton>
+          <LinkButton
+            to="/$shelf"
+            params={{ shelf: 'master' }}
+            variant="ghost"
+            className={sidebarNavLinkStyles}
+          >
+            <Icon icon={IconFolders} size="sm" />
+            <span className="box-trim">Master library</span>
+            <SidebarCount count={counts.master} />
+          </LinkButton>
           <SidebarNavLink to="/emulators">
             <Icon icon={IconCpu} size="sm" />
             <span className="box-trim">Emulators</span>
@@ -91,8 +102,8 @@ export function AppSidebar() {
               {collections.map((collection) => (
                 <LinkButton
                   key={collection.id}
-                  to="/collections/$collectionId"
-                  params={{ collectionId: collection.id }}
+                  to="/$shelf/collections/$collectionId"
+                  params={{ shelf, collectionId: collection.id }}
                   variant="ghost"
                   className={sidebarNavLinkStyles}
                 >
@@ -106,12 +117,12 @@ export function AppSidebar() {
         {systems.length > 0 ? (
           <SidebarGroup className="flex flex-col gap-1">
             <SidebarSectionHeader label="Systems" />
-            <SystemsSection systems={systems} onReorder={handleReorder} />
+            <SystemsSection shelf={shelf} systems={systems} onReorder={handleReorder} />
           </SidebarGroup>
         ) : null}
         <SidebarGroup className="flex flex-col gap-2">
           <SidebarSectionHeader label="Tags" />
-          <TagsSection tags={tags} />
+          <TagsSection shelf={shelf} tags={tags} />
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="flex-row items-center gap-1 px-3">
