@@ -1,4 +1,5 @@
 import { createHashHistory, createRouter } from '@tanstack/react-router';
+import { nativeViewTransition } from '@pocketsync/native-feel/transitions';
 
 import { importRoute } from './routes/import';
 import { shelfRoute } from './routes/shelf';
@@ -26,7 +27,11 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 // The renderer loads from a file:// URL when packaged, so routes live in the hash.
-export const router = createRouter({ routeTree, history: createHashHistory() });
+export const router = createRouter({
+  routeTree,
+  history: createHashHistory(),
+  defaultViewTransition: nativeViewTransition,
+});
 
 declare module '@tanstack/react-router' {
   interface Register {

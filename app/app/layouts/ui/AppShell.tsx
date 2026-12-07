@@ -14,7 +14,7 @@ export function AppShell() {
         style={{ '--sidebar-width': SIDEBAR_WIDTH } as CSSProperties}
       >
         <AppSidebar />
-        <main className="bg-background flex min-h-0 min-w-0 grow flex-col overflow-hidden pt-[env(safe-area-inset-top)] md:shadow-card md:m-2 md:ml-0 md:rounded-lg md:pt-0">
+        <main className="native-page bg-background flex min-h-0 min-w-0 grow flex-col overflow-hidden pt-[env(safe-area-inset-top)] md:shadow-card md:m-2 md:ml-0 md:rounded-lg md:pt-0">
           <Outlet />
         </main>
         <MobileTabBar />

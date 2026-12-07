@@ -7,6 +7,8 @@
     "baseUrl": ".",
     "paths": {
       "@romie/device-profiles": ["app/packages/device-profiles/src"],
+      "@pocketsync/native-feel": ["app/packages/native-feel/src"],
+      "@pocketsync/native-feel/*": ["app/packages/native-feel/src/*"],
       "@/*": ["app/*"]
     },
     "types": ["vite/client"]

@@ -12,6 +12,9 @@ export default defineConfig({
       '@romie/device-profiles': fileURLToPath(
         new URL('./app/packages/device-profiles/src', import.meta.url)
       ),
+      '@pocketsync/native-feel': fileURLToPath(
+        new URL('./app/packages/native-feel/src', import.meta.url)
+      ),
     },
   },
   optimizeDeps: {
