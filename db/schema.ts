@@ -37,7 +37,11 @@ export const roms = sqliteTable(
     favorite: integer({ mode: 'boolean' }),
     notes: text(),
   },
-  (table) => [uniqueIndex('roms_md5_idx').on(table.md5), index('roms_system_idx').on(table.system)]
+  (table) => [
+    uniqueIndex('roms_md5_idx').on(table.md5),
+    index('roms_system_idx').on(table.system),
+    index('roms_file_path_idx').on(table.filePath),
+  ]
 );
 
 export const deviceProfiles = sqliteTable(

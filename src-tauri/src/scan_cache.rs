@@ -19,6 +19,9 @@ pub struct CachedHashes {
     pub md5: String,
     pub crc32: String,
     pub ramd5: Option<String>,
+    /// The ROM inside a zip or 7z, so a rescan opens the archive only when this is missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rom_filename: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -33,7 +36,8 @@ pub struct ScanCache {
     dirty: bool,
 }
 
-/// Read from the open file, so it also works for a drive only `storage` can open.
+/// Read from the open file, so it also works for a drive only `storage` can open. A scan takes the
+/// time from the folder listing instead and calls this only when the listing has none.
 pub fn mtime_ms(path: &Path) -> i64 {
     crate::storage::open(path)
         .and_then(|file| file.metadata())
@@ -188,6 +192,7 @@ mod tests {
             md5: "md5".into(),
             crc32: "crc".into(),
             ramd5: Some("ra".into()),
+            rom_filename: None,
         }
     }
 
