@@ -1,4 +1,4 @@
-import type { PointerEvent } from 'react';
+import type { MouseEvent, PointerEvent } from 'react';
 import type { Key, Selection } from 'react-aria-components';
 
 import { useRef } from 'react';
@@ -71,7 +71,7 @@ export function RomList({
   onOpen,
 }: RomListProps) {
   // A mouse click is settled by the library's rules on click, so react-aria's
-  // own selection and action for that press are ignored until the next key or press.
+  // own selection and action for that press are ignored until then.
   const mouseClick = useRef<(ClickModifiers & { id: string }) | null>(null);
   const isMobile = useIsMobile();
 
@@ -100,14 +100,20 @@ export function RomList({
     mouseClick.current = null;
   };
 
-  const handleClick = () => {
+  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     const click = mouseClick.current;
-    if (!click) return;
+    mouseClick.current = null;
+    // A drag that ends off the pressed row clicks the list itself, so it opens nothing.
+    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-key]');
+    if (!click || row?.dataset.key !== click.id) return;
     const ids = roms.map((rom) => rom.id);
     const result = rowClickResult(selectedIds, ids, click.id, click);
     if (result.kind === 'open') onOpen(result.id);
     else onSelectionChange(result.ids);
   };
+
+  // A plain click already opened the game, so react-aria's double-click action is dropped.
+  const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => event.stopPropagation();
 
   const handleSelectionChange = (keys: Selection) => {
     if (mouseClick.current) return;
@@ -154,6 +160,7 @@ export function RomList({
       onPointerDownCapture={handlePointerDown}
       onKeyDownCapture={handleKeyDown}
       onClickCapture={handleClick}
+      onDoubleClickCapture={handleDoubleClick}
     >
       {layout === 'details' ? <RomDetailsHeader /> : null}
       {layout === 'grid' ? (
