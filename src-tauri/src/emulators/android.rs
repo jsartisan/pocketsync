@@ -102,6 +102,19 @@ pub struct AppFile {
     pub to: String,
 }
 
+/// The required files neither `exists` nor `list` finds.
+pub fn missing_files(
+    rules: &[CopyRule],
+    exists: impl Fn(&str) -> bool,
+    list: impl Fn(&str) -> Option<Vec<String>>,
+) -> Vec<&str> {
+    rules
+        .iter()
+        .filter(|rule| rule.required && !exists(&rule.from) && list(&rule.from).is_none())
+        .map(|rule| rule.from.as_str())
+        .collect()
+}
+
 /// The files the copy rules name. A rule whose `from` is a folder copies each file in it, and a
 /// rule whose source the library lacks copies nothing. `list` gives a folder's file names, or
 /// `None` when `from` is a file.
@@ -234,28 +247,15 @@ pub mod plugin {
         call::<Done>("pushToApp", Push { authority, files }).map(|_| ())
     }
 
-    #[derive(Serialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Permission<'a> {
-        package_name: &'a str,
-        permission: &'a str,
-    }
-
-    #[derive(Deserialize)]
-    struct Requested {
-        opened: bool,
-    }
-
-    /// Opens the app on its own screen, where it asks for `permission`, unless it already has it.
-    pub fn request_app_permission(package: &str, permission: &str) -> Result<bool, String> {
-        call::<Requested>(
-            "requestAppPermission",
-            Permission {
+    /// Opens the app's own launcher screen.
+    pub fn open_app(package: &str) -> Result<(), String> {
+        call::<Done>(
+            "openApp",
+            Package {
                 package_name: package,
-                permission,
             },
         )
-        .map(|requested| requested.opened)
+        .map(|_| ())
     }
 
     pub fn open_play_store(package: &str) -> Result<(), String> {
@@ -325,6 +325,23 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn eden_cant_open_games_without_the_prod_keys() {
+        let rules = &emulator(EmulatorId::Eden)
+            .android
+            .as_ref()
+            .unwrap()
+            .system_files
+            .as_ref()
+            .unwrap()
+            .copy;
+        assert_eq!(
+            missing_files(rules, |_| false, |_| None),
+            ["switch/prod.keys"]
+        );
+        assert!(missing_files(rules, |path| path == "switch/prod.keys", |_| None).is_empty());
     }
 
     #[test]

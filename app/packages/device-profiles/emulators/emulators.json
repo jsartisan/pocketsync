@@ -34,6 +34,7 @@
           },
           "readPermission": "android.permission.READ_EXTERNAL_STORAGE"
         },
+        "firstRun": "Allow it storage access",
         "systemFiles": {
           "folder": "/storage/emulated/0/RetroArch/system",
           "copy": [
@@ -90,7 +91,8 @@
           "action": "android.intent.action.VIEW",
           "category": "android.intent.category.DEFAULT",
           "data": "{romUri}"
-        }
+        },
+        "firstRun": "Choose where to keep PSP data"
       }
     },
     "pcsx2": {
@@ -259,7 +261,8 @@
           "copy": [
             {
               "from": "switch/prod.keys",
-              "to": "keys/prod.keys"
+              "to": "keys/prod.keys",
+              "required": true
             },
             {
               "from": "switch/title.keys",

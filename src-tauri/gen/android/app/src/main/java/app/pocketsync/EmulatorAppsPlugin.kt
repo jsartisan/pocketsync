@@ -65,12 +65,6 @@ class PackageArgs {
   lateinit var packageName: String
 }
 
-@InvokeArg
-class PermissionArgs {
-  lateinit var packageName: String
-  lateinit var permission: String
-}
-
 private const val BOUNCE_WINDOW_MS = 2_000L
 
 /**
@@ -250,9 +244,15 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
 
   /** Opens the app so it asks for the permission it reads games with. Resolves whether it opened. */
   @Command
-  fun requestAppPermission(invoke: Invoke) {
-    val args = invoke.parseArgs(PermissionArgs::class.java)
-    invoke.resolve(JSObject().put("opened", openUnlessGranted(args.packageName, args.permission)))
+  fun openApp(invoke: Invoke) {
+    val args = invoke.parseArgs(PackageArgs::class.java)
+    val app = activity.packageManager.getLaunchIntentForPackage(args.packageName)
+    if (app == null) {
+      invoke.reject("The app isn't installed.")
+      return
+    }
+    activity.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    invoke.resolve()
   }
 
   private fun grantedTree(authority: String): Uri? =

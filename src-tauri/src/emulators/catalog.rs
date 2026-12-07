@@ -133,6 +133,10 @@ pub struct AndroidApp {
     pub launch: Option<AndroidLaunch>,
     #[serde(default, rename = "systemFiles")]
     pub system_files: Option<AppSystemFiles>,
+    /// What the app asks the first time it opens, which opening a game skips. Pocketsync opens
+    /// the app right after installing it, so the user does this then.
+    #[serde(default, rename = "firstRun")]
+    pub first_run: Option<String>,
 }
 
 /// Where an app reads system files from, and which library files go there.
@@ -162,6 +166,9 @@ pub enum SystemFilesFolder {
 pub struct CopyRule {
     pub from: String,
     pub to: String,
+    /// The app crashes without it, so Pocketsync won't open a game until the library has it.
+    #[serde(default)]
+    pub required: bool,
 }
 
 /// The intent that opens a game in the app, as ES-DE starts it. In any value, `{romPath}` stands

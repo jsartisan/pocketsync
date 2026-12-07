@@ -289,14 +289,27 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
     if let Some(spec) = &app.system_files {
         let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
         let local_root = installs::local_root(&host.home_dir);
-        if let Err(error) = give_system_files(spec, &library_root, &local_root) {
-            return PlayResult::fail(
-                error.clone(),
-                format!(
-                    "Couldn't give {} your system files: {error}",
-                    emulator(id).name
-                ),
-            );
+        match give_system_files(spec, &library_root, &local_root) {
+            Ok(()) => {}
+            Err(SystemFilesError::Missing(files)) => {
+                return PlayResult::fail(
+                    "missing-system-files",
+                    format!(
+                        "{name} needs {files} from your library's bios folder to open games. Add it in System files with your library drive plugged in, then tap Play again.",
+                        name = emulator(id).name,
+                        files = files.join(" and "),
+                    ),
+                );
+            }
+            Err(SystemFilesError::Copy(error)) => {
+                return PlayResult::fail(
+                    error.clone(),
+                    format!(
+                        "Couldn't give {} your system files: {error}",
+                        emulator(id).name
+                    ),
+                );
+            }
         }
     }
     let Some(intent) = android::launch_intent(player, &rom_path) else {
@@ -320,6 +333,13 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
     }
 }
 
+#[cfg(target_os = "android")]
+enum SystemFilesError {
+    /// Required files neither the library nor the phone has.
+    Missing(Vec<String>),
+    Copy(String),
+}
+
 /// Copies the system files an app reads from its own folder: from the library's bios folder to
 /// the phone's, then into the app. With the library drive unplugged, the phone's copies go in.
 #[cfg(target_os = "android")]
@@ -327,7 +347,7 @@ fn give_system_files(
     spec: &catalog::AppSystemFiles,
     library_root: &str,
     local_root: &str,
-) -> Result<(), String> {
+) -> Result<(), SystemFilesError> {
     use crate::storage;
     let library_bios = Path::new(library_root).join("bios");
     let local_bios = Path::new(local_root).join("bios");
@@ -337,16 +357,20 @@ fn give_system_files(
     } else {
         &local_bios
     };
-    let files = android::app_files(
-        &spec.copy,
-        |path| storage::metadata(&source.join(path)).is_ok_and(|meta| meta.is_file),
-        |path| {
-            let folder = source.join(path);
-            storage::metadata(&folder)
-                .is_ok_and(|meta| meta.is_dir)
-                .then(|| storage::read_dir_names(&folder).unwrap_or_default())
-        },
-    );
+    let exists = |path: &str| storage::metadata(&source.join(path)).is_ok_and(|meta| meta.is_file);
+    let list = |path: &str| {
+        let folder = source.join(path);
+        storage::metadata(&folder)
+            .is_ok_and(|meta| meta.is_dir)
+            .then(|| storage::read_dir_names(&folder).unwrap_or_default())
+    };
+    let missing = android::missing_files(&spec.copy, exists, list);
+    if !missing.is_empty() {
+        return Err(SystemFilesError::Missing(
+            missing.into_iter().map(str::to_string).collect(),
+        ));
+    }
+    let files = android::app_files(&spec.copy, exists, list);
     if files.is_empty() {
         return Ok(());
     }
@@ -355,7 +379,7 @@ fn give_system_files(
         let local = local_bios.join(&file.from);
         if library_connected {
             installs::copy_if_changed(&library_bios.join(&file.from), &local)
-                .map_err(|err| err.to_string())?;
+                .map_err(|err| SystemFilesError::Copy(err.to_string()))?;
         }
         staged.push(android::AppFile {
             from: local.to_string_lossy().into_owned(),
@@ -364,12 +388,12 @@ fn give_system_files(
     }
     match &spec.into {
         catalog::SystemFilesFolder::Provider(authority) => {
-            android::plugin::push_to_app(authority, staged)
+            android::plugin::push_to_app(authority, staged).map_err(SystemFilesError::Copy)
         }
         catalog::SystemFilesFolder::Folder(folder) => {
             for file in staged {
                 installs::copy_if_changed(Path::new(&file.from), &Path::new(folder).join(&file.to))
-                    .map_err(|err| err.to_string())?;
+                    .map_err(|err| SystemFilesError::Copy(err.to_string()))?;
             }
             Ok(())
         }
@@ -701,15 +725,12 @@ fn install_android_app(
                 return failure(error.clone(), error);
             }
             if up_to_date(&package) {
-                // A fresh install can't read games yet. Opening it now puts its permission prompt
-                // in front of the user while they are here, not at their first Play.
-                if let Some(permission) = emulator
+                if emulator
                     .android
                     .as_ref()
-                    .and_then(|app| app.launch.as_ref())
-                    .and_then(|launch| launch.read_permission.as_deref())
+                    .is_some_and(|app| app.first_run.is_some())
                 {
-                    let _ = plugin::request_app_permission(&package, permission);
+                    let _ = plugin::open_app(&package);
                 }
                 ApiResult::ok(())
             } else {
@@ -859,6 +880,12 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Op
         return Some(format!(
             "Open RetroArch once and allow storage access. Then download these cores in Online Updater, Core Downloader: {}. Without them RetroArch opens to a black screen.",
             cores.join(", ")
+        ));
+    }
+    if let Some(step) = &app.first_run {
+        return Some(format!(
+            "Pocketsync opens {name} after installing it. {step}, or your saves won't stick.",
+            name = emulator(id).name
         ));
     }
     if let Some(catalog::AppSystemFiles {
