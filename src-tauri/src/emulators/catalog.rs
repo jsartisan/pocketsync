@@ -133,6 +133,10 @@ pub struct AndroidApp {
     pub launch: Option<AndroidLaunch>,
     #[serde(default, rename = "systemFiles")]
     pub system_files: Option<AppSystemFiles>,
+    /// What the app asks the first time it opens, which opening a game skips. Pocketsync opens
+    /// the app right after installing it, so the user does this then.
+    #[serde(default, rename = "firstRun")]
+    pub first_run: Option<String>,
 }
 
 /// Where an app reads system files from, and which library files go there.
@@ -162,6 +166,9 @@ pub enum SystemFilesFolder {
 pub struct CopyRule {
     pub from: String,
     pub to: String,
+    /// The app crashes without it, so Pocketsync won't open a game until the library has it.
+    #[serde(default)]
+    pub required: bool,
 }
 
 /// The intent that opens a game in the app, as ES-DE starts it. In any value, `{romPath}` stands
@@ -185,6 +192,9 @@ pub struct AndroidLaunch {
     /// Start the activity in a fresh task, so a game already running in the app gives way.
     #[serde(default)]
     pub clear_task: bool,
+    /// The permission the app needs to read a game it gets by path. Without it, Pocketsync opens
+    /// the app on its own, where it asks for the permission.
+    pub read_permission: Option<String>,
 }
 
 /// Where to get the Android app: the official APK, which Android's installer asks the user to
@@ -193,7 +203,17 @@ pub struct AndroidLaunch {
 #[serde(rename_all = "camelCase")]
 pub enum AndroidInstall {
     Apk(String),
+    /// Official APKs built for different Android versions, newest first.
+    ApkBySdk(Vec<SdkApk>),
     PlayStore,
+}
+
+/// An APK for phones running at least this Android API level.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SdkApk {
+    #[serde(rename = "minSdk")]
+    pub min_sdk: u32,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -311,6 +331,12 @@ pub const MACOS_CORES: MacCores = MacCores {
         "https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/{core}_libretro.dylib.zip",
 };
 
+/// Android's cores, which Pocketsync keeps in its own folder and Pocketsync's RetroArch build copies
+/// into its private one at launch (retroarch/android).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub const ANDROID_CORES_DOWNLOAD: &str =
+    "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/{core}_libretro_android.so.zip";
+
 pub const STEAMOS_CORES: FlatpakCores = FlatpakCores {
     dir: "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
     download: "https://buildbot.libretro.com/nightly/linux/x86_64/latest/{core}_libretro.so.zip",
@@ -415,12 +441,12 @@ mod tests {
                 assert_eq!(version.is_none(), rolling, "{} macOS: {url}", def.name);
             }
             if let Some(AndroidApp {
-                install: Some(AndroidInstall::Apk(url)),
+                install: Some(AndroidInstall::Apk(_) | AndroidInstall::ApkBySdk(_)),
                 version,
                 ..
             }) = &def.android
             {
-                assert!(version.is_some(), "{} Android: {url}", def.name);
+                assert!(version.is_some(), "{} Android", def.name);
             }
         }
     }

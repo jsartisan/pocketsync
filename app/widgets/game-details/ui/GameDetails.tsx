@@ -41,7 +41,7 @@ export function GameDetails({ romId }: GameDetailsProps) {
   const deleteRom = useDeleteRom(rom, goBack);
 
   const shell = (title: string, body: ReactNode) => (
-    <div className="bg-background absolute inset-0 z-10 overflow-y-auto overscroll-contain [scroll-timeline:--game-page_y] max-md:animate-in max-md:slide-in-from-right max-md:duration-200 max-md:ease-out">
+    <div className="bg-background absolute inset-0 z-10 overflow-y-auto backdrop-blur-3xl overscroll-contain [scroll-timeline:--game-page_y] max-md:animate-in max-md:slide-in-from-right max-md:duration-200 max-md:ease-out">
       <GameHeaderBar
         title={title}
         onBack={goBack}

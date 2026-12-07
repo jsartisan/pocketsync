@@ -158,8 +158,7 @@ export function OrganizeLibraryPanel() {
       <CardHeader>
         <CardTitle>Organize library folder</CardTitle>
         <CardDescription>
-          Moves games into roms/&lt;system&gt;/, BIOS files into bios/ and saves next to a game into
-          saves/. Nothing moves until you confirm, files are never deleted, and you can undo it.
+          Sorts games, BIOS and saves into their folders. You can undo it.
         </CardDescription>
       </CardHeader>
       <CardContent>

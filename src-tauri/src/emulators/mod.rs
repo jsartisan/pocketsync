@@ -289,17 +289,43 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
     if let Some(spec) = &app.system_files {
         let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
         let local_root = installs::local_root(&host.home_dir);
-        if let Err(error) = give_system_files(spec, &library_root, &local_root) {
-            return PlayResult::fail(
-                error.clone(),
-                format!(
-                    "Couldn't give {} your system files: {error}",
-                    emulator(id).name
-                ),
-            );
+        match give_system_files(spec, &library_root, &local_root) {
+            Ok(()) => {}
+            Err(SystemFilesError::Missing(files)) => {
+                return PlayResult::fail(
+                    "missing-system-files",
+                    format!(
+                        "{name} needs {files} from your library's bios folder to open games. Add it in System files with your library drive plugged in, then tap Play again.",
+                        name = emulator(id).name,
+                        files = files.join(" and "),
+                    ),
+                );
+            }
+            Err(SystemFilesError::Copy(error)) => {
+                return PlayResult::fail(
+                    error.clone(),
+                    format!(
+                        "Couldn't give {} your system files: {error}",
+                        emulator(id).name
+                    ),
+                );
+            }
         }
     }
-    let Some(intent) = android::launch_intent(player, &rom_path) else {
+    let core_file = match player {
+        catalog::Player::Libretro { core } => {
+            let file = android::core_path(&installs::local_root(&host.home_dir), core);
+            if let Err(error) = ensure_android_core(core, &file) {
+                return PlayResult::fail(
+                    error,
+                    format!("Couldn't download the {core} core. Check your connection, then tap Play again."),
+                );
+            }
+            file
+        }
+        catalog::Player::Standalone(_) => String::new(),
+    };
+    let Some(intent) = android::launch_intent(player, &rom_path, &core_file) else {
         return PlayResult::fail(
             "no-launch",
             format!(
@@ -309,12 +335,36 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
         );
     };
     match android::plugin::launch(&intent) {
-        Ok(()) => PlayResult::Done(ApiResult::ok(())),
+        Ok(android::Opened::Game) => PlayResult::Done(ApiResult::ok(())),
+        Ok(android::Opened::App) => PlayResult::fail("needs-permission", permission_message(id)),
         Err(error) => PlayResult::fail(
             error.clone(),
             format!("Couldn't start {}: {error}", emulator(id).name),
         ),
     }
+}
+
+/// Downloads the core from the libretro buildbot unless the phone has it. RetroArch copies it into
+/// its own folder at launch, since Android runs no code from shared storage.
+#[cfg(target_os = "android")]
+fn ensure_android_core(core: &str, file: &str) -> Result<(), String> {
+    let file = Path::new(file);
+    if file.exists() {
+        return Ok(());
+    }
+    let zip = download(&catalog::ANDROID_CORES_DOWNLOAD.replace("{core}", core))?;
+    unzip_flat(&zip, file.parent().unwrap_or(Path::new(".")))?;
+    if !file.exists() {
+        return Err(format!("the {core} download had no core in it"));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+enum SystemFilesError {
+    /// Required files neither the library nor the phone has.
+    Missing(Vec<String>),
+    Copy(String),
 }
 
 /// Copies the system files an app reads from its own folder: from the library's bios folder to
@@ -324,7 +374,7 @@ fn give_system_files(
     spec: &catalog::AppSystemFiles,
     library_root: &str,
     local_root: &str,
-) -> Result<(), String> {
+) -> Result<(), SystemFilesError> {
     use crate::storage;
     let library_bios = Path::new(library_root).join("bios");
     let local_bios = Path::new(local_root).join("bios");
@@ -334,16 +384,20 @@ fn give_system_files(
     } else {
         &local_bios
     };
-    let files = android::app_files(
-        &spec.copy,
-        |path| storage::metadata(&source.join(path)).is_ok_and(|meta| meta.is_file),
-        |path| {
-            let folder = source.join(path);
-            storage::metadata(&folder)
-                .is_ok_and(|meta| meta.is_dir)
-                .then(|| storage::read_dir_names(&folder).unwrap_or_default())
-        },
-    );
+    let exists = |path: &str| storage::metadata(&source.join(path)).is_ok_and(|meta| meta.is_file);
+    let list = |path: &str| {
+        let folder = source.join(path);
+        storage::metadata(&folder)
+            .is_ok_and(|meta| meta.is_dir)
+            .then(|| storage::read_dir_names(&folder).unwrap_or_default())
+    };
+    let missing = android::missing_files(&spec.copy, exists, list);
+    if !missing.is_empty() {
+        return Err(SystemFilesError::Missing(
+            missing.into_iter().map(str::to_string).collect(),
+        ));
+    }
+    let files = android::app_files(&spec.copy, exists, list);
     if files.is_empty() {
         return Ok(());
     }
@@ -352,7 +406,7 @@ fn give_system_files(
         let local = local_bios.join(&file.from);
         if library_connected {
             installs::copy_if_changed(&library_bios.join(&file.from), &local)
-                .map_err(|err| err.to_string())?;
+                .map_err(|err| SystemFilesError::Copy(err.to_string()))?;
         }
         staged.push(android::AppFile {
             from: local.to_string_lossy().into_owned(),
@@ -361,12 +415,12 @@ fn give_system_files(
     }
     match &spec.into {
         catalog::SystemFilesFolder::Provider(authority) => {
-            android::plugin::push_to_app(authority, staged)
+            android::plugin::push_to_app(authority, staged).map_err(SystemFilesError::Copy)
         }
         catalog::SystemFilesFolder::Folder(folder) => {
             for file in staged {
                 installs::copy_if_changed(Path::new(&file.from), &Path::new(folder).join(&file.to))
-                    .map_err(|err| err.to_string())?;
+                    .map_err(|err| SystemFilesError::Copy(err.to_string()))?;
             }
             Ok(())
         }
@@ -487,12 +541,34 @@ pub fn prepare_install_game(
         player_here(&rom.system).map_err(|error| failure(error.kind(), error.message()))?;
     let library_root = library_root(conn, &host.data_dir).map_err(db_failure)?;
     let local_root = installs::local_root(&host.home_dir);
+    let plan = installs::plan_install(&rom, player.emulator(), &library_root, &local_root);
+    let needed = installs::bytes_to_copy(&plan, rom.size.max(0) as u64);
+    if let Some(free) = installs::free_space(Path::new(&plan.rom.1)) {
+        if let Some(message) = space_shortfall(needed, free) {
+            return Err(failure("not-enough-space", message));
+        }
+    }
     Ok(ReadyInstall {
         emulator: player.emulator(),
-        plan: installs::plan_install(&rom, player.emulator(), &library_root, &local_root),
+        plan,
         library_root,
         host: host.clone(),
     })
+}
+
+/// What to tell the player when the game doesn't fit, with room left over for the emulator to
+/// write saves and caches.
+fn space_shortfall(needed: u64, free: u64) -> Option<String> {
+    const HEADROOM: u64 = 512 * 1024 * 1024;
+    if needed == 0 || needed + HEADROOM <= free {
+        return None;
+    }
+    let gigabytes = |bytes: u64| format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0));
+    Some(format!(
+        "This game needs {} free on this device, and it has {}. Free up some space, then try again.",
+        gigabytes(needed + HEADROOM),
+        gigabytes(free)
+    ))
 }
 
 /// Installs the game's emulator when it is missing, then copies the game into the local library.
@@ -654,7 +730,7 @@ fn install_android_app(
 ) -> ApiResult<()> {
     use android::{plugin, AppInstall};
     let name = &emulator.name;
-    let plan = match android::plan_install(emulator) {
+    let plan = match android::plan_install(emulator, android::device_sdk()) {
         Ok(plan) => plan,
         Err(error) => return failure(error.kind(), error.message(emulator)),
     };
@@ -698,6 +774,13 @@ fn install_android_app(
                 return failure(error.clone(), error);
             }
             if up_to_date(&package) {
+                if emulator
+                    .android
+                    .as_ref()
+                    .is_some_and(|app| app.first_run.is_some())
+                {
+                    let _ = plugin::open_app(&package);
+                }
                 ApiResult::ok(())
             } else {
                 failure(
@@ -763,16 +846,10 @@ pub fn overview(
     latest: impl Fn(EmulatorId) -> Option<String>,
 ) -> EmulatorsOverview {
     let mut by_emulator: std::collections::BTreeMap<EmulatorId, Vec<String>> = Default::default();
-    let mut cores: Vec<&'static str> = Vec::new();
     let mut systems_without_emulator = Vec::new();
     for code in crate::systems::codes() {
         if !library_systems.contains(code) {
             continue;
-        }
-        if let Some(catalog::Player::Libretro { core }) = catalog::player(platform, code) {
-            if !cores.contains(&core) {
-                cores.push(core);
-            }
         }
         match catalog::player(platform, code) {
             Some(player) => by_emulator
@@ -804,7 +881,7 @@ pub fn overview(
                 state,
                 installed_version,
                 latest_version,
-                note: setup_note(platform, id, &cores),
+                note: setup_note(platform, id),
             }
         })
         .collect();
@@ -814,24 +891,31 @@ pub fn overview(
     }
 }
 
-/// What the user does in the emulator itself before it plays games. On Android, RetroArch can't
-/// download cores for Pocketsync, and an app with no official download is installed by hand.
-fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Option<String> {
+/// What to do after Pocketsync opened the emulator on its own screen because it can't read games
+/// yet. RetroArch also has no cores until the user downloads them there.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn permission_message(id: EmulatorId) -> String {
+    format!(
+        "Allow {} storage access, then tap Play again.",
+        emulator(id).name
+    )
+}
+
+/// What the user does in the emulator itself before it plays games. On Android, an app with no
+/// official download is installed by hand.
+fn setup_note(platform: catalog::Platform, id: EmulatorId) -> Option<String> {
     if platform != catalog::Platform::Android {
         return None;
     }
     let app = emulator(id).android.as_ref()?;
     if app.install.is_none() {
         return Some(format!(
-            "Pocketsync can't download {name}. Install it yourself, and Pocketsync opens games in it.",
+            "Install {name} from its store. Pocketsync opens games in it.",
             name = emulator(id).name
         ));
     }
-    if id == EmulatorId::Retroarch && !cores.is_empty() {
-        return Some(format!(
-            "Open RetroArch once and allow storage access. Then download these cores in Online Updater, Core Downloader: {}. Without them RetroArch opens to a black screen.",
-            cores.join(", ")
-        ));
+    if let Some(step) = &app.first_run {
+        return Some(format!("{step} when it first opens.",));
     }
     if let Some(catalog::AppSystemFiles {
         into: catalog::SystemFilesFolder::PickInApp(setting),
@@ -839,7 +923,7 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId, cores: &[&str]) -> Op
     }) = &app.system_files
     {
         return Some(format!(
-            "Pocketsync puts your BIOS in the Pocketsync/bios folder on this phone. In {name}, set {setting} to that folder once.",
+            "In {name}, set {setting} to Pocketsync/bios.",
             name = emulator(id).name
         ));
     }
@@ -902,6 +986,25 @@ pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_a_game_bigger_than_the_free_space() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        assert_eq!(
+            space_shortfall(8 * GB, 2 * GB).as_deref(),
+            Some("This game needs 8.5 GB free on this device, and it has 2.0 GB. Free up some space, then try again.")
+        );
+        assert_eq!(space_shortfall(GB, 2 * GB), None);
+        assert_eq!(space_shortfall(0, 0), None);
+    }
+
+    #[test]
+    fn asks_for_storage_access_when_the_emulator_opened_without_the_game() {
+        assert_eq!(
+            permission_message(EmulatorId::Retroarch),
+            "Allow RetroArch storage access, then tap Play again."
+        );
+    }
 
     #[test]
     fn groups_library_systems_by_emulator_with_each_ones_state() {
@@ -981,7 +1084,10 @@ mod tests {
                 .and_then(|status| status.note.clone())
                 .unwrap_or_default()
         };
-        assert!(note(EmulatorId::Retroarch).contains("snes9x, mgba"));
+        assert_eq!(
+            note(EmulatorId::Retroarch),
+            "Allow it storage access when it first opens."
+        );
         assert!(note(EmulatorId::Armsx2).contains("Pocketsync/bios"));
         let elsewhere = overview(&systems, catalog::Platform::Macos, |_| None, |_| None);
         assert!(elsewhere

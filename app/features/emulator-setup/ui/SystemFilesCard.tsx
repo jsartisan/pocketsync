@@ -1,6 +1,13 @@
 import { IconFilePlus } from '@tabler/icons-react';
 import { Button } from 'ui/components/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from 'ui/components/Card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from 'ui/components/Card';
 import { Icon } from 'ui/components/Icon';
 
 import { getSystemDisplayName } from '@/utils/systems';
@@ -25,9 +32,19 @@ export function SystemFilesCard() {
     <Card>
       <CardHeader>
         <CardTitle>System files</CardTitle>
-        <CardDescription>
-          BIOS, keys and firmware from your own consoles. Pocketsync hands them to each emulator.
-        </CardDescription>
+        <CardDescription>BIOS, keys and firmware from your own consoles.</CardDescription>
+        <CardAction>
+          <Button
+            variant="outline"
+            size="sm"
+            isPending={addFiles.isPending}
+            isDisabled={addFiles.isPending}
+            onPress={handleAdd}
+          >
+            <Icon icon={IconFilePlus} size="xs" />
+            Add files
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {systems.map(({ system, files }) => (
@@ -43,16 +60,6 @@ export function SystemFilesCard() {
             </ul>
           </section>
         ))}
-        <Button
-          className="w-full"
-          variant="outline"
-          isPending={addFiles.isPending}
-          isDisabled={addFiles.isPending}
-          onPress={handleAdd}
-        >
-          <Icon icon={IconFilePlus} size="xs" />
-          Add files…
-        </Button>
       </CardContent>
     </Card>
   );

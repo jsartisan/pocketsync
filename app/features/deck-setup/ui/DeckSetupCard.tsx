@@ -20,10 +20,7 @@ export function DeckSetupCard({ deviceId }: DeckSetupCardProps) {
     <Card>
       <CardHeader>
         <CardTitle>Set up emulators</CardTitle>
-        <CardDescription>
-          Installs ES-DE and RetroArch on this Deck, downloads the cores your games need, and points
-          them at the synced games, BIOS and saves. Safe to run again. It skips what’s already done.
-        </CardDescription>
+        <CardDescription>Installs ES-DE, RetroArch and the cores your games need.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div>

@@ -16,7 +16,7 @@ export function DevicesPage() {
   const { data: profiles = [] } = useDeviceProfilesQuery();
 
   const addButton = (
-    <LinkButton to="/add-device" className="self-start">
+    <LinkButton to="/add-device">
       <Icon icon={IconPlus} size="sm" />
       Add device
     </LinkButton>
@@ -32,8 +32,7 @@ export function DevicesPage() {
             </EmptyMedia>
             <EmptyTitle>No devices yet</EmptyTitle>
             <EmptyDescription>
-              Add an SD card, a handheld or a folder, and Pocketsync copies your games into the
-              folders its system expects.
+              Add an SD card, a handheld or a folder to copy games to.
             </EmptyDescription>
           </EmptyHeader>
           {addButton}
@@ -43,7 +42,7 @@ export function DevicesPage() {
   }
 
   return (
-    <PageLayout title="Devices" subtitle="Pick a device to sync it, or add another.">
+    <PageLayout title="Devices">
       <div className="flex max-w-3xl flex-col gap-4">
         <ul className="flex flex-col gap-2">
           {devices.map((device) => {
@@ -69,7 +68,7 @@ export function DevicesPage() {
             );
           })}
         </ul>
-        {addButton}
+        <div className="self-start">{addButton}</div>
       </div>
     </PageLayout>
   );

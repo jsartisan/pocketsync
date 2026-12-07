@@ -14,7 +14,7 @@ export function SyncResultsCard({ filesFailed, filesSkipped }: SyncResultsCardPr
     <Card>
       <CardHeader>
         <CardTitle>Sync Results</CardTitle>
-        <CardDescription>Every single problem, because you asked for it.</CardDescription>
+        <CardDescription>Everything that went wrong.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col">
         {filesFailed.map((failure) => (

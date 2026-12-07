@@ -107,9 +107,7 @@ export function DuplicateGamesPanel() {
       <CardHeader>
         <CardTitle>Duplicate games</CardTitle>
         <CardDescription>
-          Finds games you have more than one copy of, such as a USA and a Japan release or two
-          revisions, and keeps one by your region and language. Pick a different copy to keep for
-          any game. Nothing is removed until you confirm.
+          Keeps one copy of each game. Nothing is removed until you confirm.
         </CardDescription>
       </CardHeader>
       <CardContent>

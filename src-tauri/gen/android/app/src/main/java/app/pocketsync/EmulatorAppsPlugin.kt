@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.result.ActivityResult
@@ -43,6 +44,7 @@ class LaunchArgs {
   var extras: Map<String, String> = emptyMap()
   var boolExtras: Map<String, Boolean> = emptyMap()
   var clearTask: Boolean = false
+  var readPermission: String? = null
   lateinit var romPath: String
 }
 
@@ -62,6 +64,8 @@ class PushArgs {
 class PackageArgs {
   lateinit var packageName: String
 }
+
+private const val BOUNCE_WINDOW_MS = 2_000L
 
 /**
  * Emulator apps on this phone: which are installed, installing an official APK through Android's
@@ -152,11 +156,17 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
   /**
    * Starts the emulator on a game. `{romUri}` becomes a content URI for the game file, granted
    * through the intent's clip data so it reaches the app whether it reads the URI from the data
-   * or from an extra.
+   * or from an extra. An app without `readPermission` can't read the game, so it opens on its
+   * own screen instead, where it asks for the permission.
    */
   @Command
   fun launch(invoke: Invoke) {
     val args = invoke.parseArgs(LaunchArgs::class.java)
+    val permission = args.readPermission
+    if (permission != null && openUnlessGranted(args.packageName, permission)) {
+      invoke.resolve(JSObject().put("opened", "app"))
+      return
+    }
     val romUri = FileProvider.getUriForFile(
       activity,
       "${activity.packageName}.fileprovider",
@@ -196,12 +206,53 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     }
     try {
       activity.startActivity(intent)
-      invoke.resolve(JSObject())
+      bounce = Bounce(intent, SystemClock.elapsedRealtime())
+      invoke.resolve(JSObject().put("opened", "game"))
     } catch (error: ActivityNotFoundException) {
       invoke.reject("The emulator app isn't installed.")
     } catch (error: SecurityException) {
       invoke.reject(error.message ?: "Android didn't let Pocketsync start the emulator.")
     }
+  }
+
+  private class Bounce(val intent: Intent, val at: Long)
+
+  private var bounce: Bounce? = null
+
+  /**
+   * An emulator still running in the background can drop a new game and close itself, which
+   * brings Pocketsync straight back. Its next start is fresh, so send the game once more.
+   */
+  override fun onResume() {
+    val last = bounce ?: return
+    bounce = null
+    if (SystemClock.elapsedRealtime() - last.at > BOUNCE_WINDOW_MS) return
+    try {
+      activity.startActivity(last.intent)
+    } catch (_: RuntimeException) {
+    }
+  }
+
+  /** Opens the app on its own screen, where it asks for `permission`, unless it already has it. */
+  private fun openUnlessGranted(packageName: String, permission: String): Boolean {
+    val manager = activity.packageManager
+    if (manager.checkPermission(permission, packageName) == PackageManager.PERMISSION_GRANTED) return false
+    val app = manager.getLaunchIntentForPackage(packageName) ?: return false
+    activity.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return true
+  }
+
+  /** Opens the app so it asks for the permission it reads games with. Resolves whether it opened. */
+  @Command
+  fun openApp(invoke: Invoke) {
+    val args = invoke.parseArgs(PackageArgs::class.java)
+    val app = activity.packageManager.getLaunchIntentForPackage(args.packageName)
+    if (app == null) {
+      invoke.reject("The app isn't installed.")
+      return
+    }
+    activity.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    invoke.resolve()
   }
 
   private fun grantedTree(authority: String): Uri? =

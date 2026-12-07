@@ -27,11 +27,8 @@ export function SteamGridDbKeyRow() {
 
   const description = (
     <>
-      Adds Steam library art (cover, wide capsule, hero, logo and icon) to each download, for games
-      you add to Steam on a Steam Deck.{' '}
-      {keySource === 'built-in'
-        ? 'Uses the key built into Pocketsync. You can enter your own instead. '
-        : null}
+      Covers for games libretro doesn't have, and Steam art.{' '}
+      {keySource === 'built-in' ? 'Uses a built-in key. ' : null}
       <Button variant="link" className="h-auto p-0" onPress={handleOpenApiPage}>
         Get a free API key
       </Button>

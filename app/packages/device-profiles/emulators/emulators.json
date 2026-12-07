@@ -19,19 +19,22 @@
       },
       "windows": {},
       "android": {
-        "package": "com.retroarch.aarch64",
+        "package": "app.pocketsync.retroarch",
         "install": {
-          "apk": "https://buildbot.libretro.com/stable/1.22.2/android/RetroArch_aarch64.apk"
+          "apk": "https://github.com/jsartisan/pocketsync/releases/download/retroarch-android-1.22.2/RetroArch-Pocketsync-1.22.2-aarch64.apk"
         },
         "version": "1.22.2",
         "launch": {
           "activity": "com.retroarch.browser.retroactivity.RetroActivityFuture",
           "extras": {
             "ROM": "{romPath}",
-            "LIBRETRO": "/data/data/com.retroarch.aarch64/cores/{core}_libretro_android.so",
-            "CONFIGFILE": "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg"
-          }
+            "LIBRETRO": "{coreFile}",
+            "CONFIGFILE": "/storage/emulated/0/Android/data/app.pocketsync.retroarch/files/retroarch.cfg",
+            "QUITFOCUS": "1"
+          },
+          "readPermission": "android.permission.READ_EXTERNAL_STORAGE"
         },
+        "firstRun": "Allow it storage access",
         "systemFiles": {
           "folder": "/storage/emulated/0/RetroArch/system",
           "copy": [
@@ -88,7 +91,8 @@
           "action": "android.intent.action.VIEW",
           "category": "android.intent.category.DEFAULT",
           "data": "{romUri}"
-        }
+        },
+        "firstRun": "Choose where to keep PSP data"
       }
     },
     "pcsx2": {
@@ -128,8 +132,16 @@
       "name": "ARMSX2",
       "homepage": "https://github.com/ARMSX2/ARMSX2",
       "android": {
-        "package": "come.nanodata.armsx2",
-        "install": "playStore",
+        "package": "com.armsx2",
+        "install": {
+          "apkBySdk": [
+            { "minSdk": 35, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-a15-armv8.2-sdk35.apk" },
+            { "minSdk": 33, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-a13-armv8.2-sdk33.apk" },
+            { "minSdk": 30, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-a11-armv8.2-sdk30.apk" },
+            { "minSdk": 26, "url": "https://github.com/ARMSX2/ARMSX2/releases/download/3.0.2/ARMSX2-3.0.2-legacy-armv8.0-sdk26.apk" }
+          ]
+        },
+        "version": "3.0.2",
         "launch": {
           "activity": "com.armsx2.MainActivity",
           "fallbackActivities": [
@@ -257,7 +269,8 @@
           "copy": [
             {
               "from": "switch/prod.keys",
-              "to": "keys/prod.keys"
+              "to": "keys/prod.keys",
+              "required": true
             },
             {
               "from": "switch/title.keys",

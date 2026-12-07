@@ -60,17 +60,19 @@ struct Patterns {
     brackets: Regex,
     separators: Regex,
     spaces: Regex,
+    version: Regex,
     word: Regex,
 }
 
 fn patterns() -> &'static Patterns {
     static PATTERNS: OnceLock<Patterns> = OnceLock::new();
     PATTERNS.get_or_init(|| Patterns {
-        extension: Regex::new(r"\.[^/.]+$").unwrap(),
+        extension: Regex::new(r"(?i)(\.nkit)?\.[^/.]+$").unwrap(),
         parentheses: Regex::new(r"\(([^)]*)\)").unwrap(),
         brackets: Regex::new(r"\[([^\]]*)\]").unwrap(),
         separators: Regex::new(r"[_-]").unwrap(),
         spaces: Regex::new(r"\s+").unwrap(),
+        version: Regex::new(r"(?i)\s+v\d+(\.\d+)*$").unwrap(),
         word: Regex::new(r"(?-u:\w)\S*").unwrap(),
     })
 }
@@ -135,8 +137,9 @@ pub fn clean_display_name(filename: &str) -> String {
     let name = p.brackets.replace_all(&name, "");
     let name = p.separators.replace_all(&name, " ");
     let name = p.spaces.replace_all(&name, " ");
+    let name = p.version.replace(name.trim(), "");
     p.word
-        .replace_all(name.trim(), |captures: &regex::Captures| {
+        .replace_all(&name, |captures: &regex::Captures| {
             let word = &captures[0];
             let mut chars = word.chars();
             let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
@@ -235,6 +238,9 @@ mod tests {
                 "R Type Iii The Third Lightning",
             ),
             ("007 - GoldenEye (USA).n64", "007 Goldeneye"),
+            ("Luigi's Mansion (USA).nkit.iso", "Luigi's Mansion"),
+            ("Super Mario Galaxy v1.0.0.nsp", "Super Mario Galaxy"),
+            ("Mega Man V.gb", "Mega Man V"),
         ];
         for (filename, expected) in cases {
             assert_eq!(clean_display_name(filename), expected, "{filename}");

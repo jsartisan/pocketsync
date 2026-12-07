@@ -17,7 +17,7 @@ export type RomPlayActionsProps = {
 };
 
 /**
- * Games play only from this device's copy. Before a game is installed, Install on this device is
+ * Games play only from this device's copy. Before a game is installed, Install to play is
  * the one action. Once installed, Play leads and the second button removes the copy.
  */
 export function RomPlayActions({ rom, installed, disabled }: RomPlayActionsProps) {
@@ -72,7 +72,7 @@ export function RomPlayActions({ rom, installed, disabled }: RomPlayActionsProps
       onPress={handleInstall}
     >
       <Icon icon={IconDownload} size="xs" />
-      Install on this device
+      Install to play
     </Button>
   );
 }

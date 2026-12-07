@@ -20,7 +20,7 @@ export function GameHeaderBar({ title, onBack, actions }: GameHeaderBarProps) {
       <Button
         variant="ghost"
         size="icon"
-        className="app-region-no-drag md:w-auto md:px-2"
+        className="app-region-no-drag md:w-auto md:px-2 md:pointer-coarse:w-auto"
         aria-label="Back"
         onPress={onBack}
       >
