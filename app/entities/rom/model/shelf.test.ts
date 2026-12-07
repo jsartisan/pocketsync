@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Rom } from '@/types/rom';
 
-import { romRowState, romsOnShelf, shelfIndex } from './shelf';
+import { driveRecheckInterval, romRowState, romsOnShelf, shelfIndex } from './shelf';
 
 const rom = (id: string, overrides: Partial<Rom> = {}) =>
   ({ id, system: 'snes', tags: [], filePathExists: true, ...overrides }) as Rom;
@@ -45,5 +45,16 @@ describe('shelfIndex', () => {
       systemCounts: { snes: 2, gba: 1 },
       tags: ['rpg'],
     });
+  });
+});
+
+describe('driveRecheckInterval', () => {
+  it('keeps checking for the drive while any game is on an unplugged drive', () => {
+    expect(driveRecheckInterval([metroid, okami])).toBeGreaterThan(0);
+  });
+
+  it('stops checking once every drive is plugged in, or a missing file is only missing', () => {
+    expect(driveRecheckInterval([metroid, gone])).toBe(false);
+    expect(driveRecheckInterval(undefined)).toBe(false);
   });
 });
