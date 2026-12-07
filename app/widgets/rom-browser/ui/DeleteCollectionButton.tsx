@@ -5,6 +5,7 @@ import { IconTrash } from '@tabler/icons-react';
 import { useNavigate } from '@tanstack/react-router';
 
 import type { SmartCollection } from '@/types/settings';
+import { useCurrentShelf } from '@/entities/rom/hooks/useCurrentShelf';
 import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 
@@ -15,6 +16,7 @@ export type DeleteCollectionButtonProps = {
 /** Deletes a smart collection, never its games, and goes back to the library. */
 export function DeleteCollectionButton({ collection }: DeleteCollectionButtonProps) {
   const navigate = useNavigate();
+  const shelf = useCurrentShelf();
   const { data: settings } = useAppSettingsQuery();
   const updateSettings = useUpdateAppSettingsMutation();
 
@@ -30,7 +32,7 @@ export function DeleteCollectionButton({ collection }: DeleteCollectionButtonPro
           toast.success(
             `Deleted the collection "${collection.name}". Its games stay in your library.`
           );
-          void navigate({ to: '/library' });
+          void navigate({ to: '/$shelf', params: { shelf } });
         },
       }
     );

@@ -6,12 +6,14 @@ import { LinkButton } from 'ui/components/LinkButton';
 
 import { getSystemDisplayName } from '@/utils/systems';
 import { orderSystems } from '@/shared/lib/order-systems';
-import { useRomStatsQuery } from '@/entities/rom/hooks/useRomStatsQuery';
+import { useShelfRoms } from '@/entities/rom/hooks/useShelfRoms';
+import { shelfIndex, type Shelf } from '@/entities/rom/model/shelf';
 import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
 
 import type { RomBrowserScope } from './RomBrowser';
 
 export type LibraryScopeChipsProps = {
+  shelf: Shelf;
   scope: RomBrowserScope;
 };
 
@@ -19,13 +21,11 @@ const CHIP = 'border-input shrink-0 rounded-full border px-3';
 const CURRENT = 'bg-foreground text-background border-foreground hover:bg-foreground/90';
 
 /** On a phone, the collections, systems and tags the sidebar lists, as one row of chips above the games. */
-export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
-  const { stats } = useRomStatsQuery();
+export function LibraryScopeChips({ shelf, scope }: LibraryScopeChipsProps) {
+  const { roms } = useShelfRoms(shelf);
+  const { systemCounts, tags } = shelfIndex(roms);
   const { data: settings } = useAppSettingsQuery();
-  const systems = orderSystems(stats.systemCounts, settings?.systemOrder);
-  const tags = Object.values(stats.tagStats)
-    .map(({ tag }) => tag)
-    .sort((a, b) => a.localeCompare(b));
+  const systems = orderSystems(systemCounts, settings?.systemOrder);
 
   const collections = settings?.smartCollections ?? [];
 
@@ -38,7 +38,8 @@ export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
       className="flex shrink-0 gap-2 overflow-x-auto px-4 pb-2"
     >
       <LinkButton
-        to="/library"
+        to="/$shelf"
+        params={{ shelf }}
         variant="ghost"
         size="sm"
         className={cn(CHIP, scope.mode === 'all' && CURRENT)}
@@ -48,8 +49,8 @@ export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
       {collections.map((collection) => (
         <LinkButton
           key={collection.id}
-          to="/collections/$collectionId"
-          params={{ collectionId: collection.id }}
+          to="/$shelf/collections/$collectionId"
+          params={{ shelf, collectionId: collection.id }}
           variant="ghost"
           size="sm"
           className={cn(
@@ -64,8 +65,8 @@ export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
       {systems.map(([code, count]) => (
         <LinkButton
           key={code}
-          to="/systems/$system"
-          params={{ system: code }}
+          to="/$shelf/systems/$system"
+          params={{ shelf, system: code }}
           variant="ghost"
           size="sm"
           className={cn(CHIP, scope.mode === 'system' && scope.system === code && CURRENT)}
@@ -77,8 +78,8 @@ export function LibraryScopeChips({ scope }: LibraryScopeChipsProps) {
       {tags.map((tag) => (
         <LinkButton
           key={tag}
-          to="/tags/$tag"
-          params={{ tag }}
+          to="/$shelf/tags/$tag"
+          params={{ shelf, tag }}
           variant="ghost"
           size="sm"
           className={cn(

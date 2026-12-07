@@ -4,22 +4,23 @@ import type { Rom } from '@/types/rom';
 import { formatBytes } from '@/utils/number.utils';
 import { getSystemDisplayName } from '@/utils/systems';
 import { SystemBadge } from '@/entities/rom/ui/SystemBadge';
-import { RomMissingIcon } from '@/entities/rom/ui/RomMissingIcon';
-import { isRomAvailable } from '@/entities/rom/lib/availability';
+import { isRowDimmed, type RomRowState } from '@/entities/rom/model/shelf';
+import { RomStateIcon } from '@/entities/rom/ui/RomStateIcon';
 
 import { DETAILS_COLUMNS } from '../model/details-columns';
 
 export type RomDetailsRowProps = {
   rom: Rom;
+  state: RomRowState;
 };
 
-export function RomDetailsRow({ rom }: RomDetailsRowProps) {
-  const available = isRomAvailable(rom);
+export function RomDetailsRow({ rom, state }: RomDetailsRowProps) {
+  const dimmed = isRowDimmed(state);
   return (
-    <div className={cn(DETAILS_COLUMNS, 'w-full', !available && 'opacity-50')}>
+    <div className={cn(DETAILS_COLUMNS, 'w-full', dimmed && 'opacity-50')}>
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="truncate font-medium">{rom.displayName}</span>
-        {available ? null : <RomMissingIcon />}
+        <RomStateIcon state={state} />
       </span>
       <span className="flex min-w-0 items-center gap-2">
         <SystemBadge code={rom.system} />

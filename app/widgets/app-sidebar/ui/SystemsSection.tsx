@@ -2,17 +2,19 @@ import { cn } from 'ui/lib/utils';
 import { useMatchRoute } from '@tanstack/react-router';
 import { Button, GridList, GridListItem, useDragAndDrop } from 'react-aria-components';
 
+import type { Shelf } from '@/entities/rom/model/shelf';
 import { getSystemDisplayName } from '@/utils/systems';
 import type { SystemCode } from '@/types/system';
 import { SidebarCount } from '@/shared/ui/SidebarCount';
 import { sidebarNavLinkStyles } from '@/shared/ui/SidebarNavLink';
 
 export type SystemsSectionProps = {
+  shelf: Shelf;
   systems: [SystemCode, number][];
   onReorder: (order: SystemCode[]) => void;
 };
 
-export function SystemsSection({ systems, onReorder }: SystemsSectionProps) {
+export function SystemsSection({ shelf, systems, onReorder }: SystemsSectionProps) {
   const matchRoute = useMatchRoute();
   const { dragAndDropHooks } = useDragAndDrop({
     getItems: (keys) => [...keys].map((key) => ({ 'text/plain': String(key) })),
@@ -36,15 +38,15 @@ export function SystemsSection({ systems, onReorder }: SystemsSectionProps) {
     >
       {(item) => {
         const isCurrent = !!matchRoute({
-          to: '/systems/$system',
-          params: { system: item.id },
+          to: '/$shelf/systems/$system',
+          params: { shelf, system: item.id },
           fuzzy: true,
         });
         return (
           <GridListItem
             id={item.id}
             textValue={getSystemDisplayName(item.id)}
-            href={`/systems/${item.id}`}
+            href={`/${shelf}/systems/${item.id}`}
             aria-current={isCurrent ? 'page' : undefined}
             data-current={isCurrent || undefined}
             className={cn(

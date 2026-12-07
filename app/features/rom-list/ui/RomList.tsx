@@ -20,6 +20,7 @@ import type { Rom } from '@/types/rom';
 import type { LibraryLayout } from '@/types/settings';
 import { RomGridTile } from '@/entities/rom/ui/RomGridTile';
 import { RomListItem } from '@/entities/rom/ui/RomListItem';
+import type { RomRowState } from '@/entities/rom/model/shelf';
 
 import { RomDetailsRow } from './RomDetailsRow';
 import { RomDetailsHeader } from './RomDetailsHeader';
@@ -58,6 +59,8 @@ export type RomListProps = {
   loading: boolean;
   selectedIds: string[];
   onSelectionChange: (ids: string[]) => void;
+  /** Whether each game shows as installed, dimmed, or missing its file. */
+  stateOf: (rom: Rom) => RomRowState;
   /** Opens a game's page: a double click or Enter, or a tap on a touch screen. */
   onOpen: (id: string) => void;
 };
@@ -68,6 +71,7 @@ export function RomList({
   loading,
   selectedIds,
   onSelectionChange,
+  stateOf,
   onOpen,
 }: RomListProps) {
   // react-aria's own Shift-click range drops its anchor when the detail pane
@@ -142,7 +146,7 @@ export function RomList({
           textValue={rom.displayName}
           className={(renderProps) => itemStyles({ ...renderProps, className })}
         >
-          <Item rom={rom} />
+          <Item rom={rom} state={stateOf(rom)} />
         </ListBoxItem>
       )}
     </ListBox>

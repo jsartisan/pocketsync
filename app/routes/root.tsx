@@ -17,7 +17,7 @@ export const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/library' });
+    throw redirect({ to: '/$shelf', params: { shelf: 'library' } });
   },
 });
 
