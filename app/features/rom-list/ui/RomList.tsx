@@ -1,4 +1,4 @@
-import type { MouseEvent, PointerEvent } from 'react';
+import type { PointerEvent } from 'react';
 import type { Key, Selection } from 'react-aria-components';
 
 import { useRef } from 'react';
@@ -100,14 +100,13 @@ export function RomList({
     mouseClick.current = null;
   };
 
-  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
+  const handleClick = () => {
     const click = mouseClick.current;
     if (!click) return;
     const ids = roms.map((rom) => rom.id);
     const result = rowClickResult(selectedIds, ids, click.id, click);
-    // The first click of a double-click already opened the game.
-    if (result.kind === 'open' && event.detail === 1) onOpen(result.id);
-    if (result.kind === 'select') onSelectionChange(result.ids);
+    if (result.kind === 'open') onOpen(result.id);
+    else onSelectionChange(result.ids);
   };
 
   const handleSelectionChange = (keys: Selection) => {
