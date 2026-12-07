@@ -701,6 +701,16 @@ fn install_android_app(
                 return failure(error.clone(), error);
             }
             if up_to_date(&package) {
+                // A fresh install can't read games yet. Opening it now puts its permission prompt
+                // in front of the user while they are here, not at their first Play.
+                if let Some(permission) = emulator
+                    .android
+                    .as_ref()
+                    .and_then(|app| app.launch.as_ref())
+                    .and_then(|launch| launch.read_permission.as_deref())
+                {
+                    let _ = plugin::request_app_permission(&package, permission);
+                }
                 ApiResult::ok(())
             } else {
                 failure(

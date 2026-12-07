@@ -64,6 +64,12 @@ class PackageArgs {
   lateinit var packageName: String
 }
 
+@InvokeArg
+class PermissionArgs {
+  lateinit var packageName: String
+  lateinit var permission: String
+}
+
 /**
  * Emulator apps on this phone: which are installed, installing an official APK through Android's
  * own installer, and opening an app's Play Store page.
@@ -160,15 +166,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
   fun launch(invoke: Invoke) {
     val args = invoke.parseArgs(LaunchArgs::class.java)
     val permission = args.readPermission
-    if (permission != null &&
-      activity.packageManager.checkPermission(permission, args.packageName) != PackageManager.PERMISSION_GRANTED
-    ) {
-      val app = activity.packageManager.getLaunchIntentForPackage(args.packageName)
-      if (app == null) {
-        invoke.reject("The emulator app isn't installed.")
-        return
-      }
-      activity.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    if (permission != null && openUnlessGranted(args.packageName, permission)) {
       invoke.resolve(JSObject().put("opened", "app"))
       return
     }
@@ -217,6 +215,22 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (error: SecurityException) {
       invoke.reject(error.message ?: "Android didn't let Pocketsync start the emulator.")
     }
+  }
+
+  /** Opens the app on its own screen, where it asks for `permission`, unless it already has it. */
+  private fun openUnlessGranted(packageName: String, permission: String): Boolean {
+    val manager = activity.packageManager
+    if (manager.checkPermission(permission, packageName) == PackageManager.PERMISSION_GRANTED) return false
+    val app = manager.getLaunchIntentForPackage(packageName) ?: return false
+    activity.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return true
+  }
+
+  /** Opens the app so it asks for the permission it reads games with. Resolves whether it opened. */
+  @Command
+  fun requestAppPermission(invoke: Invoke) {
+    val args = invoke.parseArgs(PermissionArgs::class.java)
+    invoke.resolve(JSObject().put("opened", openUnlessGranted(args.packageName, args.permission)))
   }
 
   private fun grantedTree(authority: String): Uri? =

@@ -234,6 +234,30 @@ pub mod plugin {
         call::<Done>("pushToApp", Push { authority, files }).map(|_| ())
     }
 
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Permission<'a> {
+        package_name: &'a str,
+        permission: &'a str,
+    }
+
+    #[derive(Deserialize)]
+    struct Requested {
+        opened: bool,
+    }
+
+    /// Opens the app on its own screen, where it asks for `permission`, unless it already has it.
+    pub fn request_app_permission(package: &str, permission: &str) -> Result<bool, String> {
+        call::<Requested>(
+            "requestAppPermission",
+            Permission {
+                package_name: package,
+                permission,
+            },
+        )
+        .map(|requested| requested.opened)
+    }
+
     pub fn open_play_store(package: &str) -> Result<(), String> {
         call::<Done>(
             "openPlayStore",
