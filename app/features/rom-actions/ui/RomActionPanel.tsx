@@ -16,7 +16,7 @@ import { useRemoveRomsMutation, useUpdateRomMutation } from '@/entities/rom/hook
 
 export type RomActionPanelProps = { romIds: string[]; onDeleted: () => void; className?: string };
 
-/** Bulk tag editing and delete for a multi-ROM selection. */
+/** Bulk tag editing and delete for the selected ROMs. */
 export function RomActionPanel({ romIds, onDeleted, className }: RomActionPanelProps) {
   const { data: allRoms } = useRomsQuery();
   const updateRom = useUpdateRomMutation();
