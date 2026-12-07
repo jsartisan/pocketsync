@@ -161,6 +161,36 @@ pub enum PlayResult {
         user_message: String,
         emulator: MissingEmulator,
     },
+    /// A RetroArch game whose core the user hasn't said they downloaded. RetroArch freezes on a
+    /// black screen without its core, and Android hides RetroArch's cores from other apps.
+    CoreUnchecked {
+        success: bool,
+        error: &'static str,
+        #[serde(rename = "userMessage")]
+        user_message: String,
+        core: &'static str,
+    },
+}
+
+/// The RetroArch cores the user said they downloaded, one per line, in the app's data folder.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const READY_CORES_FILE: &str = "retroarch-cores.txt";
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn has_core(ready: &str, core: &str) -> bool {
+    ready.lines().any(|line| line == core)
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn core_unchecked(core: &'static str) -> PlayResult {
+    PlayResult::CoreUnchecked {
+        success: false,
+        error: "core-unchecked",
+        user_message: format!(
+            "Get the {core} core in RetroArch's Online Updater first. Without it, RetroArch shows a black screen."
+        ),
+        core,
+    }
 }
 
 impl PlayResult {
@@ -258,7 +288,12 @@ fn player_here(system: &str) -> Result<catalog::Player, LaunchError> {
 /// Opens an installed game in its Android emulator app. Games play from the phone's own copy,
 /// because emulator apps can't open files on a USB drive Android keeps hidden from them.
 #[cfg(target_os = "android")]
-pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResult {
+pub fn play_on_android(
+    conn: &Connection,
+    rom_id: &str,
+    host: &Host,
+    core_ready: bool,
+) -> PlayResult {
     let rom = match find_rom(conn, rom_id) {
         Ok(rom) => rom,
         Err(refused) => return PlayResult::Done(refused),
@@ -309,6 +344,18 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
                         emulator(id).name
                     ),
                 );
+            }
+        }
+    }
+    if let catalog::Player::Libretro { core } = player {
+        let file = host.data_dir.join(READY_CORES_FILE);
+        let ready = std::fs::read_to_string(&file).unwrap_or_default();
+        if !has_core(&ready, core) {
+            if !core_ready {
+                return core_unchecked(core);
+            }
+            if let Err(err) = std::fs::write(&file, format!("{ready}{core}\n")) {
+                log::warn!("couldn't remember the {core} core: {err}");
             }
         }
     }
@@ -954,6 +1001,21 @@ pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asks_about_a_core_until_the_user_says_they_have_it() {
+        assert!(!has_core("", "mesen"));
+        assert!(has_core("fbneo\nmesen\n", "mesen"));
+        assert!(!has_core("mesen_hd\n", "mesen"));
+        let PlayResult::CoreUnchecked {
+            core, user_message, ..
+        } = core_unchecked("mesen")
+        else {
+            panic!("expected the core question");
+        };
+        assert_eq!(core, "mesen");
+        assert!(user_message.contains("mesen core"));
+    }
 
     #[test]
     fn names_the_core_to_download_when_retroarch_opened_for_storage_access() {

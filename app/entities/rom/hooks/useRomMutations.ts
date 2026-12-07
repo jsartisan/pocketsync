@@ -3,7 +3,13 @@ import { toast } from 'ui/components/Toast';
 
 import { queryKeys } from '@/shared/model/query-keys';
 import { EmulatorInstallError, installEmulatorWithProgress } from '@/shared/lib/install-emulator';
-import type { ApiResult, EmulatorMissing, PatchedRom, PlayResult } from '@/types/electron-api';
+import type {
+  ApiResult,
+  CoreUnchecked,
+  EmulatorMissing,
+  PatchedRom,
+  PlayResult,
+} from '@/types/electron-api';
 import type { Rom } from '@/types/rom';
 
 /** Every ROM write changes the list and the sidebar counts, so each one refetches both. */
@@ -73,9 +79,31 @@ class EmulatorMissingError extends Error {
   }
 }
 
+/** A RetroArch launch that waits for the user to say the game's core is downloaded. */
+class CoreUncheckedError extends Error {
+  constructor(result: CoreUnchecked) {
+    super(result.userMessage, { cause: result.error });
+  }
+}
+
 function unwrapPlay(result: PlayResult): void {
   if (!result.success && 'emulator' in result) throw new EmulatorMissingError(result);
+  if (!result.success && 'core' in result) throw new CoreUncheckedError(result);
   unwrap(result);
+}
+
+/** Plays the ROM after the user says RetroArch has its core, so Pocketsync stops asking. */
+function useCoreReadyPlayMutation() {
+  return useMutation({
+    mutationFn: async (romId: string) => unwrapPlay(await window.emulator.play(romId, true)),
+    onError: (error) => toast.error(error.message),
+    meta: { errorToast: false },
+  });
+}
+
+async function openRetroArch() {
+  const result = await window.emulator.open('retroarch');
+  if (!result.success) toast.error(result.userMessage ?? result.error);
 }
 
 type InstallAndPlay = { romId: string; emulator: EmulatorMissing['emulator'] };
@@ -102,11 +130,21 @@ function useInstallAndPlayMutation() {
  */
 export function usePlayRomMutation() {
   const installAndPlay = useInstallAndPlayMutation();
+  const coreReadyPlay = useCoreReadyPlayMutation();
   return useMutation({
     mutationFn: async (romId: string) => unwrapPlay(await window.emulator.play(romId)),
     onError: (error, romId) => {
       if (error instanceof EmulatorMissingError) {
         installAndPlay.mutate({ romId, emulator: error.emulator });
+        return;
+      }
+      if (error instanceof CoreUncheckedError) {
+        toast(error.message, {
+          id: `core-${romId}`,
+          duration: Infinity,
+          action: { label: 'I have it, play', onClick: () => coreReadyPlay.mutate(romId) },
+          cancel: { label: 'Open RetroArch', onClick: openRetroArch },
+        });
         return;
       }
       toast.error(error.message);

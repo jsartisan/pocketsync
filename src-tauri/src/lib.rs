@@ -483,12 +483,23 @@ fn emulator_host(app: &AppHandle) -> CommandResult<emulators::Host> {
 }
 
 #[tauri::command]
-async fn emulator_play(app: AppHandle, rom_id: String) -> CommandResult<emulators::PlayResult> {
+async fn emulator_play(
+    app: AppHandle,
+    rom_id: String,
+    core_ready: Option<bool>,
+) -> CommandResult<emulators::PlayResult> {
     let host = emulator_host(&app)?;
+    #[cfg(not(target_os = "android"))]
+    let _ = core_ready;
     #[cfg(target_os = "android")]
     let result = blocking(move || {
         with_db(&app.state::<Db>(), |conn| {
-            Ok(emulators::play_on_android(conn, &rom_id, &host))
+            Ok(emulators::play_on_android(
+                conn,
+                &rom_id,
+                &host,
+                core_ready.unwrap_or(false),
+            ))
         })
     })
     .await??;
@@ -518,6 +529,26 @@ fn emit_install_progress(
                 "total": progress.total,
             }),
         );
+    }
+}
+
+/// Opens the emulator's own app, for a step it needs before games run, such as getting cores.
+#[tauri::command]
+fn emulator_open(emulator_id: emulators::catalog::EmulatorId) -> api::ApiResult<()> {
+    #[cfg(target_os = "android")]
+    {
+        let Some(app) = emulators::catalog::emulator(emulator_id).android.as_ref() else {
+            return api::ApiResult::fail("no-app", "This emulator has no Android app.");
+        };
+        match emulators::android::plugin::open_app(&app.package) {
+            Ok(()) => api::ApiResult::ok(()),
+            Err(error) => api::ApiResult::fail(error.clone(), format!("Couldn't open it: {error}")),
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = emulator_id;
+        api::ApiResult::fail("not-android", "Open the emulator from your computer.")
     }
 }
 
@@ -1140,6 +1171,7 @@ pub fn run() {
             saves_resolve,
             emulator_play,
             emulator_install,
+            emulator_open,
             emulator_update,
             emulator_overview,
             install_game,

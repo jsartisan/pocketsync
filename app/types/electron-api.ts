@@ -151,14 +151,24 @@ export type EmulatorMissing = {
   emulator: { id: EmulatorId; name: string };
 };
 
-export type PlayResult = ApiResult<void> | EmulatorMissing;
+/** A RetroArch launch waiting on the user to say they downloaded the game's core. */
+export type CoreUnchecked = {
+  success: false;
+  error: 'core-unchecked';
+  userMessage: string;
+  core: string;
+};
+
+export type PlayResult = ApiResult<void> | EmulatorMissing | CoreUnchecked;
 
 export interface EmulatorApi {
   /**
    * Launches the ROM in its emulator. Fails with a `userMessage` the renderer shows as is, and
    * names the emulator when it isn't installed.
    */
-  play(romId: string): Promise<PlayResult>;
+  play(romId: string, coreReady?: boolean): Promise<PlayResult>;
+  /** Opens the emulator's own app, for a step it needs before games run. */
+  open(emulatorId: EmulatorId): Promise<ApiResult<void>>;
   /** Downloads the emulator's official build and installs it. Does nothing when it is installed. */
   install(emulatorId: EmulatorId): Promise<ApiResult<void>>;
   /** Replaces the installed emulator with its newest official build, or installs it when missing. */
