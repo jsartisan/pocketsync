@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
+import { installNativeBack } from '@pocketsync/native-feel/back';
 
 import { installTauriBridge } from './app/tauri/install-tauri-bridge';
 import { router } from './router';
@@ -27,6 +28,7 @@ if (window.crashReporting?.enabled) {
 initAppearance();
 initAppUpdates();
 initMediaProgress();
+installNativeBack({ history: router.history });
 
 const container = document.getElementById('app');
 if (!container) throw new Error('Missing #app root element');

@@ -1,0 +1,120 @@
+/* Touch screens get app behaviour, not web page behaviour: no grey tap flash, no
+   double-tap zoom delay, no pull-to-refresh or rubber band on the whole page, and no
+   long-press callout or text selection on controls. */
+@media (pointer: coarse) {
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  * {
+    touch-action: manipulation;
+  }
+
+  [role='button'],
+  [role='tab'],
+  [role='option'],
+  [role='menuitem'],
+  button,
+  img,
+  nav {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+/* Screen changes. The element marked .native-page moves; the rest of the window, such as
+   a tab bar, stays put. nativeViewTransition picks push, pop or fade for each change. */
+.native-page {
+  view-transition-name: native-page;
+}
+
+:root {
+  --native-push-duration: 320ms;
+  --native-push-easing: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root:active-view-transition-type(push, pop, fade) {
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* Push: the new screen slides in from the right edge over the old one, which drifts left and dims. */
+:root:active-view-transition-type(push) {
+  &::view-transition-old(native-page) {
+    animation: var(--native-push-duration) var(--native-push-easing) both native-recede;
+  }
+  &::view-transition-new(native-page) {
+    animation: var(--native-push-duration) var(--native-push-easing) both native-enter;
+  }
+}
+
+/* Pop: the reverse. The top screen slides off to the right and uncovers the one below. */
+:root:active-view-transition-type(pop) {
+  &::view-transition-old(native-page) {
+    z-index: 1;
+    animation: var(--native-push-duration) var(--native-push-easing) both native-exit;
+  }
+  &::view-transition-new(native-page) {
+    animation: var(--native-push-duration) var(--native-push-easing) both native-return;
+  }
+}
+
+/* Fade through, Material's motion for switching between top-level screens such as tabs. */
+:root:active-view-transition-type(fade) {
+  &::view-transition-old(native-page) {
+    animation: 90ms ease-in both native-fade-out;
+  }
+  &::view-transition-new(native-page) {
+    animation: 210ms 90ms var(--native-push-easing) both native-fade-in;
+  }
+}
+
+@keyframes native-enter {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes native-recede {
+  from {
+    transform: none;
+    filter: brightness(1);
+  }
+  to {
+    transform: translateX(-25%);
+    filter: brightness(0.85);
+  }
+}
+
+@keyframes native-exit {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes native-return {
+  from {
+    transform: translateX(-25%);
+    filter: brightness(0.85);
+  }
+}
+
+@keyframes native-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes native-fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

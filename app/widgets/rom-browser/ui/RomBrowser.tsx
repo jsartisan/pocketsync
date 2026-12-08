@@ -4,6 +4,7 @@ import { Modal } from 'ui/components/Modal';
 import { Dialog } from 'ui/components/Dialog';
 import { useIsMobile } from 'ui/hooks/useIsMobile';
 import { Alert, AlertDescription } from 'ui/components/Alert';
+import { haptic } from '@pocketsync/native-feel/haptics';
 import { Outlet, useChildMatches, useNavigate } from '@tanstack/react-router';
 
 import type { Rom } from '@/types/rom';
@@ -145,6 +146,11 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
   const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
   const handleClearSelection = () => setSelectedIds([]);
+  const handleSelectionChange = (ids: string[]) => {
+    // A long press starts selecting on a phone; a tap from the motor confirms it, as in native lists.
+    if (isMobile && selectedIds.length === 0 && ids.length > 0) haptic();
+    setSelectedIds(ids);
+  };
   const handleOpenRom = (romId: string) => {
     setSelectedIds([]);
     void navigate(gameRoute(shelf, scope, romId));
@@ -225,7 +231,7 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
                 layout={layout}
                 loading={isPending}
                 selectedIds={selectedIds}
-                onSelectionChange={setSelectedIds}
+                onSelectionChange={handleSelectionChange}
                 stateOf={stateOf}
                 onOpen={handleOpenRom}
               />

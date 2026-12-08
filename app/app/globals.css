@@ -5,6 +5,7 @@
 @import '@fontsource-variable/dm-sans';
 @import '../../packages/ui/styles/globals.css';
 @import './themes.css';
+@import '../packages/native-feel/src/native-feel.css';
 
 @source '../../packages/ui/';
 
@@ -52,31 +53,5 @@
 @supports (animation-timeline: scroll()) {
   .scroll-reveal {
     opacity: 0;
-  }
-}
-
-/* Touch screens get app behaviour, not web page behaviour: no grey tap flash, no
-   double-tap zoom delay, no pull-to-refresh or rubber band on the whole page, and no
-   long-press callout or text selection on controls. */
-@media (pointer: coarse) {
-  html,
-  body {
-    overscroll-behavior: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  * {
-    touch-action: manipulation;
-  }
-
-  [role='button'],
-  [role='tab'],
-  [role='option'],
-  [role='menuitem'],
-  button,
-  img,
-  nav {
-    -webkit-touch-callout: none;
-    user-select: none;
   }
 }
