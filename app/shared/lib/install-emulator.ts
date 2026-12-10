@@ -1,6 +1,7 @@
 import { toast } from 'ui/components/Toast';
 
 import type { EmulatorId } from '@/types/emulator';
+import type { ApiResult } from '@/types/electron-api';
 
 const MB = 1024 * 1024;
 
@@ -21,38 +22,69 @@ const STEP_TEXT: Record<EmulatorInstallStep, { running: string; done: string }> 
   update: { running: 'Updating', done: 'updated' },
 };
 
-/**
- * Installs or updates the emulator with a toast that names it and shows the download as it runs.
- * Throws the backend's message when it fails.
- */
-export async function installEmulatorWithProgress(
-  emulator: { id: EmulatorId; name: string },
-  step: EmulatorInstallStep = 'install'
-) {
-  const toastId = `install-${emulator.id}`;
-  const title = `${STEP_TEXT[step].running} ${emulator.name}…`;
+type InstallToast = {
+  toastId: string;
+  title: string;
+  doneMessage: string;
+  onProgress: (report: (received: number, total: number | null) => void) => () => void;
+  run: () => Promise<ApiResult<void>>;
+};
+
+/** Runs an install with a toast that shows the download as it runs. Throws the backend's message. */
+async function installWithToast({ toastId, title, doneMessage, onProgress, run }: InstallToast) {
   toast.loading(title, { id: toastId, description: 'Starting download' });
-  const unsubscribe = window.emulator.onInstallProgress(({ emulatorId, received, total }) => {
-    if (emulatorId !== emulator.id) return;
+  const unsubscribe = onProgress((received, total) => {
     toast.loading(title, { id: toastId, description: describeProgress(received, total) });
   });
   try {
-    const result = await window.emulator[step](emulator.id);
+    const result = await run();
     if (!result.success && result.error === 'opened-play-store') {
       const message = result.userMessage ?? result.error;
       toast.info(message, { id: toastId, description: undefined });
       throw new EmulatorInstallError(message);
     }
     if (!result.success) throw new Error(result.userMessage ?? result.error);
-    toast.success(`${emulator.name} ${STEP_TEXT[step].done}.`, {
-      id: toastId,
-      description: undefined,
-    });
+    toast.success(doneMessage, { id: toastId, description: undefined });
   } catch (error) {
+    if (error instanceof EmulatorInstallError) throw error;
     const message = error instanceof Error ? error.message : String(error);
     toast.error(message, { id: toastId, description: undefined });
     throw new EmulatorInstallError(message, { cause: error });
   } finally {
     unsubscribe();
   }
+}
+
+/**
+ * Installs or updates the emulator with a toast that names it and shows the download as it runs.
+ * Throws the backend's message when it fails.
+ */
+export function installEmulatorWithProgress(
+  emulator: { id: EmulatorId; name: string },
+  step: EmulatorInstallStep = 'install'
+) {
+  return installWithToast({
+    toastId: `install-${emulator.id}`,
+    title: `${STEP_TEXT[step].running} ${emulator.name}…`,
+    doneMessage: `${emulator.name} ${STEP_TEXT[step].done}.`,
+    onProgress: (report) =>
+      window.emulator.onInstallProgress(({ emulatorId, received, total }) => {
+        if (emulatorId === emulator.id) report(received, total);
+      }),
+    run: () => window.emulator[step](emulator.id),
+  });
+}
+
+/** Installs an app from the Apps tab with the same progress toast. */
+export function installAppWithProgress(app: { id: string; name: string }) {
+  return installWithToast({
+    toastId: `install-app-${app.id}`,
+    title: `Installing ${app.name}…`,
+    doneMessage: `${app.name} installed.`,
+    onProgress: (report) =>
+      window.apps.onInstallProgress(({ appId, received, total }) => {
+        if (appId === app.id) report(received, total);
+      }),
+    run: () => window.apps.install(app.id),
+  });
 }

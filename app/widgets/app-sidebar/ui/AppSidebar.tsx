@@ -2,8 +2,8 @@ import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import {
+  IconApps,
   IconBrandGithub,
-  IconCpu,
   IconDeviceGamepad2,
   IconFilterStar,
   IconFolder,
@@ -71,9 +71,9 @@ export function AppSidebar() {
             <span className="box-trim">Master library</span>
             <SidebarCount count={counts.master} />
           </LinkButton>
-          <SidebarNavLink to="/emulators">
-            <Icon icon={IconCpu} size="sm" />
-            <span className="box-trim">Emulators</span>
+          <SidebarNavLink to="/apps">
+            <Icon icon={IconApps} size="sm" />
+            <span className="box-trim">Apps</span>
           </SidebarNavLink>
         </SidebarGroup>
         {devices.length > 0 ? (

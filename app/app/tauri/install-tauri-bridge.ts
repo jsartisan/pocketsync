@@ -18,6 +18,7 @@ import type {
   RomImportResult,
   SyncStatus,
 } from '@/types/electron-api';
+import type { AppInstallProgress, AppStatus } from '@/types/app';
 import type { MediaDownloadStatus, SteamGridDbKeySource } from '@/types/media';
 import type {
   LastOrganize,
@@ -218,6 +219,13 @@ export function installTauriBridge() {
       subscribe<EmulatorInstallProgress>('emulator:install-progress', callback),
     systemFiles: () => invoke<SystemFiles[]>('system_files_status'),
     addSystemFiles: () => invoke<ApiResult<AddSystemFilesResult | null>>('system_files_add'),
+  };
+
+  window.apps = {
+    overview: () => invoke<AppStatus[]>('apps_overview'),
+    install: (appId) => invoke<ApiResult<void>>('app_install', { appId }),
+    onInstallProgress: (callback) =>
+      subscribe<AppInstallProgress>('app:install-progress', callback),
   };
 
   window.ra = {

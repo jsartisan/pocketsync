@@ -8,6 +8,7 @@ import type {
   EmulatorsOverview,
   SystemFiles,
 } from './emulator';
+import type { AppInstallProgress, AppStatus } from './app';
 import type { Rom, RomDatabaseStats } from './rom';
 import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import { AppSettings, RetroAchievementsConfig } from './settings';
@@ -180,6 +181,15 @@ export interface EmulatorApi {
   systemFiles(): Promise<SystemFiles[]>;
   /** Asks for files and copies each into its place in the library's bios folder. `null` when cancelled. */
   addSystemFiles(): Promise<ApiResult<AddSystemFilesResult | null>>;
+}
+
+export interface AppsApi {
+  /** The frontends, ports, drivers and PC game apps for this device, and which are installed. */
+  overview(): Promise<AppStatus[]>;
+  /** Downloads the app's newest release from GitHub and installs it. */
+  install(appId: string): Promise<ApiResult<void>>;
+  /** Download progress while `install` runs. */
+  onInstallProgress(callback: (progress: AppInstallProgress) => void): () => void;
 }
 
 export interface RetroAchievementsApi {
