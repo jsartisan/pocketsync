@@ -160,6 +160,12 @@ fn place(name: &str) -> Option<Placement> {
     if lower.ends_with(".zip") {
         return Some(Placement::FirmwareZip);
     }
+    library_place(name).map(Placement::File)
+}
+
+/// Where a BIOS or key file belongs inside the bios folder, by its name alone: `prod.keys` goes to
+/// `switch/prod.keys`, `scph5501.bin` stays at the top.
+pub(crate) fn library_place(name: &str) -> Option<String> {
     let named = requirements()
         .values()
         .flatten()
@@ -167,15 +173,15 @@ fn place(name: &str) -> Option<Placement> {
         .find(|pattern| glob_matches(split(pattern).1, name));
     if let Some(pattern) = named {
         let (dir, _) = split(pattern);
-        return Some(Placement::File(if dir.is_empty() {
+        return Some(if dir.is_empty() {
             name.to_string()
         } else {
             format!("{dir}/{name}")
-        }));
+        });
     }
     crate::organize::BIOS_FILES
-        .contains(&lower.as_str())
-        .then(|| Placement::File(name.to_string()))
+        .contains(&name.to_lowercase().as_str())
+        .then(|| name.to_string())
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]

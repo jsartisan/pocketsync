@@ -282,35 +282,8 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
             "Install this game on your phone first, then play it.",
         );
     };
-    let app = emulator(id)
-        .android
-        .as_ref()
-        .expect("installed apps have an Android entry");
-    if let Some(spec) = &app.system_files {
-        let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
-        let local_root = installs::local_root(&host.home_dir);
-        match give_system_files(spec, &library_root, &local_root) {
-            Ok(()) => {}
-            Err(SystemFilesError::Missing(files)) => {
-                return PlayResult::fail(
-                    "missing-system-files",
-                    format!(
-                        "{name} needs {files} from your library's bios folder to open games. Add it in System files with your library drive plugged in, then tap Play again.",
-                        name = emulator(id).name,
-                        files = files.join(" and "),
-                    ),
-                );
-            }
-            Err(SystemFilesError::Copy(error)) => {
-                return PlayResult::fail(
-                    error.clone(),
-                    format!(
-                        "Couldn't give {} your system files: {error}",
-                        emulator(id).name
-                    ),
-                );
-            }
-        }
+    if let Err((error, message)) = give_app_system_files(conn, id, host) {
+        return PlayResult::fail(error, format!("{message}, then tap Play again."));
     }
     let core_file = match player {
         catalog::Player::Libretro { core } => {
@@ -386,6 +359,64 @@ fn ensure_android_core(core: &str, file: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Gives the Android app that plays `system` the system files it reads from its own folder, such
+/// as Eden's keys and firmware, so its first game opens. Elsewhere emulators read the library's
+/// bios folder, so there is nothing to give.
+pub fn give_system_files(conn: &Connection, system: &str, host: &Host) -> ApiResult<()> {
+    if !cfg!(target_os = "android") {
+        return ApiResult::ok(());
+    }
+    let Some(player) = catalog::player(catalog::Platform::Android, system) else {
+        return ApiResult::ok(());
+    };
+    match give_app_system_files(conn, player.emulator(), host) {
+        Ok(()) => ApiResult::ok(()),
+        Err((error, message)) => failure(error, format!("{message}, then set it up again.")),
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn give_app_system_files(
+    _conn: &Connection,
+    _id: EmulatorId,
+    _host: &Host,
+) -> Result<(), (String, String)> {
+    unreachable!("only Android apps read system files from their own folder")
+}
+
+/// The error code and the start of the message, which each caller ends with its next step.
+#[cfg(target_os = "android")]
+fn give_app_system_files(
+    conn: &Connection,
+    id: EmulatorId,
+    host: &Host,
+) -> Result<(), (String, String)> {
+    let Some(spec) = emulator(id)
+        .android
+        .as_ref()
+        .and_then(|app| app.system_files.as_ref())
+    else {
+        return Ok(());
+    };
+    let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
+    let local_root = installs::local_root(&host.home_dir);
+    let name = &emulator(id).name;
+    match give_system_files_to(spec, &library_root, &local_root) {
+        Ok(()) => Ok(()),
+        Err(SystemFilesError::Missing(files)) => Err((
+            "missing-system-files".to_string(),
+            format!(
+                "{name} needs {files} from your library's bios folder to open games. Add it in System files with your library drive plugged in",
+                files = files.join(" and "),
+            ),
+        )),
+        Err(SystemFilesError::Copy(error)) => Err((
+            error.clone(),
+            format!("Couldn't give {name} your system files: {error}"),
+        )),
+    }
+}
+
 #[cfg(target_os = "android")]
 enum SystemFilesError {
     /// Required files neither the library nor the phone has.
@@ -396,7 +427,7 @@ enum SystemFilesError {
 /// Copies the system files an app reads from its own folder: from the library's bios folder to
 /// the phone's, then into the app. With the library drive unplugged, the phone's copies go in.
 #[cfg(target_os = "android")]
-fn give_system_files(
+fn give_system_files_to(
     spec: &catalog::AppSystemFiles,
     library_root: &str,
     local_root: &str,

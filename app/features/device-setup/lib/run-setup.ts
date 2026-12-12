@@ -25,7 +25,8 @@ function setPhase(run: SystemRun, phase: SystemRunPhase) {
 }
 
 /**
- * Installs each picked system's emulator, RetroArch core and games, one system at a time. A system
+ * Installs each picked system's emulator, RetroArch core and games, then gives the emulator its
+ * keys and BIOS files, one system at a time. A system
  * that fails keeps its message and the rest carry on, so one missing download doesn't stop setup.
  */
 export async function runSetup({ systems, games, acceptButton, installedIds }: SetupInput) {
@@ -76,5 +77,7 @@ async function setUpSystem(
     setPhase(run, { kind: 'games', done, total: roms.length });
     check(await window.emulator.installGame(rom.id));
   }
+  setPhase(run, { kind: 'files', emulator: emulator.name });
+  check(await window.emulator.giveSystemFiles(system.system));
   setPhase(run, { kind: 'ready', games: roms.length });
 }
