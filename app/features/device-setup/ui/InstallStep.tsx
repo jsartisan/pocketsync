@@ -1,8 +1,8 @@
-import { LinkButton } from 'ui/components/LinkButton';
+import { Button } from 'ui/components/Button';
 
 import { StepHeader } from './StepHeader';
 import { SystemRunRow } from './SystemRunRow';
-import { isFinished, type SystemRun } from '../model/setup-store';
+import { backToHome, isFinished, type SystemRun } from '../model/setup-store';
 
 export type InstallStepProps = {
   deviceName: string;
@@ -35,9 +35,9 @@ export function InstallStep({ deviceName, runs, running }: InstallStepProps) {
       </div>
       {done ? (
         <div className="mt-auto flex justify-end border-t py-4">
-          <LinkButton to="/$shelf" params={{ shelf: 'library' }} size="lg" className="min-w-40">
-            Go to library
-          </LinkButton>
+          <Button size="lg" className="min-w-40" onPress={backToHome}>
+            Done
+          </Button>
         </div>
       ) : null}
     </>

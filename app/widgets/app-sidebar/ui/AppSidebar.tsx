@@ -3,14 +3,13 @@ import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import {
   IconApps,
+  IconBooks,
   IconBrandGithub,
   IconDeviceGamepad2,
+  IconDeviceLaptop,
   IconFilterStar,
-  IconFolder,
-  IconFolders,
   IconMoon,
   IconSun,
-  IconWand,
 } from '@tabler/icons-react';
 import {
   Sidebar,
@@ -50,8 +49,9 @@ export function AppSidebar() {
         <SidebarGroup className="flex flex-col gap-0.5">
           {canSetUpThisDevice() ? (
             <SidebarNavLink to="/setup">
-              <Icon icon={IconWand} size="sm" />
+              <Icon icon={IconDeviceLaptop} size="sm" />
               <span className="box-trim">This Device</span>
+              <SidebarCount count={counts.device} />
             </SidebarNavLink>
           ) : null}
           <LinkButton
@@ -60,19 +60,9 @@ export function AppSidebar() {
             variant="ghost"
             className={sidebarNavLinkStyles}
           >
-            <Icon icon={IconFolder} size="sm" />
+            <Icon icon={IconBooks} size="sm" />
             <span className="box-trim">Library</span>
             <SidebarCount count={counts.library} />
-          </LinkButton>
-          <LinkButton
-            to="/$shelf"
-            params={{ shelf: 'master' }}
-            variant="ghost"
-            className={sidebarNavLinkStyles}
-          >
-            <Icon icon={IconFolders} size="sm" />
-            <span className="box-trim">Master library</span>
-            <SidebarCount count={counts.master} />
           </LinkButton>
           <SidebarNavLink to="/apps">
             <Icon icon={IconApps} size="sm" />

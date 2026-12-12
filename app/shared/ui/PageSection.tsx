@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 
-export type AppSectionProps = {
+export type PageSectionProps = {
   title: string;
   description: string;
   children: ReactNode;
 };
 
-/** A titled group of the Apps tab. */
-export function AppSection({ title, description, children }: AppSectionProps) {
+/** A titled group of a page, such as a section of Apps or This Device. */
+export function PageSection({ title, description, children }: PageSectionProps) {
   return (
     <section className="flex flex-col gap-3">
       <header>

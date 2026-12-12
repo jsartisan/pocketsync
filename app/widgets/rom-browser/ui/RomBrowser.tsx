@@ -77,12 +77,12 @@ function scopeText(shelf: Shelf, scope: RomBrowserScope) {
         label: `ROMs in ${scope.collection.name}`,
       };
     case 'all':
-      return shelf === 'library'
+      return shelf === 'device'
         ? {
             placeholder: `Search this ${thisDeviceName()}`,
             label: `ROMs on this ${thisDeviceName()}`,
           }
-        : { placeholder: 'Search the master library', label: 'ROMs in the master library' };
+        : { placeholder: 'Search the library', label: 'ROMs in the library' };
   }
 }
 
@@ -131,10 +131,10 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const missingRoms =
-    shelf === 'master'
+    shelf === 'library'
       ? allRoms.filter((rom) => !rom.filePathExists && !rom.volumeDisconnected)
       : [];
-  const driveUnplugged = shelf === 'master' && allRoms.some((rom) => rom.volumeDisconnected);
+  const driveUnplugged = shelf === 'library' && allRoms.some((rom) => rom.volumeDisconnected);
   const scoped = romsInScope(allRoms, scope);
   const { roms, size, total } = filterRoms(
     favoritesOnly ? scoped.filter((rom) => rom.favorite) : scoped,
@@ -216,11 +216,12 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
         {driveUnplugged ? (
           <Alert variant="warning" appearance="tinted" className="mx-5 mb-2 w-auto max-md:mx-3">
             <AlertDescription>
-              Your library drive isn&apos;t connected. Plug it in to install games.
+              Your library drive is unplugged. Games on this {thisDeviceName()} still play. Plug it
+              in to add more.
             </AlertDescription>
           </Alert>
         ) : null}
-        {shelf === 'library' && !isPending && allRoms.length === 0 ? (
+        {shelf === 'device' && !isPending && allRoms.length === 0 ? (
           <NothingInstalled />
         ) : (
           <>

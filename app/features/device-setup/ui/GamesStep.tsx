@@ -1,6 +1,7 @@
 import { RadioCard, RadioCardGroup } from 'ui/components/RadioCardGroup';
 
 import { formatBytes } from '@/utils/number.utils';
+import { getSystemDisplayName } from '@/utils/systems';
 
 import { StepHeader } from './StepHeader';
 import { StepFooter } from './StepFooter';
@@ -13,7 +14,7 @@ const CHOICES: { value: GamesChoice; title: string; body: string }[] = [
   {
     value: 'later',
     title: 'Pick later',
-    body: 'Set up the emulators now and install games from the master library.',
+    body: 'Set up the emulators now and install games from the library.',
   },
 ];
 
@@ -25,18 +26,24 @@ export type GamesStepProps = {
   systems: SetupSystem[];
   choice: GamesChoice;
   freeBytes: number | null;
+  onBack: () => void;
   onStart: () => void;
 };
 
 /** How many of the picked systems' games to copy onto this device. */
-export function GamesStep({ deviceName, systems, choice, freeBytes, onStart }: GamesStepProps) {
+export function GamesStep({
+  deviceName,
+  systems,
+  choice,
+  freeBytes,
+  onBack,
+  onStart,
+}: GamesStepProps) {
+  const which = systems.length === 1 ? `${getSystemDisplayName(systems[0].system)} ` : '';
   const needed = bytesToCopy(systems, choice);
   const tooBig = freeBytes !== null && needed > freeBytes;
   const handleChange = (value: string) => {
     if (isGamesChoice(value)) setupStore.games = value;
-  };
-  const handleBack = () => {
-    setupStore.step = 'buttons';
   };
   const free = freeBytes === null ? '' : `${formatBytes(freeBytes)} free on this ${deviceName}. `;
   const summary = tooBig
@@ -45,9 +52,9 @@ export function GamesStep({ deviceName, systems, choice, freeBytes, onStart }: G
   return (
     <>
       <StepHeader
-        title={`Which games go on this ${deviceName}?`}
+        title={`Which ${which}games go on this ${deviceName}?`}
         description="Games play from this copy, even with the library drive unplugged."
-        onBack={handleBack}
+        onBack={onBack}
       />
       <RadioCardGroup
         aria-label="Games to install"
