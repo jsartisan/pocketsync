@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds RetroArch for Android with Pocketsync's patch: it takes a core passed in the LIBRETRO
-# intent extra from shared storage and copies it into its own cores folder, so Pocketsync can hand
+# Builds RetroArch for Android with Pokketsync's patch: it takes a core passed in the LIBRETRO
+# intent extra from shared storage and copies it into its own cores folder, so Pokketsync can hand
 # cores over. Upstream: https://github.com/libretro/RetroArch/pull/18402.
 #
 # Usage: retroarch/android/build.sh <output.apk>

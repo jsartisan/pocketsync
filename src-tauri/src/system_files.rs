@@ -183,7 +183,7 @@ fn place(name: &str) -> Option<Placement> {
 pub struct AddResult {
     /// Paths inside the bios folder that were written.
     pub added: Vec<String>,
-    /// Picked files Pocketsync didn't recognise, by name.
+    /// Picked files Pokketsync didn't recognise, by name.
     pub unrecognised: Vec<String>,
 }
 

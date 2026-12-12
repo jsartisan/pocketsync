@@ -1,6 +1,6 @@
 import type { SystemCode } from './system';
 
-/** An emulator Pocketsync launches games in and can install. */
+/** An emulator Pokketsync launches games in and can install. */
 export type EmulatorId =
   | 'retroarch'
   | 'ppsspp'
@@ -14,7 +14,7 @@ export type EmulatorId =
 
 /**
  * Whether an emulator is ready on this device. `update-available`: installed, with a newer official
- * release to install. `unavailable`: Pocketsync can't install it here yet.
+ * release to install. `unavailable`: Pokketsync can't install it here yet.
  */
 export type EmulatorState = 'installed' | 'update-available' | 'missing' | 'unavailable';
 

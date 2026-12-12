@@ -1,5 +1,5 @@
 import { createHashHistory, createRouter } from '@tanstack/react-router';
-import { nativeViewTransition } from '@pocketsync/native-feel/transitions';
+import { nativeViewTransition } from '@pokketsync/native-feel/transitions';
 
 import { importRoute } from './routes/import';
 import { shelfRoute } from './routes/shelf';

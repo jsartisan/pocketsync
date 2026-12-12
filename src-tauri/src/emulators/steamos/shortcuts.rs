@@ -1,6 +1,6 @@
 use super::vdf::{self, VdfMap, VdfValue};
 
-/// Marks the shortcuts Pocketsync owns, so a rerun replaces them and leaves the user's own alone.
+/// Marks the shortcuts Pokketsync owns, so a rerun replaces them and leaves the user's own alone.
 pub const POCKETSYNC_TAG: &str = "Pocketsync";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -53,7 +53,7 @@ fn to_entry(shortcut: &SteamShortcut) -> VdfMap {
     ]
 }
 
-/// Replaces Pocketsync's shortcuts in a shortcuts.vdf, keeping every other entry in order.
+/// Replaces Pokketsync's shortcuts in a shortcuts.vdf, keeping every other entry in order.
 pub fn merge_shortcuts(
     current: Option<&[u8]>,
     shortcuts: &[SteamShortcut],

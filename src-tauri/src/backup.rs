@@ -95,7 +95,7 @@ fn validate_db(path: &Path) -> Result<(), String> {
         )
         .map_err(io_err)?;
     if !has_roms {
-        return Err("Not a valid Pocketsync database backup".into());
+        return Err("Not a valid Pokketsync database backup".into());
     }
     Ok(())
 }
@@ -131,7 +131,7 @@ fn with_database_closed(
 }
 
 /// Replaces the library with the `romie.db` inside a backup zip, after checking it is a sound
-/// Pocketsync database. The current files are moved aside and put back if the copy fails.
+/// Pokketsync database. The current files are moved aside and put back if the copy fails.
 pub fn restore_from_zip(
     conn: &mut Connection,
     db_path: &Path,
@@ -246,7 +246,7 @@ mod tests {
         write_zip(&zip, &[("backup/romie.db".into(), plain)]).unwrap();
         assert_eq!(
             restore_from_zip(&mut conn, &path, &zip),
-            Err("Not a valid Pocketsync database backup".into())
+            Err("Not a valid Pokketsync database backup".into())
         );
         assert_eq!(get(&conn).as_deref(), Some("/kept"));
     }

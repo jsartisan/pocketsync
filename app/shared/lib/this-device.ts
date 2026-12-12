@@ -1,4 +1,4 @@
-/** What to call the machine Pocketsync runs on, as in "On this Mac". */
+/** What to call the machine Pokketsync runs on, as in "On this Mac". */
 export function thisDeviceName() {
   const agent = navigator.userAgent;
   if (/Android/i.test(agent)) return 'phone';

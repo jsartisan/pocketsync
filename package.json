@@ -1,16 +1,16 @@
 {
-  "name": "pocketsync",
-  "productName": "Pocketsync",
+  "name": "pokketsync",
+  "productName": "Pokketsync",
   "version": "0.9.0-rc.4",
   "description": "Sets up retro handhelds from one master library",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jsartisan/pocketsync.git"
+    "url": "https://github.com/jsartisan/pokketsync.git"
   },
   "bugs": {
-    "url": "https://github.com/jsartisan/pocketsync/issues"
+    "url": "https://github.com/jsartisan/pokketsync/issues"
   },
-  "homepage": "https://github.com/jsartisan/pocketsync#readme",
+  "homepage": "https://github.com/jsartisan/pokketsync#readme",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "tauri": "tauri",

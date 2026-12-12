@@ -1,6 +1,6 @@
 # Installation
 
-Pocketsync runs on macOS, Windows and Linux. Download the latest release from the [GitHub releases page](https://github.com/jsartisan/pocketsync/releases) and grab the right file for your system.
+Pokketsync runs on macOS, Windows and Linux. Download the latest release from the [GitHub releases page](https://github.com/jsartisan/pokketsync/releases) and grab the right file for your system.
 
 ## System requirements
 
@@ -10,7 +10,7 @@ Pocketsync runs on macOS, Windows and Linux. Download the latest release from th
 
 ## Downloads
 
-**macOS**: download the `.dmg` file for your Mac (`aarch64` for Apple Silicon, `x64` for Intel), open it, and drag Pocketsync to your Applications folder.
+**macOS**: download the `.dmg` file for your Mac (`aarch64` for Apple Silicon, `x64` for Intel), open it, and drag Pokketsync to your Applications folder.
 
 **Windows**: download the `.exe` installer (or the `.msi` package) and run it.
 
@@ -23,8 +23,8 @@ That's it. No setup wizard, no account required.
 
 ## First Launch
 
-When you open Pocketsync for the first time you'll have an empty library. Head over to [Importing ROMs](/getting-started/importing-roms) to get your games in, or jump straight to the [Quick Start](/getting-started/quick-start) for a full walkthrough.
+When you open Pokketsync for the first time you'll have an empty library. Head over to [Importing ROMs](/getting-started/importing-roms) to get your games in, or jump straight to the [Quick Start](/getting-started/quick-start) for a full walkthrough.
 
 ## Updates
 
-Pocketsync doesn't update itself yet. Grab the latest version from the [releases page](https://github.com/jsartisan/pocketsync/releases) and install it over the old one. Your library and settings are kept.
+Pokketsync doesn't update itself yet. Grab the latest version from the [releases page](https://github.com/jsartisan/pokketsync/releases) and install it over the old one. Your library and settings are kept.

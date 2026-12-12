@@ -31,7 +31,7 @@ import { TagsSection } from './TagsSection';
 import { SystemsSection } from './SystemsSection';
 import { useNavData } from '../model/nav-data';
 
-const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
+const ISSUES_URL = 'https://github.com/jsartisan/pokketsync/issues';
 
 export function AppSidebar() {
   const { shelf, counts, devices, systems, tags, collections } = useNavData();
@@ -127,12 +127,12 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter className="flex-row items-center gap-1 px-3">
         <span className="font-logo text-muted-foreground grow text-3xl leading-none select-none">
-          Pocketsync
+          Pokketsync
         </span>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Pocketsync on GitHub"
+          aria-label="Pokketsync on GitHub"
           onPress={handleOpenIssues}
         >
           <Icon icon={IconBrandGithub} size="sm" />

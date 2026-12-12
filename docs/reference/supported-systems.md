@@ -1,6 +1,6 @@
 # Supported Systems
 
-These are the systems Pocketsync can identify and organize. Whether a system can be synced to your device depends on your firmware profile, check [Supported Devices](/devices/supported-devices) for per-device details.
+These are the systems Pokketsync can identify and organize. Whether a system can be synced to your device depends on your firmware profile, check [Supported Devices](/devices/supported-devices) for per-device details.
 
 | System                                | Formats                                        |
 | ------------------------------------- | ---------------------------------------------- |
@@ -30,6 +30,6 @@ These are the systems Pocketsync can identify and organize. Whether a system can
 
 Any of these can also be imported inside a `.zip` or `.7z` archive, as long as the archive holds a single ROM. Archives are copied to your device as-is, so whether a game loads depends on the emulator. If a compressed game doesn't load on your device, try the uncompressed file.
 
-**PlayStation** isn't supported yet. Most PlayStation games are multi-file (`.cue` + `.bin`) or multi-disc, which Pocketsync can't import correctly yet.
+**PlayStation** isn't supported yet. Most PlayStation games are multi-file (`.cue` + `.bin`) or multi-disc, which Pokketsync can't import correctly yet.
 
 **Nintendo DS** hashing for RetroAchievements identification is currently turned off. DS games still import, but won't be matched against the RA database.

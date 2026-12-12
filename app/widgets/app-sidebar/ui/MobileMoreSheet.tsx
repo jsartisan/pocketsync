@@ -9,7 +9,7 @@ import { MobileNavSheet } from './MobileNavSheet';
 import { mobileNavActions } from '../model/mobile-nav-store';
 import { mobileNavRowStyles } from '../lib/mobile-nav-row';
 
-const ISSUES_URL = 'https://github.com/jsartisan/pocketsync/issues';
+const ISSUES_URL = 'https://github.com/jsartisan/pokketsync/issues';
 
 export type MobileMoreSheetProps = {
   isOpen: boolean;
@@ -38,7 +38,7 @@ export function MobileMoreSheet({ isOpen }: MobileMoreSheetProps) {
         </Button>
         <Button variant="ghost" className={mobileNavRowStyles} onPress={handleOpenIssues}>
           <Icon icon={IconBrandGithub} size="md" />
-          Pocketsync on GitHub
+          Pokketsync on GitHub
         </Button>
       </div>
     </MobileNavSheet>

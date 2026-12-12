@@ -7,7 +7,7 @@
 3. Under **Tags to Sync**, select one or more tags, these are the games that will be copied.
 4. Click **Start Sync**.
 
-Pocketsync shows live progress as it copies files. You can cancel mid-sync if needed and it'll stop cleanly. When it's done, Pocketsync also cleans up macOS junk files (`.DS_Store`, `._*`) on the card.
+Pokketsync shows live progress as it copies files. You can cancel mid-sync if needed and it'll stop cleanly. When it's done, Pokketsync also cleans up macOS junk files (`.DS_Store`, `._*`) on the card.
 
 ## Sync options
 
@@ -15,11 +15,11 @@ Pocketsync shows live progress as it copies files. You can cancel mid-sync if ne
 
 **Simplify filenames**: copies files using the game's display name instead of the original filename. So instead of `Super Metroid (Japan, USA) (En,Ja).sfc` you'd get `Super Metroid.sfc`. Purely cosmetic, this only affects how the name looks in your device's menu.
 
-**Verify files after copy**: after copying each file, Pocketsync checks the copy against the original to make sure it transferred correctly. Slower, but catches any bad copies. Good to run occasionally or if you're using a finicky SD card.
+**Verify files after copy**: after copying each file, Pokketsync checks the copy against the original to make sure it transferred correctly. Slower, but catches any bad copies. Good to run occasionally or if you're using a finicky SD card.
 
 ## Understanding sync results
 
-After a sync completes, Pocketsync shows a summary:
+After a sync completes, Pokketsync shows a summary:
 
 - **Copied**: files that were successfully transferred
 - **Skipped**: files that were skipped, with a reason for each:

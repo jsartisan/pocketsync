@@ -57,7 +57,7 @@
     "es-de": {
       "name": "ES-DE",
       "kind": "frontend",
-      "description": "The launcher Pocketsync's Android and Steam Deck profiles lay games out for. The Android version is sold through the developer's Patreon.",
+      "description": "The launcher Pokketsync's Android and Steam Deck profiles lay games out for. The Android version is sold through the developer's Patreon.",
       "homepage": "https://es-de.org",
       "android": {
         "package": "org.es_de.frontend",

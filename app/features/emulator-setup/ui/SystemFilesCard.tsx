@@ -19,7 +19,7 @@ import { SystemFileRow } from './SystemFileRow';
 
 /**
  * The BIOS, keys and firmware the library's systems need. Files the user picks are copied into the
- * library's bios folder, where Pocketsync hands them to each emulator.
+ * library's bios folder, where Pokketsync hands them to each emulator.
  */
 export function SystemFilesCard() {
   const { data: systems = [] } = useSystemFilesQuery();

@@ -371,7 +371,7 @@ pub mod android {
 
     pub fn pick_folder(_app: &AppHandle) -> Result<Option<PathBuf>, String> {
         if !request_all_files_access()? {
-            return Err("Pocketsync needs All files access to read your library. Turn it on for Pocketsync, then pick the folder again.".into());
+            return Err("Pokketsync needs All files access to read your library. Turn it on for Pokketsync, then pick the folder again.".into());
         }
         let picked: PickedFolder = call("pickFolder", ())?;
         let Some(uri) = picked.uri else {
@@ -382,7 +382,7 @@ pub mod android {
         })?;
         super::metadata(&path).map_err(|err| {
             format!(
-                "Pocketsync can't open {}: {err} Check the drive is still plugged into the phone, then pick the folder again.",
+                "Pokketsync can't open {}: {err} Check the drive is still plugged into the phone, then pick the folder again.",
                 path.display()
             )
         })?;

@@ -20,7 +20,7 @@ Hey! Thanks for taking the time to report this. The more detail you give, the fa
 
 **What did you expect to happen?**
 
-**Pocketsync version:**
+**Pokketsync version:**
 
 <!-- Found in the title bar or About screen -->
 

@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    pocketsync_lib::run()
+    pokketsync_lib::run()
 }
