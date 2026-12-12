@@ -34,9 +34,13 @@ function isWindows() {
   return platform() === 'win32';
 }
 
-function run(command, commandArgs, options = {}) {
-  const result = spawnSync(command, commandArgs, { stdio: 'inherit', cwd: root, ...options });
-  return result.status === 0;
+// Windows installs pnpm, npm and corepack as .cmd shims, which spawn can only start through a shell.
+function spawnInherit(command, commandArgs) {
+  return spawnSync(command, commandArgs, { stdio: 'inherit', cwd: root, shell: isWindows() });
+}
+
+function run(command, commandArgs) {
+  return spawnInherit(command, commandArgs).status === 0;
 }
 
 function prependPath(dir) {
@@ -203,4 +207,4 @@ if (setupOnly) {
 }
 
 log('Starting the app (pnpm tauri dev)...');
-process.exit(spawnSync('pnpm', ['tauri', 'dev'], { stdio: 'inherit', cwd: root }).status ?? 1);
+process.exit(spawnInherit('pnpm', ['tauri', 'dev']).status ?? 1);
