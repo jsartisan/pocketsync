@@ -927,9 +927,12 @@ fn permission_message(id: EmulatorId) -> String {
     )
 }
 
-/// What the user does in the emulator itself before it plays games. On Android, an app with no
-/// official download is installed by hand.
+/// What the user does in the emulator itself before it plays games, or should know about it. On
+/// Android, an app with no official download is installed by hand.
 fn setup_note(platform: catalog::Platform, id: EmulatorId) -> Option<String> {
+    if platform == catalog::Platform::Macos {
+        return emulator(id).macos.as_ref()?.note.clone();
+    }
     if platform != catalog::Platform::Android {
         return None;
     }
@@ -962,6 +965,9 @@ pub fn presence_here(id: EmulatorId, home_dir: &str) -> Option<Presence> {
     match catalog::Platform::current() {
         catalog::Platform::Macos => {
             let spec = emulator(id).macos.as_ref()?;
+            if !spec.runs_on(mac_arch().ok()?) {
+                return None;
+            }
             Some(match macos::find_installed_app(spec, home_dir) {
                 Some(app) => Presence::Installed {
                     version: macos::app_version(&app),
@@ -1085,10 +1091,23 @@ mod tests {
                         latest_version: Some("2.9.0".into()),
                         note: None,
                     },
+                    EmulatorStatus {
+                        id: EmulatorId::Eden,
+                        name: "Eden",
+                        systems: vec!["switch".into()],
+                        state: EmulatorState::Missing,
+                        installed_version: None,
+                        latest_version: None,
+                        note: Some(
+                            "Eden's Mac build is experimental, so some games may not run.".into()
+                        ),
+                    },
                 ],
-                systems_without_emulator: vec!["switch".into()],
+                systems_without_emulator: vec![],
             }
         );
+        let linux = overview(&systems, catalog::Platform::Linux, |_| None, |_| None);
+        assert_eq!(linux.systems_without_emulator, ["switch"]);
         let android = overview(
             &systems,
             catalog::Platform::Android,

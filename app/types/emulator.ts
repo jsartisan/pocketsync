@@ -10,7 +10,8 @@ export type EmulatorId =
   | 'dolphin'
   | 'duckstation'
   | 'azahar'
-  | 'eden';
+  | 'eden'
+  | 'cemu';
 
 /**
  * Whether an emulator is ready on this device. `update-available`: installed, with a newer official
