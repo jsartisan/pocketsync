@@ -48,6 +48,8 @@ export type PortStatus = {
   needs: string | null;
   /** Library games that provide what it needs. */
   libraryGames: string[];
-  /** Whether this phone's Android is new enough for it. */
+  /** Whether Pocketsync can install it here. Only Android can; a computer lists ports to browse. */
+  installHere: boolean;
+  /** Whether this phone's Android is new enough for it. Always true off Android. */
   supported: boolean;
 };

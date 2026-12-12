@@ -66,7 +66,7 @@ pub struct AndroidApp {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct LinuxApp {
+pub struct LinkApp {
     pub get: Get,
 }
 
@@ -94,7 +94,8 @@ pub struct AppDef {
     pub homepage: String,
     pub unlocked_by: Option<UnlockedBy>,
     pub macos: Option<MacApp>,
-    pub linux: Option<LinuxApp>,
+    pub linux: Option<LinkApp>,
+    pub windows: Option<LinkApp>,
     pub android: Option<AndroidApp>,
 }
 
@@ -135,7 +136,7 @@ fn on_platform(def: &AppDef, platform: Platform) -> Option<(Detect<'_>, &Get)> {
                 .map_or(Detect::Nothing, Detect::Package);
             (detect, &app.get)
         }),
-        Platform::Windows => None,
+        Platform::Windows => def.windows.as_ref().map(|app| (Detect::Nothing, &app.get)),
     }
 }
 
@@ -427,14 +428,12 @@ fn sha256_matches(bytes: &[u8], expected: &str) -> bool {
     actual.eq_ignore_ascii_case(expected)
 }
 
-/// Every port in the Recompa catalog that the curated apps don't already list, on Android only.
+/// Every port in the Recompa catalog that the curated apps don't already list. They install on
+/// Android; a computer lists them so the user can browse them and see what the library unlocks.
 pub fn ports_overview(
     conn: &Connection,
     cache_dir: &Path,
 ) -> Result<Vec<recompa::PortStatus>, String> {
-    if Platform::current() != Platform::Android {
-        return Ok(Vec::new());
-    }
     let ports = recompa::load(cache_dir)?;
     let roms = library::list_roms(conn).map_err(|err| err.to_string())?;
     let library = recompa::library_hashes(&roms, cache_dir);
@@ -448,7 +447,7 @@ pub fn ports_overview(
         &installed_packages(&packages),
         &library,
         &curated,
-        emulators::android::device_sdk(),
+        (Platform::current() == Platform::Android).then(emulators::android::device_sdk),
     ))
 }
 
@@ -624,7 +623,12 @@ mod tests {
             Some(AppSource::Website)
         );
         assert!(find(&deck, "cocoon").is_none());
-        assert!(overview(Platform::Windows, |_| false, &[]).is_empty());
+        let windows = overview(Platform::Windows, |_| false, &[]);
+        assert_eq!(
+            find(&windows, "ship-of-harkinian").map(|app| app.source),
+            Some(AppSource::Website)
+        );
+        assert!(find(&windows, "cocoon").is_none());
     }
 
     #[test]
@@ -659,10 +663,10 @@ mod tests {
                 assert!(app_paths[0].ends_with(".app"), "{id}");
                 assert!(Archive::from_file_name(&asset.asset).is_some(), "{id}");
             }
-            if let Some(LinuxApp { get }) = &def.linux {
+            for app in [&def.linux, &def.windows].into_iter().flatten() {
                 assert!(
-                    matches!(get, Get::Link(_)),
-                    "{id}: Linux installs aren't built"
+                    matches!(app.get, Get::Link(_)),
+                    "{id}: Linux and Windows installs aren't built"
                 );
             }
         }
