@@ -79,11 +79,7 @@ export function AppsPage() {
         {allPorts.length > 0 ? (
           <AppSection
             title="All ports"
-            description={
-              allPorts[0].installHere
-                ? "Every Android port in the Recompa catalog. Each installs from its author's release."
-                : 'Every Android port in the Recompa catalog. Install them from Pocketsync on your Android device.'
-            }
+            description="Every Android port in the Recompa catalog. Each installs from its author's release."
           >
             <PortCatalog ports={allPorts} />
           </AppSection>

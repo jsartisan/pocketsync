@@ -15,7 +15,6 @@ const port = (name: string, platform: string): PortStatus => ({
   installed: false,
   needs: null,
   libraryGames: [],
-  installHere: true,
   supported: true,
 });
 

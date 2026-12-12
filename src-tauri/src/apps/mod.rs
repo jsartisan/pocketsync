@@ -428,12 +428,14 @@ fn sha256_matches(bytes: &[u8], expected: &str) -> bool {
     actual.eq_ignore_ascii_case(expected)
 }
 
-/// Every port in the Recompa catalog that the curated apps don't already list. They install on
-/// Android; a computer lists them so the user can browse them and see what the library unlocks.
+/// Every port in the Recompa catalog that the curated apps don't already list, on Android only.
 pub fn ports_overview(
     conn: &Connection,
     cache_dir: &Path,
 ) -> Result<Vec<recompa::PortStatus>, String> {
+    if Platform::current() != Platform::Android {
+        return Ok(Vec::new());
+    }
     let ports = recompa::load(cache_dir)?;
     let roms = library::list_roms(conn).map_err(|err| err.to_string())?;
     let library = recompa::library_hashes(&roms, cache_dir);
@@ -447,7 +449,7 @@ pub fn ports_overview(
         &installed_packages(&packages),
         &library,
         &curated,
-        (Platform::current() == Platform::Android).then(emulators::android::device_sdk),
+        emulators::android::device_sdk(),
     ))
 }
 
