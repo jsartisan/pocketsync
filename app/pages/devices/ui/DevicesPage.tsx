@@ -1,6 +1,6 @@
 import { Icon } from 'ui/components/Icon';
 import { LinkButton } from 'ui/components/LinkButton';
-import { IconChevronRight, IconDeviceGamepad2, IconPlus } from '@tabler/icons-react';
+import { IconChevronRight, IconDeviceGamepad2 } from '@tabler/icons-react';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from 'ui/components/Empty';
 
 import { PageLayout } from '@/widgets/page-layout/ui/PageLayout';
@@ -10,17 +10,10 @@ import { useDeviceProfilesQuery } from '@/entities/device/hooks/useDeviceProfile
 const ROW =
   'h-auto min-h-16 w-full justify-start gap-3 rounded-xl px-4 py-3 text-left font-normal whitespace-normal';
 
-/** Every device, each opening its own page, and the way to add another. */
+/** Every saved device, each opening its own page. */
 export function DevicesPage() {
   const { data: devices = [], isPending } = useDevicesQuery();
   const { data: profiles = [] } = useDeviceProfilesQuery();
-
-  const addButton = (
-    <LinkButton to="/add-device">
-      <Icon icon={IconPlus} size="sm" />
-      Add device
-    </LinkButton>
-  );
 
   if (!isPending && devices.length === 0) {
     return (
@@ -31,11 +24,8 @@ export function DevicesPage() {
               <Icon icon={IconDeviceGamepad2} size="lg" />
             </EmptyMedia>
             <EmptyTitle>No devices yet</EmptyTitle>
-            <EmptyDescription>
-              Add an SD card, a handheld or a folder to copy games to.
-            </EmptyDescription>
+            <EmptyDescription>Devices you saved before show up here.</EmptyDescription>
           </EmptyHeader>
-          {addButton}
         </Empty>
       </PageLayout>
     );
@@ -68,7 +58,6 @@ export function DevicesPage() {
             );
           })}
         </ul>
-        <div className="self-start">{addButton}</div>
       </div>
     </PageLayout>
   );

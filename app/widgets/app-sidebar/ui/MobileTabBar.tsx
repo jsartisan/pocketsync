@@ -24,8 +24,7 @@ const tabStyles = cn(
 export function MobileTabBar() {
   const matchRoute = useMatchRoute();
   const { sheet, href } = useOpenMobileNavSheet();
-  const onDevicePage =
-    !!matchRoute({ to: '/devices', fuzzy: true }) || !!matchRoute({ to: '/add-device' });
+  const onDevicePage = !!matchRoute({ to: '/devices', fuzzy: true });
 
   const handleOpenMore = () => mobileNavActions.open('more', href);
 

@@ -8,16 +8,6 @@ function useInvalidateDevices() {
   return () => queryClient.invalidateQueries({ queryKey: queryKeys.devices.all });
 }
 
-export function useCreateDeviceMutation() {
-  const invalidate = useInvalidateDevices();
-  return useMutation({
-    mutationFn: (data: Omit<Device, 'id' | 'createdAt' | 'updatedAt'>) =>
-      window.device.create(data),
-    onSettled: invalidate,
-    meta: { errorMessage: 'Failed to add device.' },
-  });
-}
-
 export function useUpdateDeviceMutation() {
   const invalidate = useInvalidateDevices();
   return useMutation({

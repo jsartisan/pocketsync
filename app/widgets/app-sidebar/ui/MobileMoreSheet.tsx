@@ -4,7 +4,6 @@ import { IconBrandGithub, IconMoon, IconSettings, IconSun, IconWand } from '@tab
 import { LinkButton } from 'ui/components/LinkButton';
 
 import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
-import { thisDeviceName } from '@/shared/lib/this-device';
 import { canSetUpThisDevice } from '@/features/device-setup/lib/can-set-up';
 import { settingsDialogActions } from '@/features/settings/model/settings-dialog-store';
 
@@ -40,7 +39,7 @@ export function MobileMoreSheet({ isOpen }: MobileMoreSheetProps) {
             onClick={handleCloseSheet}
           >
             <Icon icon={IconWand} size="md" />
-            Set up this {thisDeviceName()}
+            This Device
           </LinkButton>
         ) : null}
         <Button variant="ghost" className={mobileNavRowStyles} onPress={handleOpenPreferences}>

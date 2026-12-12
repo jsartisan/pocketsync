@@ -9,7 +9,6 @@ import {
   IconFolder,
   IconFolders,
   IconMoon,
-  IconPlus,
   IconSun,
   IconWand,
 } from '@tabler/icons-react';
@@ -26,7 +25,6 @@ import { SidebarCount } from '@/shared/ui/SidebarCount';
 import { SidebarNavLink, sidebarNavLinkStyles } from '@/shared/ui/SidebarNavLink';
 import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
 import { SidebarSectionHeader } from '@/shared/ui/SidebarSectionHeader';
-import { thisDeviceName } from '@/shared/lib/this-device';
 import { canSetUpThisDevice } from '@/features/device-setup/lib/can-set-up';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 
@@ -50,10 +48,12 @@ export function AppSidebar() {
       <SidebarHeader className="app-region-drag h-8 shrink-0 p-0" />
       <SidebarContent className="gap-4 py-1">
         <SidebarGroup className="flex flex-col gap-0.5">
-          <SidebarNavLink to="/add-device">
-            <Icon icon={IconPlus} size="sm" />
-            <span className="box-trim">Add device</span>
-          </SidebarNavLink>
+          {canSetUpThisDevice() ? (
+            <SidebarNavLink to="/setup">
+              <Icon icon={IconWand} size="sm" />
+              <span className="box-trim">This Device</span>
+            </SidebarNavLink>
+          ) : null}
           <LinkButton
             to="/$shelf"
             params={{ shelf: 'library' }}
@@ -78,12 +78,6 @@ export function AppSidebar() {
             <Icon icon={IconApps} size="sm" />
             <span className="box-trim">Apps</span>
           </SidebarNavLink>
-          {canSetUpThisDevice() ? (
-            <SidebarNavLink to="/setup">
-              <Icon icon={IconWand} size="sm" />
-              <span className="box-trim">Set up this {thisDeviceName()}</span>
-            </SidebarNavLink>
-          ) : null}
         </SidebarGroup>
         {devices.length > 0 ? (
           <SidebarGroup className="flex flex-col gap-1">
