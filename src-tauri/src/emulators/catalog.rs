@@ -12,7 +12,7 @@ pub const DUCKSTATION_MACOS_INI: &str = "~/Library/Application Support/DuckStati
 /// Azahar's Qt settings on a Mac. Its custom storage keys move the NAND and SD card folders.
 pub const AZAHAR_MACOS_INI: &str = "~/Library/Application Support/Azahar/config/qt-config.ini";
 
-/// The renderer's `EmulatorId`. Every emulator the catalog names must be one Pocketsync knows.
+/// The renderer's `EmulatorId`. Every emulator the catalog names must be one Pokketsync knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EmulatorId {
@@ -43,7 +43,7 @@ impl EmulatorId {
     }
 }
 
-/// An operating system Pocketsync runs on, each with its own emulator for a system.
+/// An operating system Pokketsync runs on, each with its own emulator for a system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
@@ -118,7 +118,7 @@ pub struct FlatpakHost {
     pub flatpak: String,
 }
 
-/// An emulator that has a Windows build. Pocketsync doesn't install or launch it there yet.
+/// An emulator that has a Windows build. Pokketsync doesn't install or launch it there yet.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct WindowsApp {}
 
@@ -133,7 +133,7 @@ pub struct AndroidApp {
     pub launch: Option<AndroidLaunch>,
     #[serde(default, rename = "systemFiles")]
     pub system_files: Option<AppSystemFiles>,
-    /// What the app asks the first time it opens, which opening a game skips. Pocketsync opens
+    /// What the app asks the first time it opens, which opening a game skips. Pokketsync opens
     /// the app right after installing it, so the user does this then.
     #[serde(default, rename = "firstRun")]
     pub first_run: Option<String>,
@@ -152,9 +152,9 @@ pub struct AppSystemFiles {
 #[serde(rename_all = "camelCase")]
 pub enum SystemFilesFolder {
     /// The app's own folder, shared through its documents provider with this authority.
-    /// Pocketsync copies the files in once the user grants it that folder.
+    /// Pokketsync copies the files in once the user grants it that folder.
     Provider(String),
-    /// A folder in shared storage the app reads, which Pocketsync writes to directly.
+    /// A folder in shared storage the app reads, which Pokketsync writes to directly.
     Folder(String),
     /// The app only reads a folder the user picks in its settings, under this setting's name.
     /// Installing a game already puts the library's BIOS in the phone's Pocketsync/bios.
@@ -166,13 +166,13 @@ pub enum SystemFilesFolder {
 pub struct CopyRule {
     pub from: String,
     pub to: String,
-    /// The app crashes without it, so Pocketsync won't open a game until the library has it.
+    /// The app crashes without it, so Pokketsync won't open a game until the library has it.
     #[serde(default)]
     pub required: bool,
 }
 
 /// The intent that opens a game in the app, as ES-DE starts it. In any value, `{romPath}` stands
-/// for the game file's path, `{romUri}` for a content URI Pocketsync grants the app, and `{core}`
+/// for the game file's path, `{romUri}` for a content URI Pokketsync grants the app, and `{core}`
 /// for the RetroArch core.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -192,7 +192,7 @@ pub struct AndroidLaunch {
     /// Start the activity in a fresh task, so a game already running in the app gives way.
     #[serde(default)]
     pub clear_task: bool,
-    /// The permission the app needs to read a game it gets by path. Without it, Pocketsync opens
+    /// The permission the app needs to read a game it gets by path. Without it, Pokketsync opens
     /// the app on its own, where it asks for the permission.
     pub read_permission: Option<String>,
 }
@@ -331,7 +331,7 @@ pub const MACOS_CORES: MacCores = MacCores {
         "https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/{core}_libretro.dylib.zip",
 };
 
-/// Android's cores, which Pocketsync keeps in its own folder and Pocketsync's RetroArch build copies
+/// Android's cores, which Pokketsync keeps in its own folder and Pokketsync's RetroArch build copies
 /// into its private one at launch (retroarch/android).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub const ANDROID_CORES_DOWNLOAD: &str =

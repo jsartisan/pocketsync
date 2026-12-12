@@ -9,7 +9,7 @@ export type ProfileOptions =
 
 export const DEFAULT_PROFILE_ID = 'onion-os';
 
-/** The phone's own storage, listed when Pocketsync runs on an Android handheld, gets the ES-DE profile. */
+/** The phone's own storage, listed when Pokketsync runs on an Android handheld, gets the ES-DE profile. */
 export const defaultProfileFor = (storage: StorageDevice): string =>
   storage.type === 'phone' ? 'android-esde' : DEFAULT_PROFILE_ID;
 

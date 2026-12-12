@@ -27,7 +27,7 @@ pub enum AppKind {
     /// A native port or recompilation that builds the game from the user's own copy.
     Port,
     Driver,
-    /// An app that plays PC games, which Pocketsync lists but doesn't link to the library.
+    /// An app that plays PC games, which Pokketsync lists but doesn't link to the library.
     Pc,
 }
 
@@ -112,7 +112,7 @@ fn catalog() -> &'static BTreeMap<String, AppDef> {
     })
 }
 
-/// How Pocketsync tells the app is on this device.
+/// How Pokketsync tells the app is on this device.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Detect<'a> {
     MacBundle(&'a [String]),
@@ -143,7 +143,7 @@ fn on_platform(def: &AppDef, platform: Platform) -> Option<(Detect<'_>, &Get)> {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AppSource {
-    /// Pocketsync downloads and installs it.
+    /// Pokketsync downloads and installs it.
     Download,
     PlayStore,
     Website,
@@ -347,14 +347,14 @@ pub fn install(
     on_progress: &mut dyn FnMut(DownloadProgress),
 ) -> ApiResult<()> {
     let Some(def) = catalog().get(id) else {
-        return ApiResult::fail("unknown-app", format!("Pocketsync doesn't know {id}."));
+        return ApiResult::fail("unknown-app", format!("Pokketsync doesn't know {id}."));
     };
     let name = &def.name;
     let platform = Platform::current();
     let Some((detect, Get::GithubRelease(asset))) = on_platform(def, platform) else {
         return ApiResult::fail(
             "no-download",
-            format!("Pocketsync can't install {name} here. Open its page instead."),
+            format!("Pokketsync can't install {name} here. Open its page instead."),
         );
     };
     if installed_here(detect, &host.home_dir) {
@@ -380,7 +380,7 @@ pub fn install(
         }
         _ => ApiResult::fail(
             "unsupported-platform",
-            format!("Pocketsync can't install {name} here yet."),
+            format!("Pokketsync can't install {name} here yet."),
         ),
     }
 }
@@ -395,7 +395,7 @@ fn install_mac_app(
     let Some(archive) = Archive::from_file_name(&url) else {
         return ApiResult::fail(
             "unknown-archive",
-            format!("Pocketsync can't open {name}'s download."),
+            format!("Pokketsync can't open {name}'s download."),
         );
     };
     let destinations: Vec<String> = app_paths

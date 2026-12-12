@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Pocketsync",
+  "productName": "Pokketsync",
   "identifier": "app.pocketsync",
   "build": {
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Pocketsync",
+        "title": "Pokketsync",
         "width": 1280,
         "height": 800,
         "minWidth": 960,

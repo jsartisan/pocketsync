@@ -54,7 +54,7 @@ pub struct Target {
 }
 
 /// ES-DE on this machine reads the device when its ROMDirectory is the device's ROM folder, as on
-/// a Steam Deck or an Android handheld that runs Pocketsync. `home` is ES-DE's `~`, which on
+/// a Steam Deck or an Android handheld that runs Pokketsync. `home` is ES-DE's `~`, which on
 /// Android is shared storage, `/storage/emulated/0`. Then its own settings say where media goes. Otherwise media
 /// goes to the profile's folder on the device and gamelists are left alone.
 pub fn target(config: &EsdeConfig, mount: &Path, rom_dir: &Path, home: &Path) -> Target {

@@ -72,7 +72,7 @@ pub struct LaunchPaths {
     pub arch: CpuArch,
     /// The emulator's app bundle found on disk, or `None` when it isn't installed.
     pub app_path: Option<String>,
-    /// Pocketsync's own folder for per-launch emulator config.
+    /// Pokketsync's own folder for per-launch emulator config.
     pub config_dir: String,
 }
 

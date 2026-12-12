@@ -19,7 +19,7 @@ index 6b0660c..7c561ce 100644
 -      applicationIdSuffix '.aarch64'
 -      resValue "string", "app_name", "RetroArch (AArch64)"
 +      applicationId 'app.pocketsync.retroarch'
-+      resValue "string", "app_name", "RetroArch (Pocketsync)"
++      resValue "string", "app_name", "RetroArch (Pokketsync)"
        buildConfigField "boolean", "PLAY_STORE_BUILD", "false"
  
        dimension "variant"

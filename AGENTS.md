@@ -1,12 +1,12 @@
-# Pocketsync Development Guide
+# Pokketsync Development Guide
 
 Canonical instructions for coding agents and contributors in this repo. `CLAUDE.md` points here. The repo runs only Claude Code, so this file and `.agents/` may name Claude Code tools and paths.
 
-Pocketsync is built on [ROMie](https://github.com/jzimz/romie) (MIT, by JZimz). Keep its `LICENSE` and the "Built on ROMie (MIT)" credit. Internal names such as the `@romie/*` workspace packages and the `.romie` data folder come from ROMie; leave them unless a change renames them on purpose.
+Pokketsync is built on [ROMie](https://github.com/jzimz/romie) (MIT, by JZimz). Keep its `LICENSE` and the "Built on ROMie (MIT)" credit. Internal names such as the `@romie/*` workspace packages and the `.romie` data folder come from ROMie; leave them unless a change renames them on purpose.
 
 ## Project Overview
 
-Pocketsync is a ROM manager app built with Tauri 2, a Rust backend and a React and TypeScript renderer. Its main purpose is to let users import and organize their ROM libraries easily. The key value proposition is the ability to create and sync playlists (tags) of ROMs to an SD card, which can then be plugged into a portable retro handheld device.
+Pokketsync is a ROM manager app built with Tauri 2, a Rust backend and a React and TypeScript renderer. Its main purpose is to let users import and organize their ROM libraries easily. The key value proposition is the ability to create and sync playlists (tags) of ROMs to an SD card, which can then be plugged into a portable retro handheld device.
 
 **Core Features:**
 

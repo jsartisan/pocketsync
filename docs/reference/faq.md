@@ -2,7 +2,7 @@
 
 ## Why didn't my game get a name after importing?
 
-Pocketsync matches games by hashing the file and looking it up in the RetroAchievements database. If a game doesn't match, it's usually because:
+Pokketsync matches games by hashing the file and looking it up in the RetroAchievements database. If a game doesn't match, it's usually because:
 
 - The ROM is a patched, hacked, or regional variant that isn't in the RA database
 - The file was renamed or modified
@@ -22,27 +22,27 @@ Check the sync results summary for the skip reason. Common ones:
 
 Editing a device isn't supported yet, so add the SD card again as a new device at its new location. This happens sometimes on Windows when a drive letter changes, or on macOS after a restart.
 
-## Can I use Pocketsync with multiple SD cards for the same device?
+## Can I use Pokketsync with multiple SD cards for the same device?
 
 Yes. Just add a device entry for each SD card. Give them distinct names like "MiyooMini Main" and "MiyooMini Backup" and point each one at the right mount path when you're ready to sync.
 
 ## Will syncing delete games already on my SD card?
 
-Only if you enable the **Clean destination** option before syncing. With that off (the default), Pocketsync only adds files, it never removes what's already there.
+Only if you enable the **Clean destination** option before syncing. With that off (the default), Pokketsync only adds files, it never removes what's already there.
 
 ## Can I back up my library?
 
-Yes. Open **Settings** and, under **Database Management**, click **Export** next to **Export Backup**. This saves a `.zip` file with your full library database including tags, devices, and settings. To restore it later, click **Restore** next to **Restore Backup** on the same screen. Pocketsync will restart and load your backed-up data.
+Yes. Open **Settings** and, under **Database Management**, click **Export** next to **Export Backup**. This saves a `.zip` file with your full library database including tags, devices, and settings. To restore it later, click **Restore** next to **Restore Backup** on the same screen. Pokketsync will restart and load your backed-up data.
 
-## Where does Pocketsync store its data?
+## Where does Pokketsync store its data?
 
-Pocketsync keeps your library in a local database on your machine. Your ROM files and library never leave it. Pocketsync makes these external connections:
+Pokketsync keeps your library in a local database on your machine. Your ROM files and library never leave it. Pokketsync makes these external connections:
 
 - **RetroAchievements API**: game metadata and achievements, only if you've set that up
-- **Sentry**: crash and error reports, plus performance data, so bugs can be found and fixed. Reports include technical details about the error and your system, your IP address, and a random ID generated for your install. If a file path or game name is part of the error, it can show up in the report, but your library and ROM files are never uploaded. You can turn this off in **Settings** under **Privacy** with **Send crash reports**; it takes effect the next time Pocketsync starts.
+- **Sentry**: crash and error reports, plus performance data, so bugs can be found and fixed. Reports include technical details about the error and your system, your IP address, and a random ID generated for your install. If a file path or game name is part of the error, it can show up in the report, but your library and ROM files are never uploaded. You can turn this off in **Settings** under **Privacy** with **Send crash reports**; it takes effect the next time Pokketsync starts.
 
-## Pocketsync won't start / something is broken
+## Pokketsync won't start / something is broken
 
 As a last resort, open **Settings** and click **Reset** next to **Reset Database** (you'll be asked to type `DELETE` to confirm). This clears your library and settings but won't touch your actual ROM files. If you have a backup, you can restore it immediately after.
 
-If something is consistently broken, please [open an issue on GitHub](https://github.com/jsartisan/pocketsync/issues) with details about what happened.
+If something is consistently broken, please [open an issue on GitHub](https://github.com/jsartisan/pokketsync/issues) with details about what happened.

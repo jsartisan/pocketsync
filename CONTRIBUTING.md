@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in Pocketsync!
+Thanks for your interest in Pokketsync!
 
 ## How You Can Help
 

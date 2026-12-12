@@ -23,7 +23,7 @@ export interface UsbPhone {
 }
 
 /**
- * Represents a device chosen for ROM synchronization in Pocketsync.
+ * Represents a device chosen for ROM synchronization in Pokketsync.
  */
 export interface Device {
   id: string;

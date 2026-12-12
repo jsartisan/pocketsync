@@ -7,9 +7,9 @@ use serde::Deserialize;
 
 use super::catalog::{emulator, EmulatorDef, EmulatorId, Platform};
 
-/// The catalog on Pocketsync's main branch. Maintainers bump an emulator's version and download
+/// The catalog on Pokketsync's main branch. Maintainers bump an emulator's version and download
 /// there, and every copy of the app offers the update without a new release of its own.
-const LATEST_CATALOG_URL: &str = "https://raw.githubusercontent.com/jsartisan/pocketsync/main/app/packages/device-profiles/emulators/emulators.json";
+const LATEST_CATALOG_URL: &str = "https://raw.githubusercontent.com/jsartisan/pokketsync/main/app/packages/device-profiles/emulators/emulators.json";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(10 * 60);
@@ -177,7 +177,7 @@ fn fetch_latest_catalog() -> Result<String, String> {
     response.text().map_err(|err| err.to_string())
 }
 
-/// The emulator as the newest catalog Pocketsync can reach describes it.
+/// The emulator as the newest catalog Pokketsync can reach describes it.
 pub fn latest(id: EmulatorId, releases: &Releases) -> EmulatorDef {
     merge_release(emulator(id), releases.get(&id))
 }
