@@ -39,7 +39,7 @@ export function SystemTile({ system, isSelected, onChange }: SystemTileProps) {
       >
         {isSelected ? <Icon icon={IconCheck} size="xs" /> : null}
       </span>
-      <SystemArt system={system.system} className="h-20 w-full" />
+      <SystemArt system={system.system} className="my-1 h-24 w-full" />
       <span className="text-sm font-semibold">{getSystemDisplayName(system.system)}</span>
       <span className="text-muted-foreground truncate text-xs">{detail}</span>
     </ToggleButton>

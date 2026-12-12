@@ -12,10 +12,10 @@ import sys
 from collections import deque
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 SIZE = 320
-NEAR_WHITE = 236
+NEAR_WHITE = 253
 
 
 def is_background(pixel):
@@ -46,6 +46,8 @@ def clear_background(image):
         for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
             if 0 <= nx < width and 0 <= ny < height and not seen[ny * width + nx]:
                 queue.append((nx, ny))
+    # Pulls the edge in a pixel, so a photo shot on white keeps no light halo on a dark screen.
+    image.putalpha(image.getchannel("A").filter(ImageFilter.MinFilter(3)))
     return image
 
 
