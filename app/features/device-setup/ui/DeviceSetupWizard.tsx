@@ -1,10 +1,6 @@
 import { useSnapshot } from 'valtio';
-import { Skeleton } from 'ui/components/Skeleton';
 
 import { thisDeviceName } from '@/shared/lib/this-device';
-import { useRomsQuery } from '@/entities/rom/hooks/useRomsQuery';
-import { useEmulatorsQuery } from '@/entities/emulator/hooks/useEmulatorsQuery';
-import { useInstalledRomsQuery } from '@/entities/rom/hooks/useInstalledRomsQuery';
 import { useSetupStatusQuery } from '@/entities/emulator/hooks/useSetupStatusQuery';
 
 import { GamesStep } from './GamesStep';
@@ -12,27 +8,30 @@ import { InstallStep } from './InstallStep';
 import { SystemsStep } from './SystemsStep';
 import { AcceptButtonStep } from './AcceptButtonStep';
 import { runSetup } from '../lib/run-setup';
-import { setupStore } from '../model/setup-store';
-import { defaultPicks, setupSystems } from '../model/setup-plan';
+import { defaultPicks, type SetupSystem } from '../model/setup-plan';
+import type { ReadySystem } from '../model/device-systems';
+import { backToHome, setupStore } from '../model/setup-store';
 
-const NO_IDS: ReadonlySet<string> = new Set();
+export type DeviceSetupWizardProps = {
+  systems: SetupSystem[];
+  ready: ReadySystem[];
+  more: SetupSystem[];
+  installedIds: ReadonlySet<string>;
+};
 
-/** Sets up this device in a few screens: systems, the confirm button, games, then the install. */
-export function DeviceSetupWizard() {
+/**
+ * Sets up this device in a few screens: systems, the confirm button, games, then the install. A
+ * device with nothing set up starts here; one with systems set up comes here from its home screen.
+ */
+export function DeviceSetupWizard({ systems, ready, more, installedIds }: DeviceSetupWizardProps) {
   const state = useSnapshot(setupStore);
-  const roms = useRomsQuery();
-  const emulators = useEmulatorsQuery();
-  const installed = useInstalledRomsQuery();
   const status = useSetupStatusQuery();
   const deviceName = thisDeviceName();
 
-  if (!roms.data || !emulators.data) {
-    return <Skeleton className="h-96 w-full rounded-xl" />;
-  }
-  const systems = setupSystems(roms.data, emulators.data);
-  const picked = state.picked ?? defaultPicks(systems);
+  const picked = state.picked ?? defaultPicks(more);
   const pickedSystems = systems.filter((system) => picked.includes(system.system));
   const accept = state.acceptButton ?? status.data?.acceptButton ?? 'south';
+  const hasHome = ready.length > 0;
 
   const handleStart = () => {
     setupStore.step = 'install';
@@ -40,13 +39,25 @@ export function DeviceSetupWizard() {
       systems: pickedSystems,
       games: setupStore.games,
       acceptButton: accept,
-      installedIds: installed.data ?? NO_IDS,
+      installedIds,
     });
+  };
+  const handleGamesBack = () => {
+    if (setupStore.fromHome) backToHome();
+    else setupStore.step = 'buttons';
   };
 
   switch (state.step) {
+    case 'home':
     case 'systems':
-      return <SystemsStep deviceName={deviceName} systems={systems} picked={picked} />;
+      return (
+        <SystemsStep
+          deviceName={deviceName}
+          systems={systems}
+          picked={picked}
+          onBack={hasHome ? backToHome : undefined}
+        />
+      );
     case 'buttons':
       return <AcceptButtonStep accept={accept} />;
     case 'games':
@@ -56,6 +67,7 @@ export function DeviceSetupWizard() {
           systems={pickedSystems}
           choice={state.games}
           freeBytes={status.data?.freeBytes ?? null}
+          onBack={handleGamesBack}
           onStart={handleStart}
         />
       );

@@ -24,14 +24,13 @@ export function NothingInstalled() {
         </EmptyMedia>
         <EmptyTitle>No games on this {device} yet</EmptyTitle>
         <EmptyDescription>
-          Install games from the master library, and they play here even with the library drive
-          unplugged.
+          Install games from the library, and they play here even with the library drive unplugged.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row flex-wrap justify-center">
         <SetUpDeviceButton />
-        <LinkButton to="/$shelf" params={{ shelf: 'master' }} variant="outline">
-          Browse the master library
+        <LinkButton to="/$shelf" params={{ shelf: 'library' }} variant="outline">
+          Browse the library
         </LinkButton>
       </EmptyContent>
     </Empty>

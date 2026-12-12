@@ -6,7 +6,8 @@ import { PageLayout } from '@/widgets/page-layout/ui/PageLayout';
 import { EmulatorList } from '@/features/emulator-setup/ui/EmulatorList';
 import { SystemFilesCard } from '@/features/emulator-setup/ui/SystemFilesCard';
 import { AppGrid } from '@/features/app-catalog/ui/AppGrid';
-import { AppSection } from '@/features/app-catalog/ui/AppSection';
+import { PageSection } from '@/shared/ui/PageSection';
+import { canSetUpThisDevice } from '@/features/device-setup/lib/can-set-up';
 import { PortGrid } from '@/features/app-catalog/ui/PortGrid';
 import { PortCatalog } from '@/features/app-catalog/ui/PortCatalog';
 import { groupApps, type AppSectionId } from '@/features/app-catalog/model/group-apps';
@@ -48,26 +49,31 @@ export function AppsPage() {
     <PageLayout title="Apps">
       <div className="flex max-w-3xl flex-col gap-8">
         {unlocked || unlockedPorts.length > 0 ? (
-          <AppSection
+          <PageSection
             title="Unlocked by your library"
             description="Ports that build a game from a copy already in your library."
           >
             {unlocked ? <AppGrid apps={unlocked} /> : null}
             {unlockedPorts.length > 0 ? <PortGrid ports={unlockedPorts} /> : null}
-          </AppSection>
+          </PageSection>
         ) : null}
-        <AppSection title="Emulators" description="What plays your library's games on this device.">
-          <EmulatorList />
-          <SystemFilesCard />
-        </AppSection>
+        {canSetUpThisDevice() ? null : (
+          <PageSection
+            title="Emulators"
+            description="What plays your library's games on this device."
+          >
+            <EmulatorList />
+            <SystemFilesCard />
+          </PageSection>
+        )}
         {isPending ? <Skeleton className="h-40 w-full" /> : null}
         {SECTIONS.map(({ id, title, description }) => {
           const entries = sections.get(id);
           if (!entries) return null;
           return (
-            <AppSection key={id} title={title} description={description}>
+            <PageSection key={id} title={title} description={description}>
               <AppGrid apps={entries} />
-            </AppSection>
+            </PageSection>
           );
         })}
         {ports.isError ? (
@@ -77,12 +83,12 @@ export function AppsPage() {
           </Alert>
         ) : null}
         {allPorts.length > 0 ? (
-          <AppSection
+          <PageSection
             title="All ports"
             description="Every Android port in the Recompa catalog. Each installs from its author's release."
           >
             <PortCatalog ports={allPorts} />
-          </AppSection>
+          </PageSection>
         ) : null}
       </div>
     </PageLayout>

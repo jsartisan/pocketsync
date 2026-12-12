@@ -5,8 +5,8 @@ import type { AcceptButton } from '@/types/emulator';
 
 import type { GamesChoice } from './setup-plan';
 
-/** The wizard's screens, in order. */
-export type SetupStep = 'systems' | 'buttons' | 'games' | 'install';
+/** This Device's screens: its home, then the wizard's screens in order. */
+export type SetupStep = 'home' | 'systems' | 'buttons' | 'games' | 'install';
 
 /** Where one system's setup is: its emulator, its RetroArch core, then its games. */
 export type SystemRunPhase =
@@ -24,6 +24,8 @@ export type SystemRun = {
 
 type SetupState = {
   step: SetupStep;
+  /** Set when one system's Set up on the home screen opened the wizard at its games step. */
+  fromHome: boolean;
   /** `null` until the user changes the picks, so the defaults follow the library as it loads. */
   picked: SystemCode[] | null;
   /** `null` until the user picks, so the screen shows what ES-DE uses now. */
@@ -35,7 +37,8 @@ type SetupState = {
 
 // Kept outside the page, so setup keeps going and shows its progress after the user leaves it.
 export const setupStore = proxy<SetupState>({
-  step: 'systems',
+  step: 'home',
+  fromHome: false,
   picked: null,
   acceptButton: null,
   games: 'all',
@@ -45,3 +48,26 @@ export const setupStore = proxy<SetupState>({
 
 export const isFinished = (phase: SystemRunPhase) =>
   phase.kind === 'ready' || phase.kind === 'failed';
+
+/** Opens the wizard at the games step for one system, from This Device's home screen. */
+export function setUpOneSystem(system: SystemCode) {
+  setupStore.picked = [system];
+  setupStore.fromHome = true;
+  setupStore.step = 'games';
+}
+
+/** Opens the wizard at the systems step with these systems picked. */
+export function setUpSystems(systems: SystemCode[]) {
+  setupStore.picked = systems;
+  setupStore.fromHome = false;
+  setupStore.step = 'systems';
+}
+
+/** Back to This Device's home screen, forgetting the finished run and the picks. */
+export function backToHome() {
+  if (setupStore.running) return;
+  setupStore.step = 'home';
+  setupStore.picked = null;
+  setupStore.fromHome = false;
+  setupStore.runs = [];
+}

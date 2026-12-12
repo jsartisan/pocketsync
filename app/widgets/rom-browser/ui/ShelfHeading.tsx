@@ -9,13 +9,13 @@ export type ShelfHeadingProps = {
   shelf: Shelf;
 };
 
-/** Names the list on screen, and on the master library offers Import. */
+/** Names the list on screen, and on the library offers Import. */
 export function ShelfHeading({ shelf }: ShelfHeadingProps) {
-  const title = shelf === 'library' ? `On this ${thisDeviceName()}` : 'Master library';
+  const title = shelf === 'device' ? `On this ${thisDeviceName()}` : 'Library';
   return (
     <div className="flex items-center gap-2">
       <h1 className="truncate pl-3 text-sm font-semibold max-md:hidden">{title}</h1>
-      {shelf === 'master' ? (
+      {shelf === 'library' ? (
         <LinkButton to="/import" variant="outline" size="sm" aria-label="Import games">
           <Icon icon={IconUpload} size="sm" />
           <span className="max-md:hidden">Import</span>
