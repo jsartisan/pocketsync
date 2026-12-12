@@ -345,9 +345,7 @@ pub struct PortStatus {
     pub needs: Option<String>,
     /// Library games that provide what it needs.
     pub library_games: Vec<String>,
-    /// Whether Pocketsync can install it on this device, which only an Android one can.
-    pub install_here: bool,
-    /// Whether this phone's Android is new enough. Always true off Android.
+    /// Whether this phone's Android is new enough.
     pub supported: bool,
 }
 
@@ -357,7 +355,7 @@ pub fn overview(
     installed: &BTreeSet<String>,
     library: &HashMap<String, Vec<String>>,
     curated_packages: &BTreeSet<&str>,
-    phone_sdk: Option<u32>,
+    sdk: u32,
 ) -> Vec<PortStatus> {
     ports
         .iter()
@@ -387,8 +385,7 @@ pub fn overview(
                 installed: installed.contains(&port.package),
                 needs: port.needs.first().map(|needed| needed.label.clone()),
                 library_games,
-                install_here: phone_sdk.is_some(),
-                supported: phone_sdk.is_none_or(|sdk| sdk == 0 || port.min_sdk <= sdk),
+                supported: sdk == 0 || port.min_sdk <= sdk,
             }
         })
         .collect()
@@ -458,7 +455,7 @@ mod tests {
         )]);
         let installed = BTreeSet::from(["com.d".to_string()]);
         let curated = BTreeSet::from(["rip.moth.cocoonshell"]);
-        let shown = overview(&ports, &installed, &library, &curated, Some(29));
+        let shown = overview(&ports, &installed, &library, &curated, 29);
         assert_eq!(shown.len(), 2);
         assert_eq!(shown[0].library_games, ["Majora's Mask (USA)"]);
         assert_eq!(shown[0].needs.as_deref(), Some("Majora's Mask ROM (N64)"));
@@ -467,12 +464,6 @@ mod tests {
         assert!(!shown[0].installed);
         assert!(shown[1].installed);
         assert!(shown[1].library_games.is_empty());
-        assert!(shown[0].install_here);
-
-        let on_a_computer = overview(&ports, &installed, &library, &curated, None);
-        assert!(!on_a_computer[0].install_here);
-        assert!(on_a_computer[0].supported);
-        assert_eq!(on_a_computer[0].library_games, ["Majora's Mask (USA)"]);
     }
 
     #[test]
