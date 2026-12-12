@@ -23,6 +23,9 @@
       },
       "linux": {
         "get": { "link": "https://github.com/HarbourMasters/Shipwright/releases/latest" }
+      },
+      "windows": {
+        "get": { "link": "https://github.com/HarbourMasters/Shipwright/releases/latest" }
       }
     },
     "zelda64recomp": {
@@ -41,6 +44,9 @@
         }
       },
       "linux": {
+        "get": { "link": "https://github.com/Zelda64Recomp/Zelda64Recomp/releases/latest" }
+      },
+      "windows": {
         "get": { "link": "https://github.com/Zelda64Recomp/Zelda64Recomp/releases/latest" }
       }
     },

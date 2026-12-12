@@ -1,4 +1,10 @@
-import { IconCircleCheck, IconDownload, IconLock, IconLockOpen } from '@tabler/icons-react';
+import {
+  IconBrandGithub,
+  IconCircleCheck,
+  IconDownload,
+  IconLock,
+  IconLockOpen,
+} from '@tabler/icons-react';
 import { Badge } from 'ui/components/Badge';
 import { Button } from 'ui/components/Button';
 import { Card, CardContent } from 'ui/components/Card';
@@ -22,6 +28,7 @@ function describeNeeds({ needs, libraryGames }: PortStatus): string | null {
 /** One port from the Recompa catalog: its cover, what it needs, and an Install button. */
 export function PortCard({ port, installing, disabled, onInstall }: PortCardProps) {
   const handleInstall = () => onInstall(port);
+  const handleOpen = () => window.util.openExternalLink(port.url);
   const needs = describeNeeds(port);
   const unlocked = port.libraryGames.length > 0;
 
@@ -32,6 +39,14 @@ export function PortCard({ port, installing, disabled, onInstall }: PortCardProp
           <Icon icon={IconCircleCheck} size="xxs" />
           Installed
         </Badge>
+      );
+    }
+    if (!port.installHere) {
+      return (
+        <Button size="sm" variant="outline" onPress={handleOpen}>
+          <Icon icon={IconBrandGithub} size="xs" />
+          GitHub
+        </Button>
       );
     }
     if (!port.supported) return <Badge variant="outline">Needs newer Android</Badge>;
