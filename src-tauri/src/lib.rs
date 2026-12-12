@@ -27,6 +27,7 @@ mod saves;
 mod scan_cache;
 mod secrets;
 mod settings;
+mod setup;
 mod steamgriddb;
 mod storage;
 mod sync;
@@ -553,6 +554,28 @@ async fn emulator_update(
         )
     })
     .await
+}
+
+#[tauri::command]
+async fn emulator_install_core(
+    app: AppHandle,
+    system: String,
+) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || emulators::install_core(&system, &host)).await
+}
+
+#[tauri::command]
+fn setup_status(app: AppHandle) -> CommandResult<setup::SetupStatus> {
+    Ok(setup::status(
+        &home_dir(&app)?,
+        Path::new(&esde_home(&app)?),
+    ))
+}
+
+#[tauri::command]
+fn setup_set_accept_button(app: AppHandle, button: setup::AcceptButton) -> CommandResult<()> {
+    setup::set_accept_button(Path::new(&esde_home(&app)?), button).map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -1219,6 +1242,9 @@ pub fn run() {
             emulator_install,
             emulator_update,
             emulator_overview,
+            emulator_install_core,
+            setup_status,
+            setup_set_accept_button,
             apps_overview,
             app_install,
             ports_overview,

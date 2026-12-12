@@ -30,6 +30,7 @@ import type {
   AddSystemFilesResult,
   EmulatorInstallProgress,
   EmulatorsOverview,
+  SetupStatus,
   SystemFiles,
 } from '@/types/emulator';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
@@ -212,6 +213,9 @@ export function installTauriBridge() {
     install: (emulatorId) => invoke<ApiResult<void>>('emulator_install', { emulatorId }),
     update: (emulatorId) => invoke<ApiResult<void>>('emulator_update', { emulatorId }),
     installGame: (romId) => invoke<ApiResult<void>>('install_game', { romId }),
+    installCore: (system) => invoke<ApiResult<void>>('emulator_install_core', { system }),
+    setupStatus: () => invoke<SetupStatus>('setup_status'),
+    setAcceptButton: (button) => invoke<void>('setup_set_accept_button', { button }),
     removeGame: (romId) => invoke<ApiResult<void>>('install_remove', { romId }),
     installedGames: () => invoke<string[]>('install_list'),
     overview: () => invoke<EmulatorsOverview>('emulator_overview'),

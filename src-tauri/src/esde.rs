@@ -90,7 +90,7 @@ fn expand_home(value: &str, home: &Path) -> PathBuf {
 }
 
 /// The value of `<string name="…" value="…" />` in es_settings.xml.
-fn read_setting(xml: &str, name: &str) -> Option<String> {
+pub fn read_setting(xml: &str, name: &str) -> Option<String> {
     let mut reader = Reader::from_str(xml);
     loop {
         match reader.read_event().ok()? {

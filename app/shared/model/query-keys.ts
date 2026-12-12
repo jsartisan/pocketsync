@@ -9,6 +9,7 @@ export const queryKeys = {
     apps: () => [...queryKeys.roms.all, 'apps'] as const,
     ports: () => [...queryKeys.roms.all, 'ports'] as const,
     systemFiles: () => [...queryKeys.roms.all, 'system-files'] as const,
+    setupStatus: () => [...queryKeys.roms.all, 'setup-status'] as const,
   },
   devices: {
     all: ['devices'] as const,
