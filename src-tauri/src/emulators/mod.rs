@@ -344,6 +344,32 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
     }
 }
 
+/// Downloads the RetroArch core that plays the system, ahead of the first Play. Only Android needs
+/// this: elsewhere RetroArch's launch fetches the core. Succeeds when no core plays the system.
+pub fn install_core(system: &str, host: &Host) -> ApiResult<()> {
+    if !cfg!(target_os = "android") {
+        return ApiResult::ok(());
+    }
+    let Some(catalog::Player::Libretro { core }) =
+        catalog::player(catalog::Platform::Android, system)
+    else {
+        return ApiResult::ok(());
+    };
+    let file = android::core_path(&installs::local_root(&host.home_dir), core);
+    match ensure_android_core(core, &file) {
+        Ok(()) => ApiResult::ok(()),
+        Err(error) => failure(
+            error,
+            format!("Couldn't download the {core} core. Check your connection and try again."),
+        ),
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn ensure_android_core(_core: &str, _file: &str) -> Result<(), String> {
+    unreachable!("only Android downloads cores ahead of Play")
+}
+
 /// Downloads the core from the libretro buildbot unless the phone has it. RetroArch copies it into
 /// its own folder at launch, since Android runs no code from shared storage.
 #[cfg(target_os = "android")]

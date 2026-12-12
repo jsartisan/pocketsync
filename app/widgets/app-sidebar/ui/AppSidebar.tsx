@@ -11,6 +11,7 @@ import {
   IconMoon,
   IconPlus,
   IconSun,
+  IconWand,
 } from '@tabler/icons-react';
 import {
   Sidebar,
@@ -25,6 +26,8 @@ import { SidebarCount } from '@/shared/ui/SidebarCount';
 import { SidebarNavLink, sidebarNavLinkStyles } from '@/shared/ui/SidebarNavLink';
 import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
 import { SidebarSectionHeader } from '@/shared/ui/SidebarSectionHeader';
+import { thisDeviceName } from '@/shared/lib/this-device';
+import { canSetUpThisDevice } from '@/features/device-setup/lib/can-set-up';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 
 import { TagsSection } from './TagsSection';
@@ -75,6 +78,12 @@ export function AppSidebar() {
             <Icon icon={IconApps} size="sm" />
             <span className="box-trim">Apps</span>
           </SidebarNavLink>
+          {canSetUpThisDevice() ? (
+            <SidebarNavLink to="/setup">
+              <Icon icon={IconWand} size="sm" />
+              <span className="box-trim">Set up this {thisDeviceName()}</span>
+            </SidebarNavLink>
+          ) : null}
         </SidebarGroup>
         {devices.length > 0 ? (
           <SidebarGroup className="flex flex-col gap-1">

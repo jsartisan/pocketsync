@@ -1,8 +1,11 @@
 import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
-import { IconBrandGithub, IconMoon, IconSettings, IconSun } from '@tabler/icons-react';
+import { IconBrandGithub, IconMoon, IconSettings, IconSun, IconWand } from '@tabler/icons-react';
+import { LinkButton } from 'ui/components/LinkButton';
 
 import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
+import { thisDeviceName } from '@/shared/lib/this-device';
+import { canSetUpThisDevice } from '@/features/device-setup/lib/can-set-up';
 import { settingsDialogActions } from '@/features/settings/model/settings-dialog-store';
 
 import { MobileNavSheet } from './MobileNavSheet';
@@ -23,11 +26,23 @@ export function MobileMoreSheet({ isOpen }: MobileMoreSheetProps) {
     settingsDialogActions.open();
   };
   const handleToggleDarkMode = () => void toggleDarkMode();
+  const handleCloseSheet = () => mobileNavActions.close();
   const handleOpenIssues = () => window.util.openExternalLink(ISSUES_URL);
 
   return (
     <MobileNavSheet title="More" isOpen={isOpen}>
       <div className="flex flex-col gap-0.5 px-2">
+        {canSetUpThisDevice() ? (
+          <LinkButton
+            to="/setup"
+            variant="ghost"
+            className={mobileNavRowStyles}
+            onClick={handleCloseSheet}
+          >
+            <Icon icon={IconWand} size="md" />
+            Set up this {thisDeviceName()}
+          </LinkButton>
+        ) : null}
         <Button variant="ghost" className={mobileNavRowStyles} onPress={handleOpenPreferences}>
           <Icon icon={IconSettings} size="md" />
           Preferences

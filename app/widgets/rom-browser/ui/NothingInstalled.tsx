@@ -11,6 +11,7 @@ import {
 } from 'ui/components/Empty';
 
 import { thisDeviceName } from '@/shared/lib/this-device';
+import { SetUpDeviceButton } from '@/features/device-setup/ui/SetUpDeviceButton';
 
 /** The library before any game is installed on this device. */
 export function NothingInstalled() {
@@ -27,7 +28,8 @@ export function NothingInstalled() {
           unplugged.
         </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
+      <EmptyContent className="flex-row flex-wrap justify-center">
+        <SetUpDeviceButton />
         <LinkButton to="/$shelf" params={{ shelf: 'master' }} variant="outline">
           Browse the master library
         </LinkButton>
