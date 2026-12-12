@@ -1,5 +1,8 @@
 //! Apps other than emulators that the Apps tab lists: frontends, ports, GPU drivers and apps for PC
 //! games. Each comes from `apps.json`, with what it needs from the library when it is a port.
+//! The Recompa catalog adds every Android port beyond those.
+
+pub mod recompa;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -15,7 +18,7 @@ use crate::emulators::launch::{basename, expand_home};
 use crate::emulators::{self, DownloadProgress, Host};
 use crate::{gamedb, library};
 
-const APPS_JSON: &str = include_str!("../../app/packages/device-profiles/emulators/apps.json");
+const APPS_JSON: &str = include_str!("../../../app/packages/device-profiles/emulators/apps.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -370,7 +373,7 @@ pub fn install(
     };
     match (platform, detect) {
         (Platform::Android, Detect::Package(package)) => {
-            install_apk(name, package, &url, host, on_progress)
+            install_apk(name, package, &url, None, host, on_progress)
         }
         (Platform::Macos, Detect::MacBundle(app_paths)) => {
             install_mac_app(name, app_paths, url, host, on_progress)
@@ -414,29 +417,117 @@ fn install_mac_app(
     }
 }
 
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn sha256_matches(bytes: &[u8], expected: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    let actual: String = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    actual.eq_ignore_ascii_case(expected)
+}
+
+/// Every port in the Recompa catalog that the curated apps don't already list, on Android only.
+pub fn ports_overview(
+    conn: &Connection,
+    cache_dir: &Path,
+) -> Result<Vec<recompa::PortStatus>, String> {
+    if Platform::current() != Platform::Android {
+        return Ok(Vec::new());
+    }
+    let ports = recompa::load(cache_dir)?;
+    let roms = library::list_roms(conn).map_err(|err| err.to_string())?;
+    let library = recompa::library_hashes(&roms, cache_dir);
+    let packages: Vec<&str> = ports.iter().map(|port| port.package.as_str()).collect();
+    let curated: std::collections::BTreeSet<&str> = catalog()
+        .values()
+        .filter_map(|def| def.android.as_ref()?.package.as_deref())
+        .collect();
+    Ok(recompa::overview(
+        &ports,
+        &installed_packages(&packages),
+        &library,
+        &curated,
+        emulators::android::device_sdk(),
+    ))
+}
+
+#[cfg(target_os = "android")]
+fn installed_packages(packages: &[&str]) -> std::collections::BTreeSet<String> {
+    emulators::android::plugin::installed_packages(packages)
+}
+
+#[cfg(not(target_os = "android"))]
+fn installed_packages(_packages: &[&str]) -> std::collections::BTreeSet<String> {
+    Default::default()
+}
+
+/// Installs a Recompa port from its author's release, after checking the APK's SHA-256.
+pub fn install_port(
+    id: &str,
+    host: &Host,
+    on_progress: &mut dyn FnMut(DownloadProgress),
+) -> ApiResult<()> {
+    if Platform::current() != Platform::Android {
+        return ApiResult::fail(
+            "unsupported-platform",
+            "Ports from Recompa install on Android only.",
+        );
+    }
+    let ports = match recompa::load(Path::new(&host.cache_dir)) {
+        Ok(ports) => ports,
+        Err(error) => {
+            return ApiResult::fail(
+                error,
+                "Couldn't load the port catalog. Check your connection and try again.",
+            )
+        }
+    };
+    let Some(port) = ports.iter().find(|port| port.id == id) else {
+        return ApiResult::fail("unknown-port", "This port is no longer in the catalog.");
+    };
+    install_apk(
+        &port.name,
+        &port.package,
+        &port.apk.url,
+        port.apk.sha256.as_deref(),
+        host,
+        on_progress,
+    )
+}
+
 #[cfg(not(target_os = "android"))]
 fn install_apk(
     _name: &str,
     _package: &str,
     _url: &str,
+    _sha256: Option<&str>,
     _host: &Host,
     _on_progress: &mut dyn FnMut(DownloadProgress),
 ) -> ApiResult<()> {
     unreachable!("only Android installs Android apps")
 }
 
-/// Hands the APK to Android's installer, which asks the user to confirm.
+/// Hands the APK to Android's installer, which asks the user to confirm. A download whose SHA-256
+/// differs from `sha256` is refused before it reaches the installer.
 #[cfg(target_os = "android")]
 fn install_apk(
     name: &str,
     package: &str,
     url: &str,
+    sha256: Option<&str>,
     host: &Host,
     on_progress: &mut dyn FnMut(DownloadProgress),
 ) -> ApiResult<()> {
     use emulators::android::plugin;
     let apk = Path::new(&host.cache_dir).join(format!("{package}.apk"));
     let saved = emulators::download_with_progress(url, on_progress)
+        .and_then(|bytes| match sha256 {
+            Some(expected) if !sha256_matches(&bytes, expected) => {
+                Err(format!("{url} doesn't match its published SHA-256"))
+            }
+            _ => Ok(bytes),
+        })
         .and_then(|bytes| std::fs::write(&apk, bytes).map_err(|err| err.to_string()));
     if let Err(error) = saved {
         return ApiResult::fail(

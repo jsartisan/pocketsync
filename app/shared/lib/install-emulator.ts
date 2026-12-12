@@ -75,8 +75,11 @@ export function installEmulatorWithProgress(
   });
 }
 
-/** Installs an app from the Apps tab with the same progress toast. */
-export function installAppWithProgress(app: { id: string; name: string }) {
+/** Installs an app or a port from the Apps tab with the same progress toast. */
+export function installAppWithProgress(
+  app: { id: string; name: string },
+  run: () => Promise<ApiResult<void>> = () => window.apps.install(app.id)
+) {
   return installWithToast({
     toastId: `install-app-${app.id}`,
     title: `Installing ${app.name}…`,
@@ -85,6 +88,6 @@ export function installAppWithProgress(app: { id: string; name: string }) {
       window.apps.onInstallProgress(({ appId, received, total }) => {
         if (appId === app.id) report(received, total);
       }),
-    run: () => window.apps.install(app.id),
+    run,
   });
 }
