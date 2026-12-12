@@ -130,7 +130,7 @@ jobs:
 
       # Without a tag or release id the action only builds; the release job publishes
       - name: Build the Tauri bundles
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         with:
           args: ${{ matrix.args }}
 
