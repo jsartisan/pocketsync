@@ -25,7 +25,7 @@ export function MissingEmulatorsNotice() {
         device: {names}. Install now?
       </AlertDescription>
       <AlertActions>
-        <LinkButton to="/emulators" variant="ghost" size="sm">
+        <LinkButton to="/apps" variant="ghost" size="sm">
           Later
         </LinkButton>
         <Button size="sm" isPending={installEmulators.isPending} onPress={handleInstall}>

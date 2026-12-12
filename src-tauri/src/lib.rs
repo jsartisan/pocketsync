@@ -1,4 +1,5 @@
 mod api;
+mod apps;
 mod archive;
 mod backup;
 mod crash;
@@ -563,6 +564,80 @@ async fn emulator_overview(app: AppHandle) -> CommandResult<emulators::Emulators
         })
     })
     .await?
+}
+
+#[tauri::command]
+async fn apps_overview(app: AppHandle) -> CommandResult<Vec<apps::AppStatus>> {
+    let home = home_dir(&app)?;
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            apps::library_overview(conn, &home)
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn app_install(app: AppHandle, app_id: String) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        apps::install(
+            &app_id,
+            &host,
+            &mut |progress: emulators::DownloadProgress| {
+                let _ = app.emit(
+                    "app:install-progress",
+                    serde_json::json!({
+                        "appId": app_id,
+                        "received": progress.received,
+                        "total": progress.total,
+                    }),
+                );
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+async fn ports_overview(
+    app: AppHandle,
+) -> CommandResult<api::ApiResult<Vec<apps::recompa::PortStatus>>> {
+    let cache_dir = std::path::PathBuf::from(emulator_host(&app)?.cache_dir);
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            Ok(match apps::ports_overview(conn, &cache_dir) {
+                Ok(ports) => api::ApiResult::ok(ports),
+                Err(error) => api::ApiResult::fail(
+                    error,
+                    "Couldn't load the port catalog. Check your connection and try again.",
+                ),
+            })
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn port_install(app: AppHandle, port_id: String) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        apps::install_port(
+            &port_id,
+            &host,
+            &mut |progress: emulators::DownloadProgress| {
+                let _ = app.emit(
+                    "app:install-progress",
+                    serde_json::json!({
+                        "appId": port_id,
+                        "received": progress.received,
+                        "total": progress.total,
+                    }),
+                );
+            },
+        )
+    })
+    .await
 }
 
 fn library_systems_and_root(
@@ -1144,6 +1219,10 @@ pub fn run() {
             emulator_install,
             emulator_update,
             emulator_overview,
+            apps_overview,
+            app_install,
+            ports_overview,
+            port_install,
             install_game,
             system_files_status,
             system_files_add,

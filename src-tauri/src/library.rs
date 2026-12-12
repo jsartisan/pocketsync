@@ -21,7 +21,7 @@ pub struct Rom {
     pub(crate) size: i64,
     md5: String,
     pub(crate) file_crc32: String,
-    ramd5: Option<String>,
+    pub(crate) ramd5: Option<String>,
     pub(crate) verified: bool,
     pub(crate) tags: Option<Vec<String>>,
     pub(crate) favorite: Option<bool>,

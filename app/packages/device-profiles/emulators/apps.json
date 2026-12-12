@@ -1,0 +1,136 @@
+{
+  "apps": {
+    "peanuts-native": {
+      "name": "Peanuts Native",
+      "kind": "port",
+      "description": "Turns your Switch game dumps into native Android apps. Needs your prod.keys and firmware, a Snapdragon GPU and 12 GB of RAM.",
+      "homepage": "https://github.com/igawa6/peanuts-native",
+      "unlockedBy": { "game": "Switch games", "systems": ["switch"] },
+      "android": {
+        "package": "dev.nxnative.android.peanuts",
+        "get": { "githubRelease": { "repo": "igawa6/peanuts-native", "asset": "PeanutsNative-*.apk" } }
+      }
+    },
+    "ship-of-harkinian": {
+      "name": "Ship of Harkinian",
+      "kind": "port",
+      "description": "A PC port of Ocarina of Time with widescreen, 60 fps and mods. It builds the game from your own ROM the first time it opens.",
+      "homepage": "https://www.shipofharkinian.com",
+      "unlockedBy": { "game": "The Legend of Zelda: Ocarina of Time", "raGameIds": [10113] },
+      "macos": {
+        "appPaths": ["/Applications/soh.app", "~/Applications/soh.app"],
+        "get": { "githubRelease": { "repo": "HarbourMasters/Shipwright", "asset": "SoH-*-Mac.zip" } }
+      },
+      "linux": {
+        "get": { "link": "https://github.com/HarbourMasters/Shipwright/releases/latest" }
+      }
+    },
+    "zelda64recomp": {
+      "name": "Zelda 64: Recompiled",
+      "kind": "port",
+      "description": "Majora's Mask recompiled to run natively, with high frame rates, widescreen and mods. It needs the USA version of the ROM.",
+      "homepage": "https://github.com/Zelda64Recomp/Zelda64Recomp",
+      "unlockedBy": {
+        "game": "The Legend of Zelda: Majora's Mask (USA)",
+        "hashes": ["2a0a8acb61538235bc1094d297fb6556"]
+      },
+      "macos": {
+        "appPaths": ["/Applications/Zelda64Recompiled.app", "~/Applications/Zelda64Recompiled.app"],
+        "get": {
+          "githubRelease": { "repo": "Zelda64Recomp/Zelda64Recomp", "asset": "Zelda64Recompiled-*-macOS.zip" }
+        }
+      },
+      "linux": {
+        "get": { "link": "https://github.com/Zelda64Recomp/Zelda64Recomp/releases/latest" }
+      }
+    },
+    "cocoon": {
+      "name": "Cocoon",
+      "kind": "frontend",
+      "description": "A game launcher built for dual-screen handhelds such as the AYN Thor.",
+      "homepage": "https://github.com/KansoMirai/CocoonFE",
+      "android": {
+        "package": "rip.moth.cocoonshell",
+        "get": { "githubRelease": { "repo": "KansoMirai/CocoonFE", "asset": "cocoon-*.apk" } }
+      }
+    },
+    "es-de": {
+      "name": "ES-DE",
+      "kind": "frontend",
+      "description": "The launcher Pocketsync's Android and Steam Deck profiles lay games out for. The Android version is sold through the developer's Patreon.",
+      "homepage": "https://es-de.org",
+      "android": {
+        "package": "org.es_de.frontend",
+        "get": { "link": "https://es-de.org" }
+      }
+    },
+    "daijisho": {
+      "name": "Daijishō",
+      "kind": "frontend",
+      "description": "A free game launcher for Android with platform wallpapers and cover art.",
+      "homepage": "https://github.com/magneticchen/Daijishou",
+      "android": {
+        "package": "com.magneticchen.daijishou",
+        "get": "playStore"
+      }
+    },
+    "beacon": {
+      "name": "Beacon",
+      "kind": "frontend",
+      "description": "A minimal paid game launcher for Android handhelds.",
+      "homepage": "https://play.google.com/store/apps/details?id=com.radikal.gamelauncher",
+      "android": {
+        "package": "com.radikal.gamelauncher",
+        "get": "playStore"
+      }
+    },
+    "turnip": {
+      "name": "Turnip driver",
+      "kind": "driver",
+      "description": "An open Vulkan driver for Snapdragon (Adreno) GPUs that often runs Switch and PC games faster. Download the zip, then install it in Eden, Winlator or GameNative under their GPU driver settings.",
+      "homepage": "https://github.com/K11MCH1/AdrenoToolsDrivers",
+      "android": {
+        "get": { "link": "https://github.com/K11MCH1/AdrenoToolsDrivers/releases" }
+      }
+    },
+    "gamenative": {
+      "name": "GameNative",
+      "kind": "pc",
+      "description": "Plays the games in your Steam, GOG and Epic accounts on Android.",
+      "homepage": "https://github.com/utkarshdalal/GameNative",
+      "android": {
+        "package": "app.gamenative",
+        "get": { "githubRelease": { "repo": "utkarshdalal/GameNative", "asset": "gamenative-v*.apk" } }
+      }
+    },
+    "winlator": {
+      "name": "Winlator",
+      "kind": "pc",
+      "description": "Runs Windows games on Android with Wine and Box64.",
+      "homepage": "https://github.com/brunodev85/winlator",
+      "android": {
+        "package": "com.winlator",
+        "get": { "githubRelease": { "repo": "brunodev85/winlator", "asset": "Winlator_*.apk" } }
+      }
+    },
+    "droiddeck": {
+      "name": "DroidDeck",
+      "kind": "pc",
+      "description": "Valve's Arm Steam client in a Steam Deck style interface. Needs an Adreno 730 or newer GPU.",
+      "homepage": "https://github.com/Droid-Deck/DroidDeck",
+      "android": {
+        "package": "com.droiddeck.launcher",
+        "get": { "githubRelease": { "repo": "Droid-Deck/DroidDeck", "asset": "DroidDeck-*.apk" } }
+      }
+    },
+    "gamehub": {
+      "name": "GameHub",
+      "kind": "pc",
+      "description": "GameSir's app for Windows and Steam games on Android. Its Play Store version plays Steam games only.",
+      "homepage": "https://gamehub.xiaoji.com",
+      "android": {
+        "get": { "link": "https://gamehub.xiaoji.com" }
+      }
+    }
+  }
+}

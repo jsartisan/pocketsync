@@ -12,6 +12,22 @@ pub enum Archive {
     Zip,
 }
 
+impl Archive {
+    /// The kind of download a file name ends in, such as `SoH-Mac.zip` or `soh.dmg`.
+    pub fn from_file_name(name: &str) -> Option<Archive> {
+        let name = name.to_ascii_lowercase();
+        if name.ends_with(".dmg") {
+            Some(Archive::Dmg)
+        } else if name.ends_with(".zip") {
+            Some(Archive::Zip)
+        } else if name.ends_with(".tar.xz") {
+            Some(Archive::TarXz)
+        } else {
+            None
+        }
+    }
+}
+
 /// Copy the app bundle out of a download into the first install location that accepts it.
 #[derive(Debug, PartialEq)]
 pub struct AppInstall {

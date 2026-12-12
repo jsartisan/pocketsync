@@ -230,6 +230,13 @@ pub mod plugin {
             .then(|| result.versions.remove(package))
     }
 
+    /// The packages among `packages` that are on the phone, asked in one call.
+    pub fn installed_packages(packages: &[&str]) -> std::collections::BTreeSet<String> {
+        call::<Installed>("installedPackages", Packages { packages })
+            .map(|result| result.installed.into_iter().collect())
+            .unwrap_or_default()
+    }
+
     pub fn is_installed(package: &str) -> bool {
         installed_version(package).is_some()
     }

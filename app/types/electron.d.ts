@@ -13,6 +13,7 @@ import type {
   MediaApi,
   OrganizeApi,
   EmulatorApi,
+  AppsApi,
 } from './electron-api';
 
 declare global {
@@ -28,6 +29,7 @@ declare global {
     media: MediaApi;
     organize: OrganizeApi;
     emulator: EmulatorApi;
+    apps: AppsApi;
     darkMode: DarkModeApi;
     util: UtilApi;
     update: UpdateApi;

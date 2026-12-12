@@ -3,7 +3,13 @@ import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import { useMatchRoute } from '@tanstack/react-router';
-import { IconDeviceGamepad2, IconDots, IconFolder, IconFolders } from '@tabler/icons-react';
+import {
+  IconApps,
+  IconDeviceGamepad2,
+  IconDots,
+  IconFolder,
+  IconFolders,
+} from '@tabler/icons-react';
 
 import { MobileMoreSheet } from './MobileMoreSheet';
 import { mobileNavActions, useOpenMobileNavSheet } from '../model/mobile-nav-store';
@@ -35,6 +41,10 @@ export function MobileTabBar() {
       <LinkButton to="/$shelf" params={{ shelf: 'master' }} variant="ghost" className={tabStyles}>
         <Icon icon={IconFolders} size="md" />
         Master
+      </LinkButton>
+      <LinkButton to="/apps" variant="ghost" className={tabStyles}>
+        <Icon icon={IconApps} size="md" />
+        Apps
       </LinkButton>
       <LinkButton
         to="/devices"

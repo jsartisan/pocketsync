@@ -6,6 +6,8 @@ export const queryKeys = {
     metadata: (romId: string) => [...queryKeys.roms.all, 'metadata', romId] as const,
     installed: () => [...queryKeys.roms.all, 'installed'] as const,
     emulators: () => [...queryKeys.roms.all, 'emulators'] as const,
+    apps: () => [...queryKeys.roms.all, 'apps'] as const,
+    ports: () => [...queryKeys.roms.all, 'ports'] as const,
     systemFiles: () => [...queryKeys.roms.all, 'system-files'] as const,
   },
   devices: {

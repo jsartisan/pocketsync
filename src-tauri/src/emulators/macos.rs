@@ -150,7 +150,7 @@ pub fn update_app(
 fn with_downloaded_bundle(
     install: &AppInstall,
     on_progress: &mut dyn FnMut(DownloadProgress),
-    place: impl FnOnce(&Path) -> Result<(), String>,
+    mut place: impl FnMut(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let temp = TempDir::new("pocketsync-install-")?;
     let download = temp
@@ -161,11 +161,45 @@ fn with_downloaded_bundle(
         download_with_progress(&install.url, on_progress)?,
     )
     .map_err(|err| err.to_string())?;
-    let extracted = temp.0.join("extracted");
-    if install.archive != Archive::Dmg {
-        fs::create_dir_all(&extracted).map_err(|err| err.to_string())?;
+    with_bundle_in(
+        &download,
+        install.archive,
+        &install.bundle_name,
+        &temp.0.join("extracted"),
+        1,
+        &mut place,
+    )
+}
+
+/// Opens the archive or disk image into `into` and hands the app bundle inside it to `place`. When
+/// it holds no bundle but another archive, such as Ship of Harkinian's zip around a disk image, it
+/// opens that one too, up to `nested_left` levels down.
+fn with_bundle_in(
+    file: &Path,
+    archive: Archive,
+    bundle_name: &str,
+    into: &Path,
+    nested_left: u8,
+    place: &mut dyn FnMut(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut open = |dir: &Path| match find_bundle_named(dir, bundle_name) {
+        Ok(bundle) => place(&bundle),
+        Err(error) => match nested_archive(dir) {
+            Some((inner, kind)) if nested_left > 0 => with_bundle_in(
+                &inner,
+                kind,
+                bundle_name,
+                &into.with_extension("nested"),
+                nested_left - 1,
+                place,
+            ),
+            _ => Err(error),
+        },
+    };
+    if archive != Archive::Dmg {
+        fs::create_dir_all(into).map_err(|err| err.to_string())?;
     }
-    match install.archive {
+    match archive {
         Archive::Dmg => {
             run(
                 "/usr/bin/hdiutil",
@@ -175,22 +209,14 @@ fn with_downloaded_bundle(
                     "-readonly".as_ref(),
                     "-noautoopen".as_ref(),
                     "-mountpoint".as_ref(),
-                    extracted.as_os_str(),
-                    download.as_os_str(),
+                    into.as_os_str(),
+                    file.as_os_str(),
                 ],
             )?;
-            let bundle = extracted.join(&install.bundle_name);
-            let placed = if bundle.exists() {
-                place(&bundle)
-            } else {
-                Err(format!(
-                    "Disk image did not contain {}",
-                    install.bundle_name
-                ))
-            };
+            let placed = open(into);
             let _ = run(
                 "/usr/bin/hdiutil",
-                &["detach".as_ref(), extracted.as_os_str(), "-force".as_ref()],
+                &["detach".as_ref(), into.as_os_str(), "-force".as_ref()],
             );
             placed
         }
@@ -200,25 +226,48 @@ fn with_downloaded_bundle(
                 &[
                     "-x".as_ref(),
                     "-k".as_ref(),
-                    download.as_os_str(),
-                    extracted.as_os_str(),
+                    file.as_os_str(),
+                    into.as_os_str(),
                 ],
             )?;
-            place(&find_bundle(&extracted)?)
+            open(into)
         }
         Archive::TarXz => {
             run(
                 "/usr/bin/tar",
                 &[
                     "-xJf".as_ref(),
-                    download.as_os_str(),
+                    file.as_os_str(),
                     "-C".as_ref(),
-                    extracted.as_os_str(),
+                    into.as_os_str(),
                 ],
             )?;
-            place(&find_bundle(&extracted)?)
+            open(into)
         }
     }
+}
+
+/// The bundle named `bundle_name` at the folder's root, or else any app bundle `find_bundle` finds.
+fn find_bundle_named(dir: &Path, bundle_name: &str) -> Result<PathBuf, String> {
+    let named = dir.join(bundle_name);
+    if named.exists() {
+        return Ok(named);
+    }
+    find_bundle(dir)
+}
+
+/// The first archive or disk image at the folder's root.
+fn nested_archive(dir: &Path) -> Option<(PathBuf, Archive)> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    entries.into_iter().find_map(|path| {
+        let archive = Archive::from_file_name(&path.file_name()?.to_string_lossy())?;
+        Some((path, archive))
+    })
 }
 
 /// Downloads the core from the libretro buildbot unless RetroArch already has it.
@@ -283,6 +332,23 @@ pub fn spawn(command: &LaunchCommand) -> Result<std::process::Child, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_archive_a_download_wraps_when_it_holds_no_app() {
+        let temp = TempDir::new("pocketsync-test-").unwrap();
+        fs::write(temp.0.join("readme.txt"), b"").unwrap();
+        fs::write(temp.0.join("SoH.dmg"), b"").unwrap();
+        assert!(find_bundle_named(&temp.0, "soh.app").is_err());
+        assert_eq!(
+            nested_archive(&temp.0),
+            Some((temp.0.join("SoH.dmg"), Archive::Dmg))
+        );
+        fs::create_dir_all(temp.0.join("Other.app")).unwrap();
+        assert_eq!(
+            find_bundle_named(&temp.0, "soh.app"),
+            Ok(temp.0.join("Other.app"))
+        );
+    }
 
     #[test]
     fn reads_the_version_an_installed_app_reports() {

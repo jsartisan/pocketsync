@@ -8,7 +8,7 @@ import { systemRoute } from './routes/system';
 import { collectionRoute } from './routes/collection';
 import { deviceRoute } from './routes/device';
 import { devicesRoute } from './routes/devices';
-import { emulatorsRoute } from './routes/emulators';
+import { appsRoute } from './routes/apps';
 import { addDeviceRoute } from './routes/add-device';
 import { indexRoute, rootRoute } from './routes/root';
 import { collectionGameRoute, shelfGameRoute, systemGameRoute, tagGameRoute } from './routes/game';
@@ -19,7 +19,7 @@ const routeTree = rootRoute.addChildren([
   importRoute,
   addDeviceRoute,
   devicesRoute,
-  emulatorsRoute,
+  appsRoute,
   tagRoute.addChildren([tagGameRoute]),
   deviceRoute,
   systemRoute.addChildren([systemGameRoute]),
