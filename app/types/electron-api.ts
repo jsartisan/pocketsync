@@ -315,6 +315,11 @@ export interface UtilApi {
   openExternalLink: (url: string) => Promise<void>;
 }
 
+export interface DriveApi {
+  /** Calls back when a drive is plugged in or pulled out. Android never calls back. */
+  onChange(callback: () => void): () => void;
+}
+
 export interface UpdateApi {
   onUpdateAvailable(callback: (version: string) => void): () => void;
   quitAndInstall(): Promise<void>;

@@ -45,8 +45,9 @@ export function shelfIndex(roms: Rom[]) {
 export const isRowDimmed = (state: RomRowState) => state === 'unplugged' || state === 'missing';
 
 /**
- * Nothing tells the app when a drive is plugged in, so while games sit on an unplugged drive the
- * list is read again every few seconds, and they light up soon after the drive comes back.
+ * On a phone nothing tells the app when a drive is plugged in, so while games sit on an unplugged
+ * drive the list is read again every few seconds, and they light up soon after the drive comes
+ * back. Desktops hear it from Rust instead (`drive-changes.ts`).
  */
 export const driveRecheckInterval = (roms: Rom[] | undefined) =>
   roms?.some((rom) => rom.volumeDisconnected) ? 3000 : false;

@@ -5,6 +5,7 @@ import type {
   SavesApi,
   DarkModeApi,
   UpdateApi,
+  DriveApi,
   UtilApi,
   SettingsApi,
   DatabaseApi,
@@ -33,6 +34,7 @@ declare global {
     darkMode: DarkModeApi;
     util: UtilApi;
     update: UpdateApi;
+    drives: DriveApi;
     crashReporting: { enabled: boolean };
   }
 }

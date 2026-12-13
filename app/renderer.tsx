@@ -8,6 +8,7 @@ import { installTauriBridge } from './app/tauri/install-tauri-bridge';
 import { router } from './router';
 import { initAppUpdates } from './shared/lib/app-update';
 import { initAppearance } from './shared/lib/appearance';
+import { initDriveChanges } from './shared/lib/drive-changes';
 import { initMediaProgress } from './shared/lib/media-progress';
 import { SENTRY_DSN, SENTRY_SAMPLE_RATE } from './sentry.config';
 
@@ -27,6 +28,7 @@ if (window.crashReporting?.enabled) {
 
 initAppearance();
 initAppUpdates();
+initDriveChanges();
 initMediaProgress();
 installNativeBack({ history: router.history });
 
