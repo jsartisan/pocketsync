@@ -90,13 +90,14 @@ export function DuplicateGamesPanel() {
     removeRoms.mutate(
       { ids: extraIds, deleteFile },
       {
-        onSuccess: () => {
+        onSuccess: (removed) => {
           setConfirmOpen(false);
           setKeepOverrides({});
+          if (removed === 0) return;
           toast.success('Extra copies removed', {
             description: deleteFile
-              ? `Deleted ${plural(extraCount, 'copy', 'copies')} from the library and the disk.`
-              : `Removed ${plural(extraCount, 'copy', 'copies')} from the library. The files are still on disk.`,
+              ? `Deleted ${plural(removed, 'copy', 'copies')} from the library and the disk.`
+              : `Removed ${plural(removed, 'copy', 'copies')} from the library. The files are still on disk.`,
           });
         },
       }

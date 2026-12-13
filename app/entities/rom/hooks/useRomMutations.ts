@@ -22,15 +22,28 @@ export function useUpdateRomMutation() {
   });
 }
 
+/**
+ * Resolves to how many games left the library. Games whose files couldn't be deleted stay, and a
+ * toast says how many.
+ */
 export function useRemoveRomsMutation() {
   const invalidate = useInvalidateRoms();
   return useMutation({
-    mutationFn: ({ ids, deleteFile = false }: { ids: string[]; deleteFile?: boolean }) =>
-      window.rom.remove([...ids], deleteFile),
+    mutationFn: async ({ ids, deleteFile = false }: { ids: string[]; deleteFile?: boolean }) => {
+      const kept = await window.rom.remove([...ids], deleteFile);
+      if (kept.length > 0) {
+        toast.error(`Couldn't delete the files of ${countGames(kept.length)}`, {
+          description: 'They stay in the library. Check that the library drive is plugged in.',
+        });
+      }
+      return ids.length - kept.length;
+    },
     onSettled: invalidate,
     meta: { errorMessage: 'Failed to remove ROMs.' },
   });
 }
+
+const countGames = (count: number) => `${count} ${count === 1 ? 'game' : 'games'}`;
 
 /** An import can also save the library folder it was imported from, so it refetches settings too. */
 export function useScanRomsMutation() {
@@ -156,6 +169,28 @@ export function useRemoveInstalledRomMutation() {
     mutationFn: async (romId: string) => unwrap(await window.emulator.removeGame(romId)),
     onSettled: invalidate,
     meta: { errorMessage: 'Failed to remove the game from this device.' },
+  });
+}
+
+/**
+ * Deletes the local copies of several games, one at a time, each after its saves reach the
+ * library. Resolves to how many were removed; a toast names how many couldn't be.
+ */
+export function useRemoveInstalledRomsMutation() {
+  const invalidate = useInvalidateRoms();
+  return useMutation({
+    mutationFn: async (romIds: string[]) => {
+      let removed = 0;
+      for (const romId of romIds) {
+        const result = await window.emulator.removeGame(romId);
+        if (result.success) removed += 1;
+      }
+      const failed = romIds.length - removed;
+      if (failed > 0) toast.error(`Couldn't remove ${countGames(failed)} from this device.`);
+      return removed;
+    },
+    onSettled: invalidate,
+    meta: { errorMessage: 'Failed to remove the games from this device.' },
   });
 }
 

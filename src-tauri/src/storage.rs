@@ -143,6 +143,26 @@ pub fn remove_file(path: &Path) -> io::Result<()> {
     std::fs::remove_file(path)
 }
 
+/// Moves a file to the Trash or Recycle Bin, so a deleted game can be put back. Android has no
+/// Trash, so the file is deleted there.
+#[cfg(not(target_os = "android"))]
+pub fn discard_file(path: &Path) -> io::Result<()> {
+    #[allow(unused_mut)]
+    let mut trash = trash::TrashContext::default();
+    // Finder's method asks for permission to control Finder the first time.
+    #[cfg(target_os = "macos")]
+    trash::macos::TrashContextExtMacos::set_delete_method(
+        &mut trash,
+        trash::macos::DeleteMethod::NsFileManager,
+    );
+    trash.delete(path).map_err(io::Error::other)
+}
+
+#[cfg(target_os = "android")]
+pub fn discard_file(path: &Path) -> io::Result<()> {
+    remove_file(path)
+}
+
 /// Whether the path is on a drive the app reaches only through the folder picker's grant, such as
 /// a USB drive on Android. Moving files around on one isn't supported yet.
 #[cfg(target_os = "android")]

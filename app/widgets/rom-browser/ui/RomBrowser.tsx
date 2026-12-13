@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import { toast } from 'ui/components/Toast';
-import { Modal } from 'ui/components/Modal';
-import { Dialog } from 'ui/components/Dialog';
 import { useIsMobile } from 'ui/hooks/useIsMobile';
 import { Alert, AlertDescription } from 'ui/components/Alert';
 import { haptic } from '@pocketsync/native-feel/haptics';
@@ -21,6 +19,7 @@ import { RomFilterPanel } from '@/features/rom-list/ui/RomFilterPanel';
 import { RomSearchField } from '@/features/rom-list/ui/RomSearchField';
 import { RomLayoutPicker } from '@/features/rom-list/ui/RomLayoutPicker';
 import { RomFavoritesToggle } from '@/features/rom-list/ui/RomFavoritesToggle';
+import { RomSelectToggle } from '@/features/rom-list/ui/RomSelectToggle';
 import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQuery';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 import { RomActionPanel } from '@/features/rom-actions/ui/RomActionPanel';
@@ -35,6 +34,7 @@ import { ShelfHeading } from './ShelfHeading';
 import { LibraryScopeChips } from './LibraryScopeChips';
 import { NothingInstalled } from './NothingInstalled';
 import { DeleteCollectionButton } from './DeleteCollectionButton';
+import { MobileSelection } from './MobileSelection';
 
 export type RomBrowserScope =
   | { mode: 'all' }
@@ -46,9 +46,6 @@ export type RomBrowserProps = {
   shelf: Shelf;
   scope: RomBrowserScope;
 };
-
-// The drawer is already the surface, so the panel drops its card chrome.
-const DRAWER_PANEL = 'rounded-none border-0 bg-transparent shadow-none';
 
 function romsInScope(roms: Rom[], scope: RomBrowserScope) {
   switch (scope.mode) {
@@ -129,6 +126,7 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
   const favoritesOnly = settings?.favoritesOnly ?? false;
   const [filters, setFilters] = useState<RomListFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
 
   const missingRoms =
     shelf === 'library'
@@ -146,6 +144,12 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
   const handleQueryChange = (query: string) => setFilters({ ...filters, query });
   const handleFilterUnavailable = () => setFilters({ ...filters, availability: ['missing'] });
   const handleClearSelection = () => setSelectedIds([]);
+  const handleSelectModeChange = (on: boolean) => {
+    setSelectMode(on);
+    if (!on) handleClearSelection();
+  };
+  const handleStopSelecting = () => handleSelectModeChange(false);
+
   const handleSelectionChange = (ids: string[]) => {
     // A long press starts selecting on a phone; a tap from the motor confirms it, as in native lists.
     if (isMobile && selectedIds.length === 0 && ids.length > 0) haptic();
@@ -155,9 +159,7 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
     setSelectedIds([]);
     void navigate(gameRoute(shelf, scope, romId));
   };
-  const handleDetailOpenChange = (open: boolean) => {
-    if (!open) handleClearSelection();
-  };
+
   const stateOf = (rom: Rom) => romRowState(rom, shelf, installedIds);
   const handleLayoutChange = (libraryLayout: LibraryLayout) =>
     updateSettings.mutate({ libraryLayout });
@@ -204,6 +206,7 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
                 canSaveCollection={scope.mode !== 'collection'}
                 onChange={setFilters}
               />
+              <RomSelectToggle isSelected={selectMode} onChange={handleSelectModeChange} />
               <RomFavoritesToggle isSelected={favoritesOnly} onChange={handleFavoritesOnlyChange} />
               <RomLayoutPicker value={layout} onChange={handleLayoutChange} />
               {scope.mode === 'collection' ? (
@@ -232,6 +235,7 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
                 layout={layout}
                 loading={isPending}
                 selectedIds={selectedIds}
+                selectMode={selectMode}
                 onSelectionChange={handleSelectionChange}
                 stateOf={stateOf}
                 onOpen={handleOpenRom}
@@ -242,19 +246,18 @@ export function RomBrowser({ shelf, scope }: RomBrowserProps) {
       </div>
       {selectedIds.length > 0 && !isMobile ? (
         <div className="w-[clamp(320px,28%,520px)] shrink-0 p-2" inert={gameOpen}>
-          <RomActionPanel romIds={selectedIds} onDeleted={handleClearSelection} />
+          <RomActionPanel shelf={shelf} romIds={selectedIds} onDeleted={handleClearSelection} />
         </div>
       ) : null}
-      {/* On a phone a tap opens the game, so a selection only comes from a long press. */}
-      <Modal isOpen={isMobile && selectedIds.length > 0} onOpenChange={handleDetailOpenChange}>
-        <Dialog aria-label="Selected ROMs" className="p-0">
-          <RomActionPanel
-            romIds={selectedIds}
-            onDeleted={handleClearSelection}
-            className={DRAWER_PANEL}
-          />
-        </Dialog>
-      </Modal>
+      {isMobile ? (
+        <MobileSelection
+          shelf={shelf}
+          romIds={selectedIds}
+          isOpen={!gameOpen && (selectMode || selectedIds.length > 0)}
+          onDone={handleStopSelecting}
+          onDeleted={handleClearSelection}
+        />
+      ) : null}
       <Outlet />
     </div>
   );

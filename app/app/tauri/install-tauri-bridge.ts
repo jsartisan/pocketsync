@@ -123,7 +123,7 @@ export function installTauriBridge() {
     list: async () => (await invoke<WireDates<Rom>[]>('rom_list')).map(withDates<Rom>),
     stats: () => invoke<RomDatabaseStats>('rom_stats'),
     remove: (ids, deleteFile) =>
-      invoke<void>('rom_remove', {
+      invoke<string[]>('rom_remove', {
         ids: Array.isArray(ids) ? ids : [ids],
         deleteFile: deleteFile === true,
       }),

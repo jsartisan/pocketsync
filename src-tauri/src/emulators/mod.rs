@@ -645,10 +645,26 @@ pub fn install_game(ready: ReadyInstall) -> ApiResult<()> {
 
 /// Deletes the game's local copy after giving the library its newest saves.
 pub fn remove_installed_game(conn: &Connection, rom_id: &str, host: &Host) -> ApiResult<()> {
-    let rom = match find_rom(conn, rom_id) {
-        Ok(rom) => rom,
-        Err(refused) => return refused,
-    };
+    match find_rom(conn, rom_id) {
+        Ok(rom) => remove_local_copy(conn, &rom, host),
+        Err(refused) => refused,
+    }
+}
+
+/// Removes the copies of these games installed on this device, for games leaving the library.
+pub fn remove_installed_copies(conn: &Connection, roms: &[library::Rom], host: &Host) {
+    let local_root = installs::local_root(&host.home_dir);
+    for rom in roms {
+        if installs::installed_copy(rom, &local_root).is_none() {
+            continue;
+        }
+        if let ApiResult::Failure { error, .. } = remove_local_copy(conn, rom, host) {
+            log::error!("Couldn't remove the installed copy of {}: {error}", rom.id);
+        }
+    }
+}
+
+fn remove_local_copy(conn: &Connection, rom: &library::Rom, host: &Host) -> ApiResult<()> {
     let local_root = installs::local_root(&host.home_dir);
     if let (Ok(player), Ok(library_root)) =
         (player_here(&rom.system), library_root(conn, &host.data_dir))
@@ -664,7 +680,7 @@ pub fn remove_installed_game(conn: &Connection, rom_id: &str, host: &Host) -> Ap
         }
         .sync();
     }
-    match installs::remove(&rom, &local_root) {
+    match installs::remove(rom, &local_root) {
         Ok(()) => ApiResult::ok(()),
         Err(err) => failure(
             err.to_string(),

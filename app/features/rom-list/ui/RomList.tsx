@@ -58,6 +58,8 @@ export type RomListProps = {
   layout: LibraryLayout;
   loading: boolean;
   selectedIds: string[];
+  /** A click or tap picks a game instead of opening it. */
+  selectMode: boolean;
   onSelectionChange: (ids: string[]) => void;
   /** Whether each game shows as installed, dimmed, or missing its file. */
   stateOf: (rom: Rom) => RomRowState;
@@ -70,6 +72,7 @@ export function RomList({
   layout,
   loading,
   selectedIds,
+  selectMode,
   onSelectionChange,
   stateOf,
   onOpen,
@@ -96,7 +99,11 @@ export function RomList({
         ? null
         : (event.target as HTMLElement).closest<HTMLElement>('[data-key]');
     mouseClick.current = row?.dataset.key
-      ? { id: row.dataset.key, toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }
+      ? {
+          id: row.dataset.key,
+          toggle: selectMode || event.ctrlKey || event.metaKey,
+          range: event.shiftKey,
+        }
       : null;
   };
 
@@ -137,10 +144,10 @@ export function RomList({
       items={roms}
       layout={layout === 'grid' ? 'grid' : 'stack'}
       selectionMode="multiple"
-      selectionBehavior="replace"
+      selectionBehavior={selectMode ? 'toggle' : 'replace'}
       selectedKeys={selectedIds}
       onSelectionChange={handleSelectionChange}
-      onAction={handleAction}
+      onAction={selectMode ? undefined : handleAction}
       className={cn(
         'min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-4 outline-none [scrollbar-gutter:stable]',
         scroller

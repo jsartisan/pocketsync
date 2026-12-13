@@ -212,22 +212,91 @@ impl AvailabilityCheck {
     }
 }
 
-/// Removes ROMs from the library, and their files too when `delete_file` is set. A file that
-/// can't be deleted still leaves the library.
-pub fn remove_roms(conn: &Connection, ids: &[String], delete_file: bool) -> rusqlite::Result<()> {
+/// Gets rid of one file: to the Trash in the app, or a plain delete in tests.
+pub type Discard = dyn Fn(&Path) -> std::io::Result<()>;
+
+/// Removes ROMs from the library. With `discard`, each game's files go too: the file itself and,
+/// for a `.cue`, `.gdi`, `.ccd` or `.m3u`, the files it names. A game whose files can't all be
+/// discarded keeps its row, so it stays in the list, and its ID is returned.
+pub fn remove_roms(
+    conn: &Connection,
+    ids: &[String],
+    discard: Option<&Discard>,
+) -> rusqlite::Result<Vec<String>> {
     let mut find = conn.prepare("SELECT filePath FROM roms WHERE id = ?1")?;
     let mut delete = conn.prepare("DELETE FROM roms WHERE id = ?1")?;
+    let mut kept = Vec::new();
     for id in ids {
-        if delete_file {
+        if let Some(discard) = discard {
             let path: Option<String> = find.query_row([id], |row| row.get(0)).optional()?;
-            if let Some(path) = path.filter(|path| !path.is_empty()) {
-                let _ = crate::storage::remove_file(Path::new(&path));
+            let path = path.filter(|path| !path.is_empty());
+            if let Some(err) = path.and_then(|path| discard_game(Path::new(&path), discard).err()) {
+                log::error!("Couldn't delete the files of ROM {id}: {err}");
+                kept.push(id.clone());
+                continue;
             }
         }
         delete.execute([id])?;
     }
+    Ok(kept)
+}
+
+fn discard_game(path: &Path, discard: &Discard) -> std::io::Result<()> {
+    if availability(path).volume_disconnected {
+        return Err(std::io::Error::other("the library drive is unplugged"));
+    }
+    for file in game_files(path) {
+        match discard(&file) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound && file == path => {
+                return Err(err)
+            }
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                log::warn!("Couldn't delete {}: {err}", file.display())
+            }
+            _ => {}
+        }
+    }
     Ok(())
 }
+
+/// The game's file and the files its disc descriptors name, members first, so the descriptor goes
+/// last. Members outside the descriptor's folder are left alone.
+fn game_files(path: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut pending = vec![path.to_path_buf()];
+    while let Some(file) = pending.pop() {
+        if files.contains(&file) {
+            continue;
+        }
+        let name = file
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
+        let ext = crate::systems::extension(name.as_deref().unwrap_or_default());
+        if crate::organize::discs::is_descriptor(&ext) {
+            let contents = crate::storage::read(&file)
+                .ok()
+                .filter(|bytes| bytes.len() <= MAX_DESCRIPTOR_BYTES)
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default();
+            let dir = file.parent().unwrap_or(Path::new(""));
+            for member in crate::organize::discs::descriptor_members(
+                &ext,
+                &contents,
+                name.as_deref().unwrap_or_default(),
+            ) {
+                if member.split('/').any(|part| part == "..") || Path::new(&member).is_absolute() {
+                    continue;
+                }
+                pending.push(dir.join(member));
+            }
+        }
+        files.push(file);
+    }
+    files.reverse();
+    files
+}
+
+const MAX_DESCRIPTOR_BYTES: usize = 1024 * 1024;
 
 const TEXT_ROWS_PRUNED: &str = "textRowsPruned";
 
@@ -548,16 +617,49 @@ mod tests {
     #[test]
     fn removes_roms_and_optionally_their_files() {
         let (dir, conn) = seeded();
-        remove_roms(&conn, &["b".into(), "c".into()], false).unwrap();
+        assert!(remove_roms(&conn, &["b".into(), "c".into()], None)
+            .unwrap()
+            .is_empty());
         let ids: Vec<String> = list_roms(&conn)
             .unwrap()
             .into_iter()
             .map(|r| r.id)
             .collect();
         assert_eq!(ids, ["a"]);
-        remove_roms(&conn, &["a".into()], true).unwrap();
+        remove_roms(
+            &conn,
+            &["a".into()],
+            Some(&|path| std::fs::remove_file(path)),
+        )
+        .unwrap();
         assert!(list_roms(&conn).unwrap().is_empty());
         assert!(!dir.path().join("Tetris.gb").exists());
+    }
+
+    #[test]
+    fn a_game_whose_file_cant_be_discarded_stays_in_the_library() {
+        let (dir, conn) = seeded();
+        let refuse = |_: &Path| Err(std::io::Error::other("drive is read-only"));
+        let kept = remove_roms(&conn, &["a".into()], Some(&refuse)).unwrap();
+        assert_eq!(kept, ["a"]);
+        assert!(list_roms(&conn).unwrap().iter().any(|rom| rom.id == "a"));
+        assert!(dir.path().join("Tetris.gb").exists());
+    }
+
+    #[test]
+    fn a_disc_game_discards_the_tracks_its_cue_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let cue = dir.path().join("Game.cue");
+        std::fs::write(
+            &cue,
+            "FILE \"Game (Track 1).bin\" BINARY\nFILE \"../Other.bin\" BINARY\n",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("Game (Track 1).bin"), "x").unwrap();
+        assert_eq!(
+            game_files(&cue),
+            [dir.path().join("Game (Track 1).bin"), cue.clone()]
+        );
     }
 
     #[test]
