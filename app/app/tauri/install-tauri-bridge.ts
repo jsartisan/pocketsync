@@ -10,6 +10,7 @@ import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import type {
   ApiResult,
   DatabaseBackupDialogResult,
+  DarkModeApi,
   DeckSetupStepResult,
   DeviceMountStatus,
   ImportStatus,
@@ -72,22 +73,9 @@ function subscribe<T>(event: string, callback: (payload: T) => void) {
 
 const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 
-/**
- * The Tauri shell has no preload, so this puts the same `window.*` APIs in place before
- * the app renders. APIs whose Rust commands don't exist yet return empty results or reject.
- */
-export function installTauriBridge() {
+function darkModeApi(): DarkModeApi {
   const appWindow = getCurrentWindow();
-
-  // Rust's initialization script sets window.crashReporting from the setting before this runs.
-  window.crashReporting ??= { enabled: false };
-  setMediaOrigin(convertFileSrc('', 'pocketsync-media'));
-
-  window.util = {
-    openExternalLink: (url) => openUrl(url),
-  };
-
-  window.darkMode = {
+  return {
     value: isDark,
     async toggle() {
       const dark = !(await isDark());
@@ -99,6 +87,26 @@ export function installTauriBridge() {
       const unlisten = appWindow.onThemeChanged(({ payload }) => callback(payload === 'dark'));
       return () => void unlisten.then((stop) => stop());
     },
+  };
+}
+
+/**
+ * The Tauri shell has no preload, so this puts the same `window.*` APIs in place before
+ * the app renders. APIs whose Rust commands don't exist yet return empty results or reject.
+ */
+export function installTauriBridge() {
+  // Rust's initialization script sets window.crashReporting from the setting before this runs.
+  window.crashReporting ??= { enabled: false };
+  setMediaOrigin(convertFileSrc('', 'pocketsync-media'));
+
+  window.util = {
+    openExternalLink: (url) => openUrl(url),
+  };
+
+  window.darkMode = darkModeApi();
+
+  window.drives = {
+    onChange: (callback) => subscribe('drives:changed', callback),
   };
 
   window.update = {

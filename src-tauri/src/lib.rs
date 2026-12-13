@@ -5,6 +5,8 @@ mod backup;
 mod crash;
 mod db;
 mod devices;
+#[cfg(not(target_os = "android"))]
+mod drive_watch;
 mod emulators;
 mod esde;
 mod gamedb;
@@ -1211,6 +1213,8 @@ pub fn run() {
             ))));
             app.manage(http::client());
             app.manage(MediaDownload::default());
+            #[cfg(not(target_os = "android"))]
+            drive_watch::start(app.handle().clone());
             app.manage(OrganizeState::default());
 
             let window = app
