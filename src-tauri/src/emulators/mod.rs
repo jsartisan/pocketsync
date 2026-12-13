@@ -25,7 +25,39 @@ use launch::{
 };
 
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
-    download_with_progress(url, &mut |_| {})
+    Ok(download_with_progress(url, &mut |_| {})?)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DownloadError {
+    /// The server answered that the file isn't there (404 or 410), so retrying won't help.
+    Missing {
+        url: String,
+    },
+    Failed(String),
+}
+
+impl DownloadError {
+    /// What to tell the user when downloading `name` failed.
+    pub fn user_message(&self, name: &str) -> String {
+        match self {
+            DownloadError::Missing { .. } => format!(
+                "{name}'s download is missing from its server, so it can't be installed right now. Your connection is fine."
+            ),
+            DownloadError::Failed(_) => {
+                format!("Couldn't download {name}. Check your connection and try again.")
+            }
+        }
+    }
+}
+
+impl From<DownloadError> for String {
+    fn from(error: DownloadError) -> Self {
+        match error {
+            DownloadError::Missing { url } => format!("Download not found: {url}"),
+            DownloadError::Failed(message) => message,
+        }
+    }
 }
 
 /// Bytes received so far, and the download's size when the server sends it.
@@ -39,25 +71,29 @@ pub struct DownloadProgress {
 pub fn download_with_progress(
     url: &str,
     on_progress: &mut dyn FnMut(DownloadProgress),
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, DownloadError> {
     const REPORT_EVERY: u64 = 256 * 1024;
+    let failed = |err: &dyn std::fmt::Display| DownloadError::Failed(err.to_string());
     let mut response = crate::http::blocking_client()
         .get(url)
         .send()
-        .map_err(|err| err.to_string())?;
+        .map_err(|err| failed(&err))?;
     let status = response.status();
+    if matches!(status.as_u16(), 404 | 410) {
+        return Err(DownloadError::Missing { url: url.into() });
+    }
     if !status.is_success() {
-        return Err(format!(
+        return Err(DownloadError::Failed(format!(
             "Download failed with HTTP {}: {url}",
             status.as_u16()
-        ));
+        )));
     }
     let total = response.content_length();
     let mut data = Vec::with_capacity(total.unwrap_or(0) as usize);
     let mut buffer = [0u8; 64 * 1024];
     let mut reported = 0;
     loop {
-        let read = response.read(&mut buffer).map_err(|err| err.to_string())?;
+        let read = response.read(&mut buffer).map_err(|err| failed(&err))?;
         if read == 0 {
             break;
         }
@@ -817,13 +853,12 @@ fn install_android_app(
                 return ApiResult::ok(());
             }
             let apk = std::path::Path::new(&host.cache_dir).join(format!("{package}.apk"));
-            let saved = download_with_progress(&url, on_progress)
-                .and_then(|bytes| std::fs::write(&apk, bytes).map_err(|err| err.to_string()));
+            let saved = download_with_progress(&url, on_progress).and_then(|bytes| {
+                std::fs::write(&apk, bytes).map_err(|err| DownloadError::Failed(err.to_string()))
+            });
             if let Err(error) = saved {
-                return failure(
-                    error,
-                    format!("Couldn't download {name}. Check your connection and try again."),
-                );
+                let message = error.user_message(name);
+                return failure(error, message);
             }
             let installed = plugin::install_apk(&apk.to_string_lossy());
             let _ = std::fs::remove_file(&apk);
@@ -1049,6 +1084,40 @@ pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn serve_once(status_line: &'static str) -> String {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/app.apk", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let _ = write!(
+                stream,
+                "{status_line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+        });
+        url
+    }
+
+    #[test]
+    fn a_missing_download_does_not_blame_the_connection() {
+        let url = serve_once("HTTP/1.1 404 Not Found");
+        let error = download_with_progress(&url, &mut |_| {}).unwrap_err();
+        assert_eq!(error, DownloadError::Missing { url });
+        assert!(!error
+            .user_message("RetroArch")
+            .contains("connection and try again"));
+    }
+
+    #[test]
+    fn a_server_error_still_suggests_trying_again() {
+        let url = serve_once("HTTP/1.1 503 Service Unavailable");
+        let error = download_with_progress(&url, &mut |_| {}).unwrap_err();
+        assert!(matches!(error, DownloadError::Failed(_)));
+        assert!(error.user_message("RetroArch").contains("try again"));
+    }
 
     #[test]
     fn refuses_a_game_bigger_than_the_free_space() {
