@@ -174,6 +174,74 @@ pub fn import_folder(
     library_root: &Path,
     progress: Progress,
 ) -> RomImportResult {
+    let outcome = scan_folder(db, dir, library_root, progress, |_| {});
+    RomImportResult {
+        canceled: false,
+        imported: Vec::new(),
+        failed: outcome.failed,
+        total_processed: outcome.processed,
+    }
+}
+
+/// What `rom.refresh` resolves with.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshResult {
+    pub added: usize,
+    pub removed: usize,
+    /// Files that could not be read or imported. Duplicates are left out, since every game
+    /// already in the library comes back from the scan as one.
+    pub failed: Vec<ImportFailure>,
+}
+
+/// Brings the library in line with its folder: imports files added since the last scan, then
+/// drops the rows of games whose files are gone. The import runs first, so a game that was moved
+/// keeps its row, tags and favorite. Only rows are removed, never files, and nothing is
+/// removed while the folder can't be reached, such as with the drive unplugged.
+pub fn refresh_library(
+    db: &Mutex<Connection>,
+    library_root: &Path,
+    progress: Progress,
+) -> Result<RefreshResult, String> {
+    if !storage::metadata(library_root).is_ok_and(|meta| meta.is_dir) {
+        return Err(format!(
+            "The library folder {} can't be reached. Plug in the library drive and try again.",
+            library_root.display()
+        ));
+    }
+    let count = || -> Result<usize, String> {
+        lock(db)?
+            .query_row("SELECT COUNT(*) FROM roms", [], |row| row.get::<_, i64>(0))
+            .map(|n| n as usize)
+            .map_err(|err| err.to_string())
+    };
+    let before = count()?;
+    let outcome = scan_folder(
+        db,
+        library_root,
+        library_root,
+        progress,
+        ScanCache::forget_unseen,
+    );
+    let added = count()?.saturating_sub(before);
+    let removed =
+        library::remove_missing_under(&*lock(db)?, library_root).map_err(|err| err.to_string())?;
+    let mut failed = outcome.failed;
+    failed.retain(|failure| failure.kind != FailureKind::Duplicate);
+    Ok(RefreshResult {
+        added,
+        removed,
+        failed,
+    })
+}
+
+fn scan_folder(
+    db: &Mutex<Connection>,
+    dir: &Path,
+    library_root: &Path,
+    progress: Progress,
+    before_save: fn(&mut ScanCache),
+) -> ScanOutcome {
     let scan = Scan {
         db,
         cache: RefCell::new(ScanCache::load(library_root)),
@@ -183,18 +251,15 @@ pub fn import_folder(
         .file_name()
         .and_then(|name| systems::system_for_folder(&name.to_string_lossy()));
     let outcome = scan_directory(&scan, dir, folder_system);
-    if let Err(err) = scan.cache.borrow_mut().save() {
+    let mut cache = scan.cache.borrow_mut();
+    before_save(&mut cache);
+    if let Err(err) = cache.save() {
         log::warn!(
             "Could not save the scan cache in {}: {err}",
             library_root.display()
         );
     }
-    RomImportResult {
-        canceled: false,
-        imported: Vec::new(),
-        failed: outcome.failed,
-        total_processed: outcome.processed,
-    }
+    outcome
 }
 
 /// A folder named after a system (`switch`, `ps2`, `gamecube`) sets the system for everything
@@ -248,6 +313,7 @@ fn scan_entry(
         return ScanOutcome::default();
     }
 
+    scan.cache.borrow_mut().saw(&full_path);
     let ext = systems::extension(filename);
     // Arcade romsets are zips of many chip dumps, so an arcade folder imports the zip itself.
     let archive = ext == ".7z" || (ext == ".zip" && folder_system != Some(systems::ARCADE));
@@ -1000,6 +1066,62 @@ mod tests {
         let rows = lib.rows();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].0, "b.gb");
+    }
+
+    #[test]
+    fn a_refresh_adds_new_games_drops_deleted_ones_and_keeps_moved_ones() {
+        let lib = library();
+        let roms = lib.roms();
+        fs::create_dir(roms.join("gb")).unwrap();
+        fs::write(roms.join("gb/Tetris.gb"), rom_bytes(1)).unwrap();
+        fs::write(roms.join("gb/Kirby.gb"), rom_bytes(2)).unwrap();
+        fs::write(roms.join("gb/Zelda.gb"), rom_bytes(3)).unwrap();
+        lib.import();
+        lib.db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE roms SET favorite = 1 WHERE filename = 'Zelda.gb'",
+                [],
+            )
+            .unwrap();
+
+        fs::remove_file(roms.join("gb/Tetris.gb")).unwrap();
+        fs::create_dir(roms.join("gb/Zelda")).unwrap();
+        fs::rename(roms.join("gb/Zelda.gb"), roms.join("gb/Zelda/Zelda.gb")).unwrap();
+        fs::write(roms.join("gb/Mario.gb"), rom_bytes(4)).unwrap();
+        let result = refresh_library(&lib.db, lib.dir.path(), &|_| {}).unwrap();
+
+        assert_eq!((result.added, result.removed), (1, 1));
+        assert!(result.failed.is_empty(), "{:?}", result.failed);
+        let names: Vec<_> = lib.rows().into_iter().map(|row| row.0).collect();
+        assert_eq!(names, ["Kirby.gb", "Mario.gb", "Zelda.gb"]);
+        let favorite: bool = lib
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT favorite FROM roms WHERE filename = 'Zelda.gb'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(favorite, "the moved game kept its row");
+        assert!(roms.join("gb/Kirby.gb").exists());
+        let cache = fs::read_to_string(ScanCache::file_path(lib.dir.path())).unwrap();
+        assert!(!cache.contains("Tetris.gb"), "{cache}");
+        assert!(cache.contains("roms/gb/Mario.gb"), "{cache}");
+    }
+
+    #[test]
+    fn a_refresh_with_the_library_folder_unreachable_removes_nothing() {
+        let lib = library();
+        fs::write(lib.roms().join("Tetris.gb"), rom_bytes(1)).unwrap();
+        lib.import();
+
+        let gone = lib.dir.path().join("unplugged/Emulation");
+        assert!(refresh_library(&lib.db, &gone, &|_| {}).is_err());
+        assert_eq!(lib.rows().len(), 1);
     }
 
     #[test]

@@ -152,6 +152,25 @@ async fn rom_scan(app: AppHandle) -> CommandResult<import::RomImportResult> {
     .map_err(|err| err.to_string())?
 }
 
+/// Rescans the library folder on a worker thread: new files are imported and games whose files
+/// are gone leave the library. Emits `rom:import-progress` like an import.
+#[tauri::command]
+async fn rom_refresh(app: AppHandle) -> CommandResult<import::RefreshResult> {
+    blocking(move || {
+        let db = app.state::<Db>();
+        let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+        let library_root = with_db(&db, |conn| emulators::library_root(conn, &data_dir))?;
+        let progress = |file: &str| {
+            let status = import::ImportStatus {
+                current_file: file.to_string(),
+            };
+            let _ = app.emit("rom:import-progress", status);
+        };
+        import::refresh_library(&db.0, Path::new(&library_root), &progress)
+    })
+    .await?
+}
+
 /// Asks for a patch file and applies it to the ROM, adding the result as a new library entry.
 /// `None` means the picker was closed.
 #[tauri::command]
@@ -1238,6 +1257,7 @@ pub fn run() {
             rom_remove,
             rom_update,
             rom_scan,
+            rom_refresh,
             rom_patch,
             device_list,
             device_list_profiles,

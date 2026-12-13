@@ -229,6 +229,32 @@ pub fn remove_roms(conn: &Connection, ids: &[String], delete_file: bool) -> rusq
     Ok(())
 }
 
+/// Drops the rows of games under `root` whose file is gone while its drive is plugged in, and says
+/// how many went. Only rows go; files are never touched.
+pub fn remove_missing_under(conn: &Connection, root: &Path) -> rusqlite::Result<usize> {
+    let mut stmt = conn.prepare("SELECT id, filePath FROM roms")?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut check = AvailabilityCheck::default();
+    let mut gone = Vec::new();
+    for (id, file_path) in rows {
+        let path = Path::new(&file_path);
+        if !path.starts_with(root) {
+            continue;
+        }
+        let availability = check.availability(path);
+        if availability.exists || availability.volume_disconnected {
+            continue;
+        }
+        gone.push(id);
+    }
+    remove_roms(conn, &gone, false)?;
+    Ok(gone.len())
+}
+
 const TEXT_ROWS_PRUNED: &str = "textRowsPruned";
 
 /// Removes rows that an older import added for text files, such as a `README.md` taken for a
