@@ -30,6 +30,7 @@ pub fn start(app: AppHandle) {
                 .spawn(move || {
                     while rx.recv().is_ok() {
                         while rx.recv_timeout(SETTLE).is_ok() {}
+                        log::info!("A drive was plugged in or pulled out");
                         if let Err(err) = app.emit(EVENT, ()) {
                             log::warn!("Could not send the drive change: {err}");
                         }
