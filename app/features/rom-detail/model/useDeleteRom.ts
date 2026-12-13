@@ -16,10 +16,11 @@ export function useDeleteRom(rom: Rom | undefined, onDeleted: () => void) {
     removeRoms.mutate(
       { ids: [rom.id], deleteFile: deleteFromDisk },
       {
-        onSuccess: () => {
+        onSuccess: (removed) => {
+          if (removed === 0) return;
           toast.success('Deleted', {
             description: deleteFromDisk
-              ? `Deleted ${name} and its file`
+              ? `Deleted ${name} and its files`
               : `Removed ${name} from library`,
           });
           onDeleted();

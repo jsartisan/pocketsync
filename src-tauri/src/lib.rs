@@ -108,9 +108,30 @@ async fn rom_list(app: AppHandle) -> CommandResult<Vec<library::Rom>> {
     blocking(move || with_db(&app.state::<Db>(), library::list_roms)).await?
 }
 
+/// Removes games from the library, and their files too with `delete_file` (to the Trash where the
+/// system has one). A copy installed on this device goes as well, after its saves reach the
+/// library. Returns the games whose files couldn't be deleted; they stay in the library.
 #[tauri::command]
-fn rom_remove(db: State<Db>, ids: Vec<String>, delete_file: bool) -> CommandResult<()> {
-    with_db(&db, |conn| library::remove_roms(conn, &ids, delete_file))
+async fn rom_remove(
+    app: AppHandle,
+    ids: Vec<String>,
+    delete_file: bool,
+) -> CommandResult<Vec<String>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            let leaving = library::list_roms(conn)?;
+            let discard: Option<&library::Discard> = delete_file.then_some(&storage::discard_file);
+            let kept = library::remove_roms(conn, &ids, discard)?;
+            let removed: Vec<library::Rom> = leaving
+                .into_iter()
+                .filter(|rom| ids.contains(&rom.id) && !kept.contains(&rom.id))
+                .collect();
+            emulators::remove_installed_copies(conn, &removed, &host);
+            Ok(kept)
+        })
+    })
+    .await?
 }
 
 #[tauri::command]

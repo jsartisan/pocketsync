@@ -60,7 +60,12 @@ export interface PatchedRom {
 
 export interface RomApi {
   list(): Promise<Rom[]>;
-  remove(ids: string | string[], deleteFile?: boolean): Promise<void>;
+  /**
+   * Removes games from the library, with their copies on this device. With `deleteFile` their
+   * files go to the Trash (deleted on Android). Resolves to the IDs of games whose files couldn't
+   * be deleted; those stay in the library.
+   */
+  remove(ids: string | string[], deleteFile?: boolean): Promise<string[]>;
   update(id: string, romUpdate: Partial<Rom>): Promise<void>;
   scan(): Promise<RomImportResult>;
   /** Asks for an IPS, BPS or UPS file and adds the patched game. `null` when the picker is closed. */
