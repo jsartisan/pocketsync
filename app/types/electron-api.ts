@@ -177,6 +177,8 @@ export interface EmulatorApi {
    * Succeeds without a download off Android, where RetroArch fetches cores at launch.
    */
   installCore(system: SystemCode): Promise<ApiResult<void>>;
+  /** Copies the keys and BIOS files an Android app reads from its own folder, such as Eden's. */
+  giveSystemFiles(system: SystemCode): Promise<ApiResult<void>>;
   /** Free space for installed games, and which button confirms in ES-DE. */
   setupStatus(): Promise<SetupStatus>;
   /** Makes the button confirm in ES-DE. */

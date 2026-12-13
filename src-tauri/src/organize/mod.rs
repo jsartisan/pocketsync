@@ -524,15 +524,19 @@ pub fn plan(
 
     for group in &groups {
         let primary = &found[group.primary];
-        let lower = primary.name.to_lowercase();
-        if group.members.is_empty() && BIOS_FILES.contains(&lower.as_str()) {
+        let bios_place = group
+            .members
+            .is_empty()
+            .then(|| crate::system_files::library_place(&primary.name))
+            .flatten();
+        if let Some(place) = bios_place {
             drafts.push((
                 PlannedUnit {
                     kind: UnitKind::Bios,
                     system: None,
                     moves: vec![FileMove {
                         from: primary.rel.clone(),
-                        to: join("bios", &primary.name),
+                        to: join("bios", &place),
                     }],
                     renamed: false,
                 },

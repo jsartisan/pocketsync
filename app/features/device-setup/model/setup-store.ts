@@ -8,12 +8,13 @@ import type { GamesChoice } from './setup-plan';
 /** This Device's screens: its home, then the wizard's screens in order. */
 export type SetupStep = 'home' | 'systems' | 'buttons' | 'games' | 'install';
 
-/** Where one system's setup is: its emulator, its RetroArch core, then its games. */
+/** Where one system's setup is: its emulator, its RetroArch core, its games, then its keys and BIOS. */
 export type SystemRunPhase =
   | { kind: 'waiting' }
   | { kind: 'app'; emulator: string }
   | { kind: 'core' }
   | { kind: 'games'; done: number; total: number }
+  | { kind: 'files'; emulator: string }
   | { kind: 'ready'; games: number }
   | { kind: 'failed'; message: string };
 

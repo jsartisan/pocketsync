@@ -17,6 +17,8 @@ function describe(phase: SystemRunPhase) {
       return 'Downloading the RetroArch core';
     case 'games':
       return `Copying games ${phase.done + 1} of ${phase.total}`;
+    case 'files':
+      return `Copying keys and BIOS files into ${phase.emulator}`;
     case 'ready':
       return phase.games === 0 ? 'Ready' : `Ready · ${phase.games} games copied`;
     case 'failed':

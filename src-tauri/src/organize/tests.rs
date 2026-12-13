@@ -142,6 +142,9 @@ fn messy_library() -> Library {
     );
     lib.write("Zelda [0100ABCD12345800].nsp", &rom_bytes(11));
     lib.write("bios/gba_bios.bin", &rom_bytes(12));
+    lib.write("prod.keys", b"keys");
+    lib.write("title.keys", b"keys");
+    lib.write("downloads/ps2-0200a-20040614.bin", &rom_bytes(13));
     lib.write("media/gb/covers/Tetris.png", b"png");
     lib
 }
@@ -171,6 +174,12 @@ fn plans_the_standard_layout_for_a_messy_library() {
                 "roms/psx/Final Fantasy VII/FF7 (Track 2).bin"
             ),
             ("downloads/scph1001.bin", "bios/scph1001.bin"),
+            (
+                "downloads/ps2-0200a-20040614.bin",
+                "bios/ps2-0200a-20040614.bin"
+            ),
+            ("prod.keys", "bios/switch/prod.keys"),
+            ("title.keys", "bios/switch/title.keys"),
             ("mame/sf2.zip", "roms/arcade/sf2.zip"),
             ("Advance.zip", "roms/gba/Advance.zip"),
             ("Kingdom.iso", "roms/ps2/Kingdom.iso"),

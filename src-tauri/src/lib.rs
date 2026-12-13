@@ -566,6 +566,20 @@ async fn emulator_install_core(
 }
 
 #[tauri::command]
+async fn emulator_give_system_files(
+    app: AppHandle,
+    system: String,
+) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            Ok(emulators::give_system_files(conn, &system, &host))
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
 fn setup_status(app: AppHandle) -> CommandResult<setup::SetupStatus> {
     Ok(setup::status(
         &home_dir(&app)?,
@@ -1243,6 +1257,7 @@ pub fn run() {
             emulator_update,
             emulator_overview,
             emulator_install_core,
+            emulator_give_system_files,
             setup_status,
             setup_set_accept_button,
             apps_overview,
