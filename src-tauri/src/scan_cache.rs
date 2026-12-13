@@ -3,7 +3,7 @@
 //! and import and organize skip dot folders, so it never counts as library content. Entries are keyed by
 //! the path relative to the library and trusted only while the file's size and mtime match.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -33,6 +33,9 @@ struct CacheFile {
 pub struct ScanCache {
     root: PathBuf,
     entries: BTreeMap<String, CachedHashes>,
+    /// The files this scan listed, so a scan of the whole library can drop the entries of files
+    /// that are gone.
+    seen: HashSet<String>,
     dirty: bool,
 }
 
@@ -90,6 +93,7 @@ impl ScanCache {
         Self {
             root: root.to_path_buf(),
             entries,
+            seen: HashSet::new(),
             dirty: legacy,
         }
     }
@@ -118,6 +122,20 @@ impl ScanCache {
             self.entries.insert(key, hashes);
             self.dirty = true;
         }
+    }
+
+    pub fn saw(&mut self, path: &Path) {
+        if let Some(key) = self.key(path) {
+            self.seen.insert(key);
+        }
+    }
+
+    /// Drops the entries of files the scan did not list. Only a scan of the whole library may call
+    /// this, since a scan of one folder lists nothing outside it.
+    pub fn forget_unseen(&mut self) {
+        let before = self.entries.len();
+        self.entries.retain(|key, _| self.seen.contains(key));
+        self.dirty |= self.entries.len() != before;
     }
 
     /// Writes the cache when an import added to it, through a `.part` file so a reader never sees

@@ -48,12 +48,15 @@ export function useScanRomsMutation() {
   });
 }
 
+/** Rescans the library folder. Its failure says why, such as the drive being unplugged. */
 export function useRefreshRomsMutation() {
   const invalidate = useInvalidateRoms();
   return useMutation({
-    mutationFn: () => window.rom.refresh(),
+    mutationFn: () =>
+      window.rom.refresh().catch((reason: unknown) => {
+        throw new Error(String(reason));
+      }),
     onSettled: invalidate,
-    meta: { errorMessage: 'Failed to refresh ROM availability.' },
   });
 }
 

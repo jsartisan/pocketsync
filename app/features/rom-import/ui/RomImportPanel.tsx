@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { Icon } from 'ui/components/Icon';
-import { toast } from 'ui/components/Toast';
 import { Button } from 'ui/components/Button';
 import { Spinner } from 'ui/components/Spinner';
-import { IconFolderSearch, IconRefresh } from '@tabler/icons-react';
+import { IconFolderSearch } from '@tabler/icons-react';
 import { Disclosure, DisclosureHeader, DisclosurePanel } from 'ui/components/Disclosure';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from 'ui/components/Card';
 
 import { getAllSupportedExtensions } from '@/utils/systems';
-import { useRefreshRomsMutation, useScanRomsMutation } from '@/entities/rom/hooks/useRomMutations';
+import { useScanRomsMutation } from '@/entities/rom/hooks/useRomMutations';
 
 import { ImportResults } from './ImportResults';
 import { MissingEmulatorsNotice } from './MissingEmulatorsNotice';
@@ -20,24 +19,14 @@ const supportedExtensions = getAllSupportedExtensions().join(', ');
 /** Scans a folder into the library, shows live progress, then what was added, skipped, and failed. */
 export function RomImportPanel() {
   const scan = useScanRomsMutation();
-  const refresh = useRefreshRomsMutation();
   const currentFile = useImportProgressFile();
   const [summary, setSummary] = useState<ImportSummary | null>(null);
-
-  const isBusy = scan.isPending || refresh.isPending;
 
   const handleScan = () => {
     setSummary(null);
     resetImportProgress();
     scan.mutate(undefined, { onSuccess: (result) => setSummary(summarizeImport(result)) });
   };
-  const handleRefresh = () =>
-    refresh.mutate(undefined, {
-      onSuccess: () =>
-        toast.success('Library checked', {
-          description: 'Games whose files are missing are marked as unavailable.',
-        }),
-    });
 
   const renderStatus = () => {
     if (scan.isPending) {
@@ -73,19 +62,9 @@ export function RomImportPanel() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button size="lg" isPending={scan.isPending} isDisabled={isBusy} onPress={handleScan}>
+          <Button size="lg" isPending={scan.isPending} onPress={handleScan}>
             <Icon icon={IconFolderSearch} size="sm" />
             {scan.isPending ? 'Scanning…' : 'Choose a folder'}
-          </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            isPending={refresh.isPending}
-            isDisabled={isBusy}
-            onPress={handleRefresh}
-          >
-            <Icon icon={IconRefresh} size="sm" />
-            Check for missing files
           </Button>
         </div>
         {renderStatus()}

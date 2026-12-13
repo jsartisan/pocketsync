@@ -47,6 +47,13 @@ export type RomImportResult = {
   totalProcessed: number;
 };
 
+/** What a rescan of the library folder changed. Duplicates are not counted as failures. */
+export type LibraryRefreshResult = {
+  added: number;
+  removed: number;
+  failed: ImportFailure[];
+};
+
 export interface ImportStatus {
   currentFile: string;
 }
@@ -66,7 +73,8 @@ export interface RomApi {
   /** Asks for an IPS, BPS or UPS file and adds the patched game. `null` when the picker is closed. */
   patch(romId: string): Promise<ApiResult<PatchedRom | null>>;
   stats(): Promise<RomDatabaseStats>;
-  refresh(): Promise<void>;
+  /** Rescans the library folder: new files are added and games whose files are gone leave the library. */
+  refresh(): Promise<LibraryRefreshResult>;
   onImportProgress(callback: (progress: ImportStatus) => void): () => void;
 }
 
