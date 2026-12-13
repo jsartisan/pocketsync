@@ -76,7 +76,7 @@ pub fn steam_grid_art_paths(media_root: &Path, rom: &MediaRom) -> Vec<(&'static 
 /// cover's `.png` name, which ES-DE and the webview both read by content.
 pub fn cover_from_grid(media_root: &Path, rom: &MediaRom) -> bool {
     let cover = crate::media::media_file_path(media_root, rom, crate::libretro::MediaKind::Covers);
-    if cover.exists() {
+    if crate::storage::exists(&cover) {
         return true;
     }
     let Some((_, grid)) = steam_grid_art_paths(media_root, rom)
@@ -85,7 +85,7 @@ pub fn cover_from_grid(media_root: &Path, rom: &MediaRom) -> bool {
     else {
         return false;
     };
-    match std::fs::read(&grid).and_then(|bytes| write_atomically(&cover, &bytes)) {
+    match crate::storage::read(&grid).and_then(|bytes| write_atomically(&cover, &bytes)) {
         Ok(()) => true,
         Err(err) => {
             log::warn!(
@@ -260,6 +260,9 @@ mod tests {
         let dirs = MediaDirs {
             media_root: root.to_path_buf(),
             cache_dir: root.join("cache"),
+            local_media_root: root.join("local"),
+            installed: Default::default(),
+            old_media_roots: vec![],
         };
         tauri::async_runtime::block_on(download_library_media(http, roms, &dirs, Some(key), |_| {}))
     }

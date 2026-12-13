@@ -13,12 +13,6 @@ use crate::libretro::{file_stem, MediaKind};
 use crate::storage;
 use crate::systems;
 
-const MEDIA_KINDS: [MediaKind; 3] = [
-    MediaKind::Covers,
-    MediaKind::Screenshots,
-    MediaKind::Titlescreens,
-];
-
 /// The local library on this device. Android keeps it in shared storage, where emulator apps can
 /// open the games.
 pub fn local_root(home_dir: &str) -> String {
@@ -41,7 +35,7 @@ pub fn rom_path(root: &str, system: &str, filename: &str) -> String {
 fn media_paths(root: &str, system: &str, filename: &str) -> Vec<String> {
     let folder = join(&join(root, "media"), systems::esde_folder(system));
     let name = format!("{}.png", file_stem(filename));
-    MEDIA_KINDS
+    MediaKind::ALL
         .iter()
         .map(|kind| join(&join(&folder, kind.folder()), &name))
         .collect()
@@ -217,7 +211,7 @@ pub fn run_install(plan: &InstallPlan, library_root: &str) -> std::io::Result<()
     copy_if_changed(Path::new(&plan.rom.0), Path::new(&plan.rom.1))?;
     copy_newer(Path::new(&plan.bios.0), Path::new(&plan.bios.1))?;
     for (from, to) in &plan.media {
-        if Path::new(from).exists() {
+        if storage::exists(Path::new(from)) {
             copy_file(Path::new(from), Path::new(to))?;
         }
     }

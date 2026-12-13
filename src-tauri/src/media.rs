@@ -1,7 +1,7 @@
 //! The library's media folder: covers, screenshots and title screens from libretro-thumbnails,
 //! and Steam library art from SteamGridDB, laid out the way ES-DE reads them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -242,8 +242,72 @@ async fn download_rom_media(
 }
 
 pub struct MediaDirs {
+    /// `<library>/media`, where every image is saved first.
     pub media_root: PathBuf,
     pub cache_dir: PathBuf,
+    /// This device's local library media folder. Games installed here get a copy of their
+    /// images, so the covers still show while the library drive is unplugged.
+    pub local_media_root: PathBuf,
+    /// IDs of the games installed on this device.
+    pub installed: HashSet<String>,
+    /// Media folders images were saved to before the library folder was known, such as the app
+    /// data folder. Their images are copied into the library.
+    pub old_media_roots: Vec<PathBuf>,
+}
+
+impl MediaDirs {
+    /// Where to save a game's new images: the library, or this device's copy while the library
+    /// drive is unplugged and the game is installed here.
+    fn save_root(&self, rom: &MediaRom) -> &Path {
+        let library_reachable = self.media_root.parent().is_some_and(crate::storage::exists);
+        if !library_reachable && self.installed.contains(&rom.id) {
+            return &self.local_media_root;
+        }
+        &self.media_root
+    }
+
+    /// Copies the game's images into the library from older media folders, then into this
+    /// device's copy when the game is installed here. A folder that can't be written, such as an
+    /// unplugged library drive, is skipped.
+    fn spread_media(&self, rom: &MediaRom) {
+        let library = [self.media_root.clone()];
+        copy_missing_media(rom, &self.old_media_roots, &library);
+        if self.installed.contains(&rom.id) {
+            let sources: Vec<PathBuf> = library
+                .into_iter()
+                .chain(self.old_media_roots.clone())
+                .collect();
+            copy_missing_media(rom, &sources, std::slice::from_ref(&self.local_media_root));
+        }
+    }
+}
+
+/// Copies each image of the game that a target folder lacks from the first source folder that
+/// has it.
+fn copy_missing_media(rom: &MediaRom, sources: &[PathBuf], targets: &[PathBuf]) {
+    for kind in MediaKind::ALL {
+        for target in targets {
+            let to = media_file_path(target, rom, kind);
+            if crate::storage::exists(&to) {
+                continue;
+            }
+            let bytes = sources
+                .iter()
+                .filter(|source| *source != target)
+                .find_map(|source| crate::storage::read(&media_file_path(source, rom, kind)).ok());
+            let Some(bytes) = bytes else {
+                continue;
+            };
+            if let Err(err) = write_atomically(&to, &bytes) {
+                log::warn!(
+                    "Could not copy the {} of {} to {}: {err}",
+                    kind.folder(),
+                    rom.filename,
+                    target.display()
+                );
+            }
+        }
+    }
 }
 
 /// Fills the library's media folder from libretro-thumbnails, plus Steam library art from
@@ -280,7 +344,9 @@ pub async fn download_library_media(
             let (indexes, status, steam_rejected, on_progress) =
                 (&indexes, &status, &steam_rejected, &on_progress);
             async move {
-                let found = download_rom_media(http, rom, &dirs.media_root, indexes)
+                dirs.spread_media(rom);
+                let save_root = dirs.save_root(rom);
+                let found = download_rom_media(http, rom, save_root, indexes)
                     .await
                     .unwrap_or_else(|err| {
                         log::warn!("Media download failed for {}: {err}", rom.filename);
@@ -290,7 +356,7 @@ pub async fn download_library_media(
                 let mut steam_kinds = 0;
                 let mut steam_error = None;
                 if let Some(key) = steam_key.filter(|_| !steam_rejected.load(Ordering::SeqCst)) {
-                    match steamgriddb::download_steam_art(http, key, rom, &dirs.media_root).await {
+                    match steamgriddb::download_steam_art(http, key, rom, save_root).await {
                         Ok(kinds) => steam_kinds = kinds,
                         Err(SteamGridDbError::Auth) => {
                             steam_rejected.store(true, Ordering::SeqCst);
@@ -301,7 +367,8 @@ pub async fn download_library_media(
                         }
                     }
                 }
-                let found = found || steamgriddb::cover_from_grid(&dirs.media_root, rom);
+                let found = found || steamgriddb::cover_from_grid(save_root, rom);
+                dirs.spread_media(rom);
                 let mut status = status.lock().unwrap();
                 if let Some(steam) = status.steam.as_mut() {
                     if steam_kinds > 0 {
@@ -443,6 +510,9 @@ pub mod tests {
         MediaDirs {
             media_root: dir.join("media"),
             cache_dir: dir.join("cache"),
+            local_media_root: dir.join("local/media"),
+            installed: HashSet::new(),
+            old_media_roots: vec![],
         }
     }
 
@@ -477,6 +547,86 @@ pub mod tests {
         assert_eq!(read("titlescreens/smw.png"), "title");
         let covers = list_covers(&roms, &[dir.path().join("media")]);
         assert_eq!(covers.keys().collect::<Vec<_>>(), ["1"]);
+    }
+
+    fn installed_dirs(dir: &Path) -> MediaDirs {
+        MediaDirs {
+            installed: HashSet::from(["1".to_string()]),
+            old_media_roots: vec![dir.join("app-data/media")],
+            ..dirs(dir)
+        }
+    }
+
+    fn run_with(http: &FakeHttp, roms: &[MediaRom], dirs: &MediaDirs) -> MediaDownloadStatus {
+        tauri::async_runtime::block_on(download_library_media(http, roms, dirs, None, |_| {}))
+    }
+
+    const SMW_BOXART: [(&str, &str); 1] = [("Named_Boxarts/Super Mario World (USA).png", "box")];
+
+    #[test]
+    fn saves_an_installed_games_cover_in_the_library_and_on_this_device() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("media")).unwrap();
+        let http = fake_github(&SMW_BOXART, &["Super Mario World (USA)"]);
+        let roms = [
+            rom("1", "smw.zip", "Super Mario World"),
+            rom("2", "Super Mario World (USA).sfc", "Super Mario World"),
+        ];
+
+        let result = run_with(&http, &roms, &installed_dirs(dir.path()));
+
+        assert_eq!(result.found, 2);
+        let read = |p: &str| std::fs::read_to_string(dir.path().join(p)).unwrap();
+        assert_eq!(read("media/snes/covers/smw.png"), "box");
+        assert_eq!(read("local/media/snes/covers/smw.png"), "box");
+        assert!(!dir
+            .path()
+            .join("local/media/snes/covers/Super Mario World (USA).png")
+            .exists());
+    }
+
+    #[test]
+    fn moves_covers_saved_in_the_app_data_folder_into_the_library_without_fetching() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("app-data/media/snes/covers");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("smw.png"), "old box").unwrap();
+        let http = fake_github(&SMW_BOXART, &["Super Mario World (USA)"]);
+
+        let result = run_with(
+            &http,
+            &[rom("1", "smw.zip", "Super Mario World")],
+            &installed_dirs(dir.path()),
+        );
+
+        assert_eq!(result.found, 1);
+        let read = |p: &str| std::fs::read_to_string(dir.path().join(p)).unwrap();
+        assert_eq!(read("media/snes/covers/smw.png"), "old box");
+        assert_eq!(read("local/media/snes/covers/smw.png"), "old box");
+        assert!(
+            !http
+                .requests()
+                .iter()
+                .any(|url| url.contains("Named_Boxarts/")),
+            "{:?}",
+            http.requests()
+        );
+    }
+
+    #[test]
+    fn saves_an_installed_games_cover_on_this_device_while_the_library_drive_is_unplugged() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = MediaDirs {
+            media_root: dir.path().join("Volumes/SSD/Emulation/media"),
+            ..installed_dirs(dir.path())
+        };
+        let http = fake_github(&SMW_BOXART, &["Super Mario World (USA)"]);
+
+        let result = run_with(&http, &[rom("1", "smw.zip", "Super Mario World")], &dirs);
+
+        assert_eq!((result.found, result.error), (1, None));
+        assert!(dir.path().join("local/media/snes/covers/smw.png").exists());
+        assert!(!dir.path().join("Volumes").exists());
     }
 
     #[test]
