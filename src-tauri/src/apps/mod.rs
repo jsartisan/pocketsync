@@ -523,6 +523,7 @@ fn install_apk(
     use emulators::android::plugin;
     let apk = Path::new(&host.cache_dir).join(format!("{package}.apk"));
     let saved = emulators::download_with_progress(url, on_progress)
+        .map_err(String::from)
         .and_then(|bytes| match sha256 {
             Some(expected) if !sha256_matches(&bytes, expected) => {
                 Err(format!("{url} doesn't match its published SHA-256"))
