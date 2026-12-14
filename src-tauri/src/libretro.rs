@@ -12,6 +12,8 @@ pub enum MediaKind {
 }
 
 impl MediaKind {
+    pub const ALL: [MediaKind; 3] = [Self::Covers, Self::Screenshots, Self::Titlescreens];
+
     pub fn folder(self) -> &'static str {
         match self {
             Self::Covers => "covers",

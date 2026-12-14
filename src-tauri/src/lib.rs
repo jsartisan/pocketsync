@@ -788,10 +788,21 @@ type MediaJob = (Vec<media::MediaRom>, media::MediaDirs, Option<String>);
 fn media_job(app: &AppHandle) -> CommandResult<MediaJob> {
     let db = app.state::<Db>();
     let paths = app.state::<DataPaths>();
+    let home = home_dir(app)?;
     let roms = with_db(&db, media::list_roms)?;
+    let installed = with_db(&db, |conn| emulators::installed_games(conn, &home))?;
+    let library = media_root(&db, &paths)?;
+    let app_data_media = media::media_root(None, paths.data_dir());
     let dirs = media::MediaDirs {
-        media_root: media_root(&db, &paths)?,
+        old_media_roots: if library == app_data_media {
+            vec![]
+        } else {
+            vec![app_data_media]
+        },
+        media_root: library,
         cache_dir: media::cache_dir(paths.data_dir()),
+        local_media_root: PathBuf::from(installs::local_root(&home)).join("media"),
+        installed: installed.into_iter().collect(),
     };
     let secrets = app.state::<Secrets>();
     let (_, key) =

@@ -12,12 +12,6 @@ use crate::libretro::{file_stem, MediaKind};
 use crate::media::{media_file_path, MediaRom};
 use crate::sync::join_under;
 
-const MEDIA_KINDS: [MediaKind; 3] = [
-    MediaKind::Covers,
-    MediaKind::Screenshots,
-    MediaKind::Titlescreens,
-];
-
 /// A device profile's ES-DE section. `mediaPath` is ES-DE's media folder on the device, which
 /// holds one folder per system with `covers`, `screenshots` and `titlescreens` inside.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -167,7 +161,7 @@ fn copy_media(game: &DeviceGame, library_media: &Path, media: &Path) -> std::io:
     };
     let stem = file_stem(&game.file_name);
     let mut copied = 0;
-    for kind in MEDIA_KINDS {
+    for kind in MediaKind::ALL {
         let source = media_file_path(library_media, &rom, kind);
         let Ok(meta) = crate::storage::metadata(&source) else {
             continue;
