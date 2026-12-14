@@ -321,6 +321,8 @@ export interface SavesApi {
 
 export interface UtilApi {
   openExternalLink: (url: string) => Promise<void>;
+  /** Opens the folder that holds `path` in Finder, Explorer or the Linux file manager, with the item selected. */
+  revealInFolder: (path: string) => Promise<void>;
 }
 
 export interface DriveApi {

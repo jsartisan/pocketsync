@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 
 import type { DeviceProfile } from '@romie/device-profiles';
 
@@ -102,6 +102,7 @@ export function installTauriBridge() {
 
   window.util = {
     openExternalLink: (url) => openUrl(url),
+    revealInFolder: (path) => revealItemInDir(path),
   };
 
   window.darkMode = darkModeApi();

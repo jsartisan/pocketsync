@@ -22,6 +22,7 @@ import {
   usePlanOrganizeMutation,
   useUndoOrganizeMutation,
 } from '@/entities/rom/hooks/useOrganizeLibrary';
+import { FilePath } from '@/shared/ui/FilePath';
 
 import { OrganizePreview } from './OrganizePreview';
 import { OrganizeFileList } from './OrganizeFileList';
@@ -97,7 +98,7 @@ export function OrganizeLibraryPanel() {
     if (unavailableReason) {
       return (
         <>
-          <p className="font-mono text-xs break-all">{libraryPath}</p>
+          <FilePath path={libraryPath} className="block font-mono text-xs break-all" />
           <Alert variant="neutral" appearance="tinted" className="mt-3">
             <AlertIcon icon={IconDeviceMobileOff} />
             <AlertDescription>{unavailableReason}</AlertDescription>
@@ -107,7 +108,7 @@ export function OrganizeLibraryPanel() {
     }
     return (
       <>
-        <p className="font-mono text-xs break-all">{libraryPath}</p>
+        <FilePath path={libraryPath} className="block font-mono text-xs break-all" />
         <div className="mt-3">
           <Checkbox
             isSelected={rename}
