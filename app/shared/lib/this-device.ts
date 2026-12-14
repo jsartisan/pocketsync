@@ -9,3 +9,14 @@ export function thisDeviceName() {
   if (/Windows/i.test(agent)) return 'PC';
   return 'computer';
 }
+
+/** Android has no file manager to open a folder in, so paths there stay plain text. */
+export const canRevealInFolder = () => !/Android/i.test(navigator.userAgent);
+
+/** What the system file manager is called, as in "Show in Finder". */
+export function fileManagerName() {
+  const agent = navigator.userAgent;
+  if (/Mac/i.test(agent)) return 'Finder';
+  if (/Windows/i.test(agent)) return 'Explorer';
+  return 'folder';
+}
