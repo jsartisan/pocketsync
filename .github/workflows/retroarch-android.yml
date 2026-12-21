@@ -29,18 +29,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      # Before setup-java: sdkmanager needs the runner's default JDK 17
+      - name: Install the Android NDK and SDK parts RetroArch pins
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null < <(yes)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;22.0.7026061" "build-tools;30.0.3" "platforms;android-30"
+
       # RetroArch 1.22.2 builds with Gradle 6.7.1, which runs on JDK 11 at the newest
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '11'
-
-      - name: Install the Android NDK and SDK parts RetroArch pins
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null < <(yes)
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "ndk;22.0.7026061" "build-tools;30.0.3" "platforms;android-30"
 
       - name: Read the RetroArch version
         id: version
