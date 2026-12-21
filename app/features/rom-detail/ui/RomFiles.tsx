@@ -4,6 +4,7 @@ import { Icon } from 'ui/components/Icon';
 import type { Rom } from '@/types/rom';
 import { getHashRow } from '@/features/rom-detail/lib/hash-row';
 import { formatBytes } from '@/utils/number.utils';
+import { FilePath } from '@/shared/ui/FilePath';
 
 import { RomHashRow } from './RomHashRow';
 import { RomPatchButton } from './RomPatchButton';
@@ -26,9 +27,10 @@ export function RomFiles({ rom }: RomFilesProps) {
           <p className="text-muted-foreground text-xs">{formatBytes(rom.size)}</p>
         </div>
       </div>
-      <code className="bg-secondary rounded-sm px-2 py-1.5 font-mono text-[11px] break-all">
-        {rom.filePath}
-      </code>
+      <FilePath
+        path={rom.filePath}
+        className="bg-secondary rounded-sm px-2 py-1.5 font-mono text-[11px] break-all"
+      />
       <ul className="flex flex-col">
         <RomHashRow label={hashRow.label} hash={hashRow.hash} />
         {rom.fileCrc32 ? <RomHashRow label="CRC32" hash={rom.fileCrc32} /> : null}

@@ -10,7 +10,8 @@ export type EmulatorId =
   | 'dolphin'
   | 'duckstation'
   | 'azahar'
-  | 'eden';
+  | 'eden'
+  | 'cemu';
 
 /**
  * Whether an emulator is ready on this device. `update-available`: installed, with a newer official
@@ -61,4 +62,13 @@ export type SystemFiles = {
 export type AddSystemFilesResult = {
   added: string[];
   unrecognised: string[];
+};
+
+/** The face button that confirms in menus: the bottom one (Xbox layout) or the right one (Nintendo). */
+export type AcceptButton = 'south' | 'east';
+
+export type SetupStatus = {
+  /** Bytes free where installed games go, or `null` when the device doesn't say. */
+  freeBytes: number | null;
+  acceptButton: AcceptButton;
 };

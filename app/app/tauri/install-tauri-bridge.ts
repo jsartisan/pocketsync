@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 
 import type { DeviceProfile } from '@romie/device-profiles';
 
@@ -10,12 +10,14 @@ import type { Device, StorageDevice, UsbPhone } from '@/types/device';
 import type {
   ApiResult,
   DatabaseBackupDialogResult,
+  DarkModeApi,
   DeckSetupStepResult,
   DeviceMountStatus,
   ImportStatus,
   PatchedRom,
   PlayResult,
   RomImportResult,
+  LibraryRefreshResult,
   SyncStatus,
 } from '@/types/electron-api';
 import type { AppInstallProgress, AppStatus, PortStatus } from '@/types/app';
@@ -30,6 +32,7 @@ import type {
   AddSystemFilesResult,
   EmulatorInstallProgress,
   EmulatorsOverview,
+  SetupStatus,
   SystemFiles,
 } from '@/types/emulator';
 import type { RomDatabaseStats, Rom } from '@/types/rom';
@@ -71,22 +74,9 @@ function subscribe<T>(event: string, callback: (payload: T) => void) {
 
 const isDark = async () => (await getCurrentWindow().theme()) === 'dark';
 
-/**
- * The Tauri shell has no preload, so this puts the same `window.*` APIs in place before
- * the app renders. APIs whose Rust commands don't exist yet return empty results or reject.
- */
-export function installTauriBridge() {
+function darkModeApi(): DarkModeApi {
   const appWindow = getCurrentWindow();
-
-  // Rust's initialization script sets window.crashReporting from the setting before this runs.
-  window.crashReporting ??= { enabled: false };
-  setMediaOrigin(convertFileSrc('', 'pocketsync-media'));
-
-  window.util = {
-    openExternalLink: (url) => openUrl(url),
-  };
-
-  window.darkMode = {
+  return {
     value: isDark,
     async toggle() {
       const dark = !(await isDark());
@@ -98,6 +88,27 @@ export function installTauriBridge() {
       const unlisten = appWindow.onThemeChanged(({ payload }) => callback(payload === 'dark'));
       return () => void unlisten.then((stop) => stop());
     },
+  };
+}
+
+/**
+ * The Tauri shell has no preload, so this puts the same `window.*` APIs in place before
+ * the app renders. APIs whose Rust commands don't exist yet return empty results or reject.
+ */
+export function installTauriBridge() {
+  // Rust's initialization script sets window.crashReporting from the setting before this runs.
+  window.crashReporting ??= { enabled: false };
+  setMediaOrigin(convertFileSrc('', 'pocketsync-media'));
+
+  window.util = {
+    openExternalLink: (url) => openUrl(url),
+    revealInFolder: (path) => revealItemInDir(path),
+  };
+
+  window.darkMode = darkModeApi();
+
+  window.drives = {
+    onChange: (callback) => subscribe('drives:changed', callback),
   };
 
   window.update = {
@@ -121,8 +132,7 @@ export function installTauriBridge() {
     update: (id, update) => invoke<void>('rom_update', { id, update }),
     scan: () => invoke<RomImportResult>('rom_scan'),
     patch: (romId) => invoke<ApiResult<PatchedRom | null>>('rom_patch', { romId }),
-    // `rom_list` checks every file on each call, so there is no cached availability to clear.
-    refresh: () => Promise.resolve(),
+    refresh: () => invoke<LibraryRefreshResult>('rom_refresh'),
     onImportProgress: (callback) => subscribe<ImportStatus>('rom:import-progress', callback),
   };
 
@@ -212,6 +222,10 @@ export function installTauriBridge() {
     install: (emulatorId) => invoke<ApiResult<void>>('emulator_install', { emulatorId }),
     update: (emulatorId) => invoke<ApiResult<void>>('emulator_update', { emulatorId }),
     installGame: (romId) => invoke<ApiResult<void>>('install_game', { romId }),
+    installCore: (system) => invoke<ApiResult<void>>('emulator_install_core', { system }),
+    giveSystemFiles: (system) => invoke<ApiResult<void>>('emulator_give_system_files', { system }),
+    setupStatus: () => invoke<SetupStatus>('setup_status'),
+    setAcceptButton: (button) => invoke<void>('setup_set_accept_button', { button }),
     removeGame: (romId) => invoke<ApiResult<void>>('install_remove', { romId }),
     installedGames: () => invoke<string[]>('install_list'),
     overview: () => invoke<EmulatorsOverview>('emulator_overview'),

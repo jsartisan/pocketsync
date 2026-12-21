@@ -60,7 +60,8 @@ impl LibraryLayout {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum CpuArch {
     Arm64,
     X64,
@@ -317,6 +318,13 @@ pub fn build_launch_command(
                 },
             ],
         },
+        // Eden and Cemu open the game given after `-g`. Both keep saves in their own data folders.
+        Player::Standalone(EmulatorId::Eden | EmulatorId::Cemu) => LaunchCommand {
+            emulator: id,
+            command,
+            args: vec!["-g".into(), rom],
+            prepare: vec![],
+        },
         Player::Standalone(other) => return Err(LaunchError::UnsupportedHost(other)),
     })
 }
@@ -537,9 +545,9 @@ mod tests {
 
     #[test]
     fn returns_a_typed_error_for_a_system_with_no_emulator() {
-        let error = build("switch", "/roms/a.nsp", &paths()).unwrap_err();
-        assert_eq!(error, LaunchError::UnsupportedSystem("switch".into()));
-        assert_eq!(error.message(), "No emulator for Switch yet.");
+        let error = build("3do", "/roms/a.iso", &paths()).unwrap_err();
+        assert_eq!(error, LaunchError::UnsupportedSystem("3do".into()));
+        assert_eq!(error.message(), "No emulator for 3do yet.");
     }
 
     #[test]
@@ -653,6 +661,16 @@ mod tests {
             "sdmc_directory".into(),
             "/Volumes/SSD/Emulation/saves/azahar/n3ds/sdmc/".into()
         )));
+    }
+
+    #[test]
+    fn launches_switch_games_in_eden_and_wii_u_games_in_cemu() {
+        let eden = build("switch", "/roms/switch/Zelda.nsp", &installed("eden.app")).unwrap();
+        assert_eq!(eden.command, "/Applications/eden.app/Contents/MacOS/eden");
+        assert_eq!(eden.args, ["-g", "/roms/switch/Zelda.nsp"]);
+        let cemu = build("wiiu", "/roms/wiiu/Zelda.wux", &installed("Cemu.app")).unwrap();
+        assert_eq!(cemu.command, "/Applications/Cemu.app/Contents/MacOS/Cemu");
+        assert_eq!(cemu.args, ["-g", "/roms/wiiu/Zelda.wux"]);
     }
 
     #[test]

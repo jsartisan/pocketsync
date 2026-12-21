@@ -11,6 +11,7 @@ import {
 } from 'ui/components/Empty';
 
 import { thisDeviceName } from '@/shared/lib/this-device';
+import { SetUpDeviceButton } from '@/features/device-setup/ui/SetUpDeviceButton';
 
 /** The library before any game is installed on this device. */
 export function NothingInstalled() {
@@ -23,13 +24,13 @@ export function NothingInstalled() {
         </EmptyMedia>
         <EmptyTitle>No games on this {device} yet</EmptyTitle>
         <EmptyDescription>
-          Install games from the master library, and they play here even with the library drive
-          unplugged.
+          Install games from the library, and they play here even with the library drive unplugged.
         </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        <LinkButton to="/$shelf" params={{ shelf: 'master' }} variant="outline">
-          Browse the master library
+      <EmptyContent className="flex-row flex-wrap justify-center">
+        <SetUpDeviceButton />
+        <LinkButton to="/$shelf" params={{ shelf: 'library' }} variant="outline">
+          Browse the library
         </LinkButton>
       </EmptyContent>
     </Empty>

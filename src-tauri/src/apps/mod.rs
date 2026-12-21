@@ -66,7 +66,7 @@ pub struct AndroidApp {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct LinuxApp {
+pub struct LinkApp {
     pub get: Get,
 }
 
@@ -94,7 +94,8 @@ pub struct AppDef {
     pub homepage: String,
     pub unlocked_by: Option<UnlockedBy>,
     pub macos: Option<MacApp>,
-    pub linux: Option<LinuxApp>,
+    pub linux: Option<LinkApp>,
+    pub windows: Option<LinkApp>,
     pub android: Option<AndroidApp>,
 }
 
@@ -135,7 +136,7 @@ fn on_platform(def: &AppDef, platform: Platform) -> Option<(Detect<'_>, &Get)> {
                 .map_or(Detect::Nothing, Detect::Package);
             (detect, &app.get)
         }),
-        Platform::Windows => None,
+        Platform::Windows => def.windows.as_ref().map(|app| (Detect::Nothing, &app.get)),
     }
 }
 
@@ -522,6 +523,7 @@ fn install_apk(
     use emulators::android::plugin;
     let apk = Path::new(&host.cache_dir).join(format!("{package}.apk"));
     let saved = emulators::download_with_progress(url, on_progress)
+        .map_err(String::from)
         .and_then(|bytes| match sha256 {
             Some(expected) if !sha256_matches(&bytes, expected) => {
                 Err(format!("{url} doesn't match its published SHA-256"))
@@ -624,7 +626,12 @@ mod tests {
             Some(AppSource::Website)
         );
         assert!(find(&deck, "cocoon").is_none());
-        assert!(overview(Platform::Windows, |_| false, &[]).is_empty());
+        let windows = overview(Platform::Windows, |_| false, &[]);
+        assert_eq!(
+            find(&windows, "ship-of-harkinian").map(|app| app.source),
+            Some(AppSource::Website)
+        );
+        assert!(find(&windows, "cocoon").is_none());
     }
 
     #[test]
@@ -659,10 +666,10 @@ mod tests {
                 assert!(app_paths[0].ends_with(".app"), "{id}");
                 assert!(Archive::from_file_name(&asset.asset).is_some(), "{id}");
             }
-            if let Some(LinuxApp { get }) = &def.linux {
+            for app in [&def.linux, &def.windows].into_iter().flatten() {
                 assert!(
-                    matches!(get, Get::Link(_)),
-                    "{id}: Linux installs aren't built"
+                    matches!(app.get, Get::Link(_)),
+                    "{id}: Linux and Windows installs aren't built"
                 );
             }
         }

@@ -3,6 +3,8 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use super::launch::CpuArch;
+
 /// Where PCSX2 keeps PCSX2.ini on a Mac. It reads its BIOS, memory card and save state folders from it.
 pub const PCSX2_MACOS_INI: &str = "~/Library/Application Support/PCSX2/inis/PCSX2.ini";
 /// PPSSPP's macOS bundle identifier, the `defaults` domain that holds its memory stick setting.
@@ -25,6 +27,7 @@ pub enum EmulatorId {
     Duckstation,
     Azahar,
     Eden,
+    Cemu,
 }
 
 impl EmulatorId {
@@ -39,6 +42,7 @@ impl EmulatorId {
             EmulatorId::Duckstation => "duckstation",
             EmulatorId::Azahar => "azahar",
             EmulatorId::Eden => "eden",
+            EmulatorId::Cemu => "cemu",
         }
     }
 }
@@ -110,6 +114,19 @@ pub struct MacHost {
     /// The version `install` downloads, as the app's Info.plist reports it.
     #[serde(default)]
     pub version: Option<String>,
+    /// The CPUs the app runs on, `arm64` or `x64`. Empty means both.
+    #[serde(default)]
+    pub archs: Vec<CpuArch>,
+    /// What to know before playing with it, such as a build its makers call experimental.
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+impl MacHost {
+    /// Whether the app runs on a Mac with this CPU.
+    pub fn runs_on(&self, arch: CpuArch) -> bool {
+        self.archs.is_empty() || self.archs.contains(&arch)
+    }
 }
 
 /// An emulator installed from Flathub. SteamOS's root filesystem is read-only, so Linux uses Flatpak.
@@ -364,13 +381,23 @@ mod tests {
     }
 
     #[test]
+    fn keeps_eden_off_intel_macs() {
+        let eden = emulator(EmulatorId::Eden).macos.as_ref().unwrap();
+        assert!(eden.runs_on(CpuArch::Arm64));
+        assert!(!eden.runs_on(CpuArch::X64));
+        let cemu = emulator(EmulatorId::Cemu).macos.as_ref().unwrap();
+        assert!(cemu.runs_on(CpuArch::Arm64) && cemu.runs_on(CpuArch::X64));
+    }
+
+    #[test]
     fn picks_each_platforms_own_emulator_for_a_system() {
         use EmulatorId::*;
         let emulator_for = |platform, system| player(platform, system).map(Player::emulator);
         assert_eq!(emulator_for(Platform::Macos, "ps2"), Some(Pcsx2));
         assert_eq!(emulator_for(Platform::Android, "ps2"), Some(Armsx2));
         assert_eq!(emulator_for(Platform::Android, "switch"), Some(Eden));
-        assert_eq!(emulator_for(Platform::Macos, "switch"), None);
+        assert_eq!(emulator_for(Platform::Macos, "switch"), Some(Eden));
+        assert_eq!(emulator_for(Platform::Macos, "wiiu"), Some(Cemu));
         assert_eq!(emulator_for(Platform::Android, "gc"), Some(Dolphin));
         assert_eq!(emulator_for(Platform::Windows, "psx"), Some(Duckstation));
         assert_eq!(emulator_for(Platform::Windows, "switch"), Some(Eden));

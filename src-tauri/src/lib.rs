@@ -5,6 +5,8 @@ mod backup;
 mod crash;
 mod db;
 mod devices;
+#[cfg(not(target_os = "android"))]
+mod drive_watch;
 mod emulators;
 mod esde;
 mod gamedb;
@@ -27,6 +29,7 @@ mod saves;
 mod scan_cache;
 mod secrets;
 mod settings;
+mod setup;
 mod steamgriddb;
 mod storage;
 mod sync;
@@ -147,6 +150,25 @@ async fn rom_scan(app: AppHandle) -> CommandResult<import::RomImportResult> {
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+/// Rescans the library folder on a worker thread: new files are imported and games whose files
+/// are gone leave the library. Emits `rom:import-progress` like an import.
+#[tauri::command]
+async fn rom_refresh(app: AppHandle) -> CommandResult<import::RefreshResult> {
+    blocking(move || {
+        let db = app.state::<Db>();
+        let data_dir = app.state::<DataPaths>().data_dir().to_path_buf();
+        let library_root = with_db(&db, |conn| emulators::library_root(conn, &data_dir))?;
+        let progress = |file: &str| {
+            let status = import::ImportStatus {
+                current_file: file.to_string(),
+            };
+            let _ = app.emit("rom:import-progress", status);
+        };
+        import::refresh_library(&db.0, Path::new(&library_root), &progress)
+    })
+    .await?
 }
 
 /// Asks for a patch file and applies it to the ROM, adding the result as a new library entry.
@@ -556,6 +578,42 @@ async fn emulator_update(
 }
 
 #[tauri::command]
+async fn emulator_install_core(
+    app: AppHandle,
+    system: String,
+) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || emulators::install_core(&system, &host)).await
+}
+
+#[tauri::command]
+async fn emulator_give_system_files(
+    app: AppHandle,
+    system: String,
+) -> CommandResult<api::ApiResult<()>> {
+    let host = emulator_host(&app)?;
+    blocking(move || {
+        with_db(&app.state::<Db>(), |conn| {
+            Ok(emulators::give_system_files(conn, &system, &host))
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+fn setup_status(app: AppHandle) -> CommandResult<setup::SetupStatus> {
+    Ok(setup::status(
+        &home_dir(&app)?,
+        Path::new(&esde_home(&app)?),
+    ))
+}
+
+#[tauri::command]
+fn setup_set_accept_button(app: AppHandle, button: setup::AcceptButton) -> CommandResult<()> {
+    setup::set_accept_button(Path::new(&esde_home(&app)?), button).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 async fn emulator_overview(app: AppHandle) -> CommandResult<emulators::EmulatorsOverview> {
     let home = home_dir(&app)?;
     blocking(move || {
@@ -730,10 +788,21 @@ type MediaJob = (Vec<media::MediaRom>, media::MediaDirs, Option<String>);
 fn media_job(app: &AppHandle) -> CommandResult<MediaJob> {
     let db = app.state::<Db>();
     let paths = app.state::<DataPaths>();
+    let home = home_dir(app)?;
     let roms = with_db(&db, media::list_roms)?;
+    let installed = with_db(&db, |conn| emulators::installed_games(conn, &home))?;
+    let library = media_root(&db, &paths)?;
+    let app_data_media = media::media_root(None, paths.data_dir());
     let dirs = media::MediaDirs {
-        media_root: media_root(&db, &paths)?,
+        old_media_roots: if library == app_data_media {
+            vec![]
+        } else {
+            vec![app_data_media]
+        },
+        media_root: library,
         cache_dir: media::cache_dir(paths.data_dir()),
+        local_media_root: PathBuf::from(installs::local_root(&home)).join("media"),
+        installed: installed.into_iter().collect(),
     };
     let secrets = app.state::<Secrets>();
     let (_, key) =
@@ -1174,6 +1243,8 @@ pub fn run() {
             ))));
             app.manage(http::client());
             app.manage(MediaDownload::default());
+            #[cfg(not(target_os = "android"))]
+            drive_watch::start(app.handle().clone());
             app.manage(OrganizeState::default());
 
             let window = app
@@ -1197,6 +1268,7 @@ pub fn run() {
             rom_remove,
             rom_update,
             rom_scan,
+            rom_refresh,
             rom_patch,
             device_list,
             device_list_profiles,
@@ -1219,6 +1291,10 @@ pub fn run() {
             emulator_install,
             emulator_update,
             emulator_overview,
+            emulator_install_core,
+            emulator_give_system_files,
+            setup_status,
+            setup_set_accept_button,
             apps_overview,
             app_install,
             ports_overview,

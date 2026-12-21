@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Disclosure, DisclosureHeader, DisclosurePanel } from 'ui/components/Disclosure';
 
+import { FilePath } from '@/shared/ui/FilePath';
+
 import type { ImportedFile } from '../model/import-summary';
 
 const MAX_LISTED = 100;
@@ -30,9 +32,9 @@ export function ImportFileGroup({ title, description, files, showReasons }: Impo
                 {file.name}
               </span>
               {file.folder ? (
-                <span className="text-muted-foreground truncate text-xs" title={file.path}>
+                <FilePath path={file.path} className="text-muted-foreground truncate text-xs">
                   {file.folder}
-                </span>
+                </FilePath>
               ) : null}
               {showReasons ? <span className="text-destructive text-xs">{file.reason}</span> : null}
             </li>

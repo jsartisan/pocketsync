@@ -7,23 +7,23 @@ import { useAppSettingsQuery } from '@/entities/settings/hooks/useAppSettingsQue
 import { orderSystems } from '@/shared/lib/order-systems';
 
 /**
- * What the sidebar lists: the two shelves with their counts, devices, and the systems, tags and
+ * What the sidebar lists: the library and this device with their game counts, devices, and the systems, tags and
  * saved collections of the shelf on screen, systems in the user's order.
  */
 export function useNavData() {
   const shelf = useCurrentShelf();
-  const master = useShelfRoms('master');
   const library = useShelfRoms('library');
+  const device = useShelfRoms('device');
   const { data: devices = [] } = useDevicesQuery();
   const { data: settings } = useAppSettingsQuery();
 
-  const { systemCounts, tags } = shelfIndex(shelf === 'master' ? master.roms : library.roms);
+  const { systemCounts, tags } = shelfIndex(shelf === 'library' ? library.roms : device.roms);
   const systems = orderSystems(systemCounts, settings?.systemOrder);
   const collections = settings?.smartCollections ?? [];
 
   return {
     shelf,
-    counts: { library: library.roms.length, master: master.roms.length },
+    counts: { library: library.roms.length, device: device.roms.length },
     devices,
     systems,
     tags,

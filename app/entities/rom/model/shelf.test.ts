@@ -15,27 +15,27 @@ const gone = rom('gone', { filePathExists: false });
 
 describe('romsOnShelf', () => {
   it('keeps only installed games in the library, whether or not the drive is plugged in', () => {
-    expect(romsOnShelf([chrono, metroid, okami], 'library', installed)).toEqual([chrono]);
+    expect(romsOnShelf([chrono, metroid, okami], 'device', installed)).toEqual([chrono]);
   });
 
   it('keeps every imported game in the master library', () => {
-    expect(romsOnShelf([chrono, metroid, okami], 'master', installed)).toHaveLength(3);
+    expect(romsOnShelf([chrono, metroid, okami], 'library', installed)).toHaveLength(3);
   });
 });
 
 describe('romRowState', () => {
   it('never dims a game in the library, since it plays from its installed copy', () => {
-    expect(romRowState(chrono, 'library', installed)).toBe('ready');
+    expect(romRowState(chrono, 'device', installed)).toBe('ready');
   });
 
   it('marks installed games in the master library even with the drive unplugged', () => {
-    expect(romRowState(chrono, 'master', installed)).toBe('installed');
+    expect(romRowState(chrono, 'library', installed)).toBe('installed');
   });
 
   it('tells an unplugged drive apart from a file that is gone', () => {
-    expect(romRowState(metroid, 'master', installed)).toBe('ready');
-    expect(romRowState(okami, 'master', installed)).toBe('unplugged');
-    expect(romRowState(gone, 'master', installed)).toBe('missing');
+    expect(romRowState(metroid, 'library', installed)).toBe('ready');
+    expect(romRowState(okami, 'library', installed)).toBe('unplugged');
+    expect(romRowState(gone, 'library', installed)).toBe('missing');
   });
 });
 

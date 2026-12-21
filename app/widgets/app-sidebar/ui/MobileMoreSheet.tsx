@@ -1,6 +1,7 @@
 import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
-import { IconBrandGithub, IconMoon, IconSettings, IconSun } from '@tabler/icons-react';
+import { IconApps, IconBrandGithub, IconMoon, IconSettings, IconSun } from '@tabler/icons-react';
+import { LinkButton } from 'ui/components/LinkButton';
 
 import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
 import { settingsDialogActions } from '@/features/settings/model/settings-dialog-store';
@@ -23,11 +24,21 @@ export function MobileMoreSheet({ isOpen }: MobileMoreSheetProps) {
     settingsDialogActions.open();
   };
   const handleToggleDarkMode = () => void toggleDarkMode();
+  const handleCloseSheet = () => mobileNavActions.close();
   const handleOpenIssues = () => window.util.openExternalLink(ISSUES_URL);
 
   return (
     <MobileNavSheet title="More" isOpen={isOpen}>
       <div className="flex flex-col gap-0.5 px-2">
+        <LinkButton
+          to="/apps"
+          variant="ghost"
+          className={mobileNavRowStyles}
+          onClick={handleCloseSheet}
+        >
+          <Icon icon={IconApps} size="md" />
+          Apps
+        </LinkButton>
         <Button variant="ghost" className={mobileNavRowStyles} onPress={handleOpenPreferences}>
           <Icon icon={IconSettings} size="md" />
           Preferences

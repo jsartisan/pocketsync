@@ -3,13 +3,9 @@ import { Icon } from 'ui/components/Icon';
 import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import { useMatchRoute } from '@tanstack/react-router';
-import {
-  IconApps,
-  IconDeviceGamepad2,
-  IconDots,
-  IconFolder,
-  IconFolders,
-} from '@tabler/icons-react';
+import { IconBooks, IconDeviceGamepad2, IconDeviceMobile, IconDots } from '@tabler/icons-react';
+
+import { canSetUpThisDevice } from '@/features/device-setup/lib/can-set-up';
 
 import { MobileMoreSheet } from './MobileMoreSheet';
 import { mobileNavActions, useOpenMobileNavSheet } from '../model/mobile-nav-store';
@@ -24,8 +20,7 @@ const tabStyles = cn(
 export function MobileTabBar() {
   const matchRoute = useMatchRoute();
   const { sheet, href } = useOpenMobileNavSheet();
-  const onDevicePage =
-    !!matchRoute({ to: '/devices', fuzzy: true }) || !!matchRoute({ to: '/add-device' });
+  const onDevicePage = !!matchRoute({ to: '/devices', fuzzy: true });
 
   const handleOpenMore = () => mobileNavActions.open('more', href);
 
@@ -34,17 +29,15 @@ export function MobileTabBar() {
       aria-label="Main"
       className="bg-sidebar flex shrink-0 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
     >
+      {canSetUpThisDevice() ? (
+        <LinkButton to="/setup" variant="ghost" className={tabStyles}>
+          <Icon icon={IconDeviceMobile} size="md" />
+          This Device
+        </LinkButton>
+      ) : null}
       <LinkButton to="/$shelf" params={{ shelf: 'library' }} variant="ghost" className={tabStyles}>
-        <Icon icon={IconFolder} size="md" />
+        <Icon icon={IconBooks} size="md" />
         Library
-      </LinkButton>
-      <LinkButton to="/$shelf" params={{ shelf: 'master' }} variant="ghost" className={tabStyles}>
-        <Icon icon={IconFolders} size="md" />
-        Master
-      </LinkButton>
-      <LinkButton to="/apps" variant="ghost" className={tabStyles}>
-        <Icon icon={IconApps} size="md" />
-        Apps
       </LinkButton>
       <LinkButton
         to="/devices"

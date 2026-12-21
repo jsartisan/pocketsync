@@ -252,6 +252,16 @@
     "eden": {
       "name": "Eden",
       "homepage": "https://eden-emu.dev",
+      "macos": {
+        "appPaths": ["/Applications/eden.app", "~/Applications/eden.app"],
+        "binary": "Contents/MacOS/eden",
+        "archs": ["arm64"],
+        "install": {
+          "dmg": "https://stable.eden-emu.dev/v0.2.1/Eden-macOS-v0.2.1.dmg"
+        },
+        "version": "0.2.1",
+        "note": "Eden's Mac build is experimental, so some games may not run."
+      },
       "windows": {},
       "android": {
         "package": "dev.eden.eden_emulator",
@@ -283,6 +293,20 @@
           ]
         }
       }
+    },
+    "cemu": {
+      "name": "Cemu",
+      "homepage": "https://cemu.info",
+      "macos": {
+        "appPaths": ["/Applications/Cemu.app", "~/Applications/Cemu.app"],
+        "binary": "Contents/MacOS/Cemu",
+        "install": {
+          "dmg": "https://github.com/cemu-project/Cemu/releases/download/v2.6/cemu-2.6-macos-12-x64.dmg"
+        },
+        "version": "2.6.0",
+        "note": "Cemu's Mac build is experimental. On Apple silicon it runs through Rosetta."
+      },
+      "windows": {}
     }
   },
   "platforms": {
@@ -380,6 +404,12 @@
       "arcade": {
         "emulator": "retroarch",
         "core": "fbneo"
+      },
+      "wiiu": {
+        "emulator": "cemu"
+      },
+      "switch": {
+        "emulator": "eden"
       }
     },
     "linux": {

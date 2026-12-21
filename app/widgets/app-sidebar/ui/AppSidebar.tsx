@@ -3,13 +3,12 @@ import { Button } from 'ui/components/Button';
 import { LinkButton } from 'ui/components/LinkButton';
 import {
   IconApps,
+  IconBooks,
   IconBrandGithub,
   IconDeviceGamepad2,
+  IconDeviceLaptop,
   IconFilterStar,
-  IconFolder,
-  IconFolders,
   IconMoon,
-  IconPlus,
   IconSun,
 } from '@tabler/icons-react';
 import {
@@ -25,6 +24,7 @@ import { SidebarCount } from '@/shared/ui/SidebarCount';
 import { SidebarNavLink, sidebarNavLinkStyles } from '@/shared/ui/SidebarNavLink';
 import { toggleDarkMode, useIsDarkMode } from '@/shared/lib/appearance';
 import { SidebarSectionHeader } from '@/shared/ui/SidebarSectionHeader';
+import { canSetUpThisDevice } from '@/features/device-setup/lib/can-set-up';
 import { useUpdateAppSettingsMutation } from '@/entities/settings/hooks/useUpdateAppSettingsMutation';
 
 import { TagsSection } from './TagsSection';
@@ -47,29 +47,22 @@ export function AppSidebar() {
       <SidebarHeader className="app-region-drag h-8 shrink-0 p-0" />
       <SidebarContent className="gap-4 py-1">
         <SidebarGroup className="flex flex-col gap-0.5">
-          <SidebarNavLink to="/add-device">
-            <Icon icon={IconPlus} size="sm" />
-            <span className="box-trim">Add device</span>
-          </SidebarNavLink>
+          {canSetUpThisDevice() ? (
+            <SidebarNavLink to="/setup">
+              <Icon icon={IconDeviceLaptop} size="sm" />
+              <span className="box-trim">This Device</span>
+              <SidebarCount count={counts.device} />
+            </SidebarNavLink>
+          ) : null}
           <LinkButton
             to="/$shelf"
             params={{ shelf: 'library' }}
             variant="ghost"
             className={sidebarNavLinkStyles}
           >
-            <Icon icon={IconFolder} size="sm" />
+            <Icon icon={IconBooks} size="sm" />
             <span className="box-trim">Library</span>
             <SidebarCount count={counts.library} />
-          </LinkButton>
-          <LinkButton
-            to="/$shelf"
-            params={{ shelf: 'master' }}
-            variant="ghost"
-            className={sidebarNavLinkStyles}
-          >
-            <Icon icon={IconFolders} size="sm" />
-            <span className="box-trim">Master library</span>
-            <SidebarCount count={counts.master} />
           </LinkButton>
           <SidebarNavLink to="/apps">
             <Icon icon={IconApps} size="sm" />

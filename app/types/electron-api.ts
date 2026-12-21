@@ -1,11 +1,14 @@
 import { SyncError } from '@/errors';
 import type { SaveSide, SavesReport } from '@/types/saves';
 import type { DeviceProfile } from '@romie/device-profiles';
+import type { SystemCode } from './system';
 import type {
+  AcceptButton,
   AddSystemFilesResult,
   EmulatorId,
   EmulatorInstallProgress,
   EmulatorsOverview,
+  SetupStatus,
   SystemFiles,
 } from './emulator';
 import type { AppInstallProgress, AppStatus, PortStatus } from './app';
@@ -44,6 +47,13 @@ export type RomImportResult = {
   totalProcessed: number;
 };
 
+/** What a rescan of the library folder changed. Duplicates are not counted as failures. */
+export type LibraryRefreshResult = {
+  added: number;
+  removed: number;
+  failed: ImportFailure[];
+};
+
 export interface ImportStatus {
   currentFile: string;
 }
@@ -63,7 +73,8 @@ export interface RomApi {
   /** Asks for an IPS, BPS or UPS file and adds the patched game. `null` when the picker is closed. */
   patch(romId: string): Promise<ApiResult<PatchedRom | null>>;
   stats(): Promise<RomDatabaseStats>;
-  refresh(): Promise<void>;
+  /** Rescans the library folder: new files are added and games whose files are gone leave the library. */
+  refresh(): Promise<LibraryRefreshResult>;
   onImportProgress(callback: (progress: ImportStatus) => void): () => void;
 }
 
@@ -169,6 +180,17 @@ export interface EmulatorApi {
    * BIOS, media and saves in the local library. Play uses the copy from then on.
    */
   installGame(romId: string): Promise<ApiResult<void>>;
+  /**
+   * Downloads the RetroArch core that plays the system, so its first game opens with no download.
+   * Succeeds without a download off Android, where RetroArch fetches cores at launch.
+   */
+  installCore(system: SystemCode): Promise<ApiResult<void>>;
+  /** Copies the keys and BIOS files an Android app reads from its own folder, such as Eden's. */
+  giveSystemFiles(system: SystemCode): Promise<ApiResult<void>>;
+  /** Free space for installed games, and which button confirms in ES-DE. */
+  setupStatus(): Promise<SetupStatus>;
+  /** Makes the button confirm in ES-DE. */
+  setAcceptButton(button: AcceptButton): Promise<void>;
   /** Deletes the game's local copy, after its saves reach the library. The library's file stays. */
   removeGame(romId: string): Promise<ApiResult<void>>;
   /** IDs of the games installed on this device. */
@@ -299,6 +321,13 @@ export interface SavesApi {
 
 export interface UtilApi {
   openExternalLink: (url: string) => Promise<void>;
+  /** Opens the folder that holds `path` in Finder, Explorer or the Linux file manager, with the item selected. */
+  revealInFolder: (path: string) => Promise<void>;
+}
+
+export interface DriveApi {
+  /** Calls back when a drive is plugged in or pulled out. Android never calls back. */
+  onChange(callback: () => void): () => void;
 }
 
 export interface UpdateApi {

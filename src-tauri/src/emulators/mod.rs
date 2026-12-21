@@ -25,7 +25,39 @@ use launch::{
 };
 
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
-    download_with_progress(url, &mut |_| {})
+    Ok(download_with_progress(url, &mut |_| {})?)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DownloadError {
+    /// The server answered that the file isn't there (404 or 410), so retrying won't help.
+    Missing {
+        url: String,
+    },
+    Failed(String),
+}
+
+impl DownloadError {
+    /// What to tell the user when downloading `name` failed.
+    pub fn user_message(&self, name: &str) -> String {
+        match self {
+            DownloadError::Missing { .. } => format!(
+                "{name}'s download is missing from its server, so it can't be installed right now. Your connection is fine."
+            ),
+            DownloadError::Failed(_) => {
+                format!("Couldn't download {name}. Check your connection and try again.")
+            }
+        }
+    }
+}
+
+impl From<DownloadError> for String {
+    fn from(error: DownloadError) -> Self {
+        match error {
+            DownloadError::Missing { url } => format!("Download not found: {url}"),
+            DownloadError::Failed(message) => message,
+        }
+    }
 }
 
 /// Bytes received so far, and the download's size when the server sends it.
@@ -39,25 +71,29 @@ pub struct DownloadProgress {
 pub fn download_with_progress(
     url: &str,
     on_progress: &mut dyn FnMut(DownloadProgress),
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, DownloadError> {
     const REPORT_EVERY: u64 = 256 * 1024;
+    let failed = |err: &dyn std::fmt::Display| DownloadError::Failed(err.to_string());
     let mut response = crate::http::blocking_client()
         .get(url)
         .send()
-        .map_err(|err| err.to_string())?;
+        .map_err(|err| failed(&err))?;
     let status = response.status();
+    if matches!(status.as_u16(), 404 | 410) {
+        return Err(DownloadError::Missing { url: url.into() });
+    }
     if !status.is_success() {
-        return Err(format!(
+        return Err(DownloadError::Failed(format!(
             "Download failed with HTTP {}: {url}",
             status.as_u16()
-        ));
+        )));
     }
     let total = response.content_length();
     let mut data = Vec::with_capacity(total.unwrap_or(0) as usize);
     let mut buffer = [0u8; 64 * 1024];
     let mut reported = 0;
     loop {
-        let read = response.read(&mut buffer).map_err(|err| err.to_string())?;
+        let read = response.read(&mut buffer).map_err(|err| failed(&err))?;
         if read == 0 {
             break;
         }
@@ -282,35 +318,8 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
             "Install this game on your phone first, then play it.",
         );
     };
-    let app = emulator(id)
-        .android
-        .as_ref()
-        .expect("installed apps have an Android entry");
-    if let Some(spec) = &app.system_files {
-        let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
-        let local_root = installs::local_root(&host.home_dir);
-        match give_system_files(spec, &library_root, &local_root) {
-            Ok(()) => {}
-            Err(SystemFilesError::Missing(files)) => {
-                return PlayResult::fail(
-                    "missing-system-files",
-                    format!(
-                        "{name} needs {files} from your library's bios folder to open games. Add it in System files with your library drive plugged in, then tap Play again.",
-                        name = emulator(id).name,
-                        files = files.join(" and "),
-                    ),
-                );
-            }
-            Err(SystemFilesError::Copy(error)) => {
-                return PlayResult::fail(
-                    error.clone(),
-                    format!(
-                        "Couldn't give {} your system files: {error}",
-                        emulator(id).name
-                    ),
-                );
-            }
-        }
+    if let Err((error, message)) = give_app_system_files(conn, id, host) {
+        return PlayResult::fail(error, format!("{message}, then tap Play again."));
     }
     let core_file = match player {
         catalog::Player::Libretro { core } => {
@@ -344,6 +353,32 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
     }
 }
 
+/// Downloads the RetroArch core that plays the system, ahead of the first Play. Only Android needs
+/// this: elsewhere RetroArch's launch fetches the core. Succeeds when no core plays the system.
+pub fn install_core(system: &str, host: &Host) -> ApiResult<()> {
+    if !cfg!(target_os = "android") {
+        return ApiResult::ok(());
+    }
+    let Some(catalog::Player::Libretro { core }) =
+        catalog::player(catalog::Platform::Android, system)
+    else {
+        return ApiResult::ok(());
+    };
+    let file = android::core_path(&installs::local_root(&host.home_dir), core);
+    match ensure_android_core(core, &file) {
+        Ok(()) => ApiResult::ok(()),
+        Err(error) => failure(
+            error,
+            format!("Couldn't download the {core} core. Check your connection and try again."),
+        ),
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn ensure_android_core(_core: &str, _file: &str) -> Result<(), String> {
+    unreachable!("only Android downloads cores ahead of Play")
+}
+
 /// Downloads the core from the libretro buildbot unless the phone has it. RetroArch copies it into
 /// its own folder at launch, since Android runs no code from shared storage.
 #[cfg(target_os = "android")]
@@ -360,6 +395,64 @@ fn ensure_android_core(core: &str, file: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Gives the Android app that plays `system` the system files it reads from its own folder, such
+/// as Eden's keys and firmware, so its first game opens. Elsewhere emulators read the library's
+/// bios folder, so there is nothing to give.
+pub fn give_system_files(conn: &Connection, system: &str, host: &Host) -> ApiResult<()> {
+    if !cfg!(target_os = "android") {
+        return ApiResult::ok(());
+    }
+    let Some(player) = catalog::player(catalog::Platform::Android, system) else {
+        return ApiResult::ok(());
+    };
+    match give_app_system_files(conn, player.emulator(), host) {
+        Ok(()) => ApiResult::ok(()),
+        Err((error, message)) => failure(error, format!("{message}, then set it up again.")),
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn give_app_system_files(
+    _conn: &Connection,
+    _id: EmulatorId,
+    _host: &Host,
+) -> Result<(), (String, String)> {
+    unreachable!("only Android apps read system files from their own folder")
+}
+
+/// The error code and the start of the message, which each caller ends with its next step.
+#[cfg(target_os = "android")]
+fn give_app_system_files(
+    conn: &Connection,
+    id: EmulatorId,
+    host: &Host,
+) -> Result<(), (String, String)> {
+    let Some(spec) = emulator(id)
+        .android
+        .as_ref()
+        .and_then(|app| app.system_files.as_ref())
+    else {
+        return Ok(());
+    };
+    let library_root = library_root(conn, &host.data_dir).unwrap_or_default();
+    let local_root = installs::local_root(&host.home_dir);
+    let name = &emulator(id).name;
+    match give_system_files_to(spec, &library_root, &local_root) {
+        Ok(()) => Ok(()),
+        Err(SystemFilesError::Missing(files)) => Err((
+            "missing-system-files".to_string(),
+            format!(
+                "{name} needs {files} from your library's bios folder to open games. Add it in System files with your library drive plugged in",
+                files = files.join(" and "),
+            ),
+        )),
+        Err(SystemFilesError::Copy(error)) => Err((
+            error.clone(),
+            format!("Couldn't give {name} your system files: {error}"),
+        )),
+    }
+}
+
 #[cfg(target_os = "android")]
 enum SystemFilesError {
     /// Required files neither the library nor the phone has.
@@ -370,7 +463,7 @@ enum SystemFilesError {
 /// Copies the system files an app reads from its own folder: from the library's bios folder to
 /// the phone's, then into the app. With the library drive unplugged, the phone's copies go in.
 #[cfg(target_os = "android")]
-fn give_system_files(
+fn give_system_files_to(
     spec: &catalog::AppSystemFiles,
     library_root: &str,
     local_root: &str,
@@ -760,13 +853,12 @@ fn install_android_app(
                 return ApiResult::ok(());
             }
             let apk = std::path::Path::new(&host.cache_dir).join(format!("{package}.apk"));
-            let saved = download_with_progress(&url, on_progress)
-                .and_then(|bytes| std::fs::write(&apk, bytes).map_err(|err| err.to_string()));
+            let saved = download_with_progress(&url, on_progress).and_then(|bytes| {
+                std::fs::write(&apk, bytes).map_err(|err| DownloadError::Failed(err.to_string()))
+            });
             if let Err(error) = saved {
-                return failure(
-                    error,
-                    format!("Couldn't download {name}. Check your connection and try again."),
-                );
+                let message = error.user_message(name);
+                return failure(error, message);
             }
             let installed = plugin::install_apk(&apk.to_string_lossy());
             let _ = std::fs::remove_file(&apk);
@@ -901,9 +993,12 @@ fn permission_message(id: EmulatorId) -> String {
     )
 }
 
-/// What the user does in the emulator itself before it plays games. On Android, an app with no
-/// official download is installed by hand.
+/// What the user does in the emulator itself before it plays games, or should know about it. On
+/// Android, an app with no official download is installed by hand.
 fn setup_note(platform: catalog::Platform, id: EmulatorId) -> Option<String> {
+    if platform == catalog::Platform::Macos {
+        return emulator(id).macos.as_ref()?.note.clone();
+    }
     if platform != catalog::Platform::Android {
         return None;
     }
@@ -936,6 +1031,9 @@ pub fn presence_here(id: EmulatorId, home_dir: &str) -> Option<Presence> {
     match catalog::Platform::current() {
         catalog::Platform::Macos => {
             let spec = emulator(id).macos.as_ref()?;
+            if !spec.runs_on(mac_arch().ok()?) {
+                return None;
+            }
             Some(match macos::find_installed_app(spec, home_dir) {
                 Some(app) => Presence::Installed {
                     version: macos::app_version(&app),
@@ -986,6 +1084,40 @@ pub fn library_overview(conn: &Connection, home_dir: &str) -> rusqlite::Result<E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn serve_once(status_line: &'static str) -> String {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/app.apk", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let _ = write!(
+                stream,
+                "{status_line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+        });
+        url
+    }
+
+    #[test]
+    fn a_missing_download_does_not_blame_the_connection() {
+        let url = serve_once("HTTP/1.1 404 Not Found");
+        let error = download_with_progress(&url, &mut |_| {}).unwrap_err();
+        assert_eq!(error, DownloadError::Missing { url });
+        assert!(!error
+            .user_message("RetroArch")
+            .contains("connection and try again"));
+    }
+
+    #[test]
+    fn a_server_error_still_suggests_trying_again() {
+        let url = serve_once("HTTP/1.1 503 Service Unavailable");
+        let error = download_with_progress(&url, &mut |_| {}).unwrap_err();
+        assert!(matches!(error, DownloadError::Failed(_)));
+        assert!(error.user_message("RetroArch").contains("try again"));
+    }
 
     #[test]
     fn refuses_a_game_bigger_than_the_free_space() {
@@ -1059,10 +1191,23 @@ mod tests {
                         latest_version: Some("2.9.0".into()),
                         note: None,
                     },
+                    EmulatorStatus {
+                        id: EmulatorId::Eden,
+                        name: "Eden",
+                        systems: vec!["switch".into()],
+                        state: EmulatorState::Missing,
+                        installed_version: None,
+                        latest_version: None,
+                        note: Some(
+                            "Eden's Mac build is experimental, so some games may not run.".into()
+                        ),
+                    },
                 ],
-                systems_without_emulator: vec!["switch".into()],
+                systems_without_emulator: vec![],
             }
         );
+        let linux = overview(&systems, catalog::Platform::Linux, |_| None, |_| None);
+        assert_eq!(linux.systems_without_emulator, ["switch"]);
         let android = overview(
             &systems,
             catalog::Platform::Android,
