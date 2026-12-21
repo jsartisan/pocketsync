@@ -22,7 +22,7 @@ pub trait Http: Send + Sync {
 
 pub fn client() -> reqwest::Client {
     let builder =
-        reqwest::Client::builder().user_agent(concat!("Pocketsync/", env!("CARGO_PKG_VERSION")));
+        reqwest::Client::builder().user_agent(concat!("Pokketsync/", env!("CARGO_PKG_VERSION")));
     #[cfg(target_os = "android")]
     let builder = builder.use_preconfigured_tls(android_tls());
     builder.build().expect("the HTTP client builds")
@@ -31,7 +31,7 @@ pub fn client() -> reqwest::Client {
 /// The blocking client downloads such as emulator installs use, with the same TLS setup.
 pub fn blocking_client() -> reqwest::blocking::Client {
     let builder = reqwest::blocking::Client::builder()
-        .user_agent(concat!("Pocketsync/", env!("CARGO_PKG_VERSION")));
+        .user_agent(concat!("Pokketsync/", env!("CARGO_PKG_VERSION")));
     #[cfg(target_os = "android")]
     let builder = builder.use_preconfigured_tls(android_tls());
     builder.build().expect("the HTTP client builds")

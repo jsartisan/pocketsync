@@ -59,7 +59,7 @@ impl InstallError {
                 format!("{} can't run on this computer yet.", emulator.name)
             }
             InstallError::NoInstallSource => format!(
-                "Pocketsync can't install {} on this computer. Get it from its website.",
+                "Pokketsync can't install {} on this computer. Get it from its website.",
                 emulator.name
             ),
         }
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(error.kind(), "no-install-source");
         assert_eq!(
             error.message(&without_install),
-            "Pocketsync can't install RetroArch on this computer. Get it from its website."
+            "Pokketsync can't install RetroArch on this computer. Get it from its website."
         );
     }
 

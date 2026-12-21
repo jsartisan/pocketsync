@@ -21,7 +21,7 @@
       "android": {
         "package": "app.pocketsync.retroarch",
         "install": {
-          "apk": "https://github.com/jsartisan/pocketsync/releases/download/retroarch-android-1.22.2/RetroArch-Pocketsync-1.22.2-aarch64.apk"
+          "apk": "https://github.com/jsartisan/pokketsync/releases/download/retroarch-android-1.22.2/RetroArch-Pocketsync-1.22.2-aarch64.apk"
         },
         "version": "1.22.2",
         "launch": {

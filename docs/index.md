@@ -2,31 +2,31 @@
 layout: home
 
 hero:
-  name: Pocketsync
+  name: Pokketsync
   text: Your retro game library, organized.
   tagline: Import your ROMs, tag them into playlists, and sync to your handheld in a few clicks.
   image:
     src: /screenshot.png
-    alt: Pocketsync app screenshot
+    alt: Pokketsync app screenshot
   actions:
     - theme: brand
       text: Get Started
       link: /getting-started/installation
     - theme: alt
       text: Download
-      link: https://github.com/jsartisan/pocketsync/releases
+      link: https://github.com/jsartisan/pokketsync/releases
 
 features:
   - title: Smart Import
-    details: Point Pocketsync at your ROM folders and it handles the rest, matching games against the RetroAchievements database to fill in metadata automatically.
+    details: Point Pokketsync at your ROM folders and it handles the rest, matching games against the RetroAchievements database to fill in metadata automatically.
   - title: Tags & Playlists
     details: Organize your library with tags. Build a "Weekend Picks" playlist or a "Co-op Games" collection and sync exactly those to your device.
   - title: One-Click Sync
-    details: Plug in your SD card and hit sync. Pocketsync copies your tagged games to the right folders for your device's firmware automatically.
+    details: Plug in your SD card and hit sync. Pokketsync copies your tagged games to the right folders for your device's firmware automatically.
   - title: RetroAchievements
-    details: See achievement counts and your progress for any game right inside Pocketsync. No need to switch apps.
+    details: See achievement counts and your progress for any game right inside Pokketsync. No need to switch apps.
   - title: Multiple Devices
     details: Save profiles for different devices and firmware setups. Switching between your MiyooMini+ and RG35XX is just a dropdown.
   - title: Works on macOS, Windows & Linux
-    details: Pocketsync is a native desktop app. No browser, no cloud, no subscription, your library stays on your machine.
+    details: Pokketsync is a native desktop app. No browser, no cloud, no subscription, your library stays on your machine.
 ---

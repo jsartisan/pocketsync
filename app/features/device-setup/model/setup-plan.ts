@@ -12,7 +12,7 @@ export type SetupSystem = {
   games: Rom[];
   bytes: number;
   favoriteBytes: number;
-  /** `null` when nothing Pocketsync installs plays this system here yet. */
+  /** `null` when nothing Pokketsync installs plays this system here yet. */
   emulator: EmulatorStatus | null;
 };
 

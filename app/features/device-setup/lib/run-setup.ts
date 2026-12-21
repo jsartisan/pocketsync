@@ -62,7 +62,7 @@ async function setUpSystem(
   installedEmulators: Set<EmulatorId>
 ) {
   const emulator = system.emulator;
-  if (!emulator) throw new StepFailed('Pocketsync has no emulator for this system here yet.');
+  if (!emulator) throw new StepFailed('Pokketsync has no emulator for this system here yet.');
   if (emulator.state === 'missing' && !installedEmulators.has(emulator.id)) {
     setPhase(run, { kind: 'app', emulator: emulator.name });
     check(await window.emulator.install(emulator.id));

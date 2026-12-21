@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
-import { installNativeBack } from '@pocketsync/native-feel/back';
+import { installNativeBack } from '@pokketsync/native-feel/back';
 
 import { installTauriBridge } from './app/tauri/install-tauri-bridge';
 import { router } from './router';

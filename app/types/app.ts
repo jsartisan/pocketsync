@@ -2,7 +2,7 @@
 export type AppKind = 'frontend' | 'port' | 'driver' | 'pc';
 
 /**
- * What the card's button does when the app is missing. `download`: Pocketsync installs it.
+ * What the card's button does when the app is missing. `download`: Pokketsync installs it.
  * `play-store` and `website`: the button opens `url`.
  */
 export type AppSource = 'download' | 'play-store' | 'website';
@@ -41,7 +41,7 @@ export type PortStatus = {
   kind: string | null;
   description: string;
   cover: string | null;
-  /** The GitHub page of the build Pocketsync installs. */
+  /** The GitHub page of the build Pokketsync installs. */
   url: string;
   installed: boolean;
   /** What the port needs from the user, such as "Majora's Mask ROM (N64)". */

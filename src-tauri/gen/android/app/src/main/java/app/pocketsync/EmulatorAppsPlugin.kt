@@ -129,7 +129,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     val path = pendingApk
     pendingApk = null
     if (path == null || !canInstallApks()) {
-      invoke.reject("Allow Pocketsync to install apps, then try again.")
+      invoke.reject("Allow Pokketsync to install apps, then try again.")
       return
     }
     openInstaller(invoke, path)
@@ -211,7 +211,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (error: ActivityNotFoundException) {
       invoke.reject("The emulator app isn't installed.")
     } catch (error: SecurityException) {
-      invoke.reject(error.message ?: "Android didn't let Pocketsync start the emulator.")
+      invoke.reject(error.message ?: "Android didn't let Pokketsync start the emulator.")
     }
   }
 
@@ -221,7 +221,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * An emulator still running in the background can drop a new game and close itself, which
-   * brings Pocketsync straight back. Its next start is fresh, so send the game once more.
+   * brings Pokketsync straight back. Its next start is fresh, so send the game once more.
    */
   override fun onResume() {
     val last = bounce ?: return
@@ -262,7 +262,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * Copies files into an app's own folder through the documents provider it shares it with. The
-   * first time, Android's folder picker opens on that folder and the user allows Pocketsync in.
+   * first time, Android's folder picker opens on that folder and the user allows Pokketsync in.
    */
   @Command
   fun pushToApp(invoke: Invoke) {
@@ -293,7 +293,7 @@ class EmulatorAppsPlugin(private val activity: Activity) : Plugin(activity) {
     pendingPush = null
     val tree = result.data?.data
     if (args == null || result.resultCode != Activity.RESULT_OK || tree == null) {
-      invoke.reject("Pocketsync needs the emulator's folder to give it your system files.")
+      invoke.reject("Pokketsync needs the emulator's folder to give it your system files.")
       return
     }
     if (tree.authority != args.authority) {

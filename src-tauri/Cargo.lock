@@ -3291,7 +3291,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pocketsync"
+name = "pokketsync"
 version = "0.9.0"
 dependencies = [
  "cc",

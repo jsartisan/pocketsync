@@ -1,5 +1,5 @@
 //! The Recompa catalog of Android ports (https://recompa.app), the list DroidDeck's Recomps tab
-//! reads too. Pocketsync caches it for a day, installs a port from its author's GitHub release after
+//! reads too. Pokketsync caches it for a day, installs a port from its author's GitHub release after
 //! checking the release's SHA-256, and matches the game files a port needs against the library.
 
 use std::collections::{BTreeSet, HashMap};
@@ -109,7 +109,7 @@ pub struct Needed {
     pub sha1s: Vec<String>,
 }
 
-/// A port Pocketsync can install: its chosen fork's package and release APK.
+/// A port Pokketsync can install: its chosen fork's package and release APK.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Port {
     pub id: String,
@@ -208,7 +208,7 @@ fn is_fresh(path: &Path) -> bool {
 
 fn fetch_index() -> Result<String, String> {
     reqwest::blocking::Client::builder()
-        .user_agent(concat!("Pocketsync/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Pokketsync/", env!("CARGO_PKG_VERSION")))
         .timeout(FETCH_TIMEOUT)
         .build()
         .map_err(|err| err.to_string())?

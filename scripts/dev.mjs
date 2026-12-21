@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks every tool Pocketsync needs, installs what's missing, then starts the app.
+// Checks every tool Pokketsync needs, installs what's missing, then starts the app.
 // Runs on whatever Node is on PATH, so it sticks to APIs old Node versions have.
 
 import { execFileSync, spawnSync } from 'node:child_process';

@@ -161,7 +161,7 @@ pub fn library_root(conn: &Connection, data_dir: &Path) -> rusqlite::Result<Stri
     Ok(saved.unwrap_or_else(|| data_dir.join("library").to_string_lossy().into_owned()))
 }
 
-/// Facts about the machine Pocketsync runs on.
+/// Facts about the machine Pokketsync runs on.
 #[derive(Clone)]
 pub struct Host {
     pub home_dir: String,
@@ -338,7 +338,7 @@ pub fn play_on_android(conn: &Connection, rom_id: &str, host: &Host) -> PlayResu
         return PlayResult::fail(
             "no-launch",
             format!(
-                "Pocketsync doesn't know how to open games in {} yet.",
+                "Pokketsync doesn't know how to open games in {} yet.",
                 emulator(id).name
             ),
         );
@@ -892,7 +892,7 @@ pub enum EmulatorState {
     /// Installed, and the catalog has a newer official release.
     UpdateAvailable,
     Missing,
-    /// Pocketsync can't install or run it on this device yet.
+    /// Pokketsync can't install or run it on this device yet.
     Unavailable,
 }
 
@@ -930,7 +930,7 @@ pub enum Presence {
 
 /// Groups the library's systems by the emulator that plays them. `presence` says whether an
 /// emulator is on this device, or `None` when the device can't run it. `latest` is the newest
-/// release Pocketsync can install.
+/// release Pokketsync can install.
 pub fn overview(
     library_systems: &std::collections::BTreeSet<String>,
     platform: catalog::Platform,
@@ -983,7 +983,7 @@ pub fn overview(
     }
 }
 
-/// What to do after Pocketsync opened the emulator on its own screen because it can't read games
+/// What to do after Pokketsync opened the emulator on its own screen because it can't read games
 /// yet. RetroArch also has no cores until the user downloads them there.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 fn permission_message(id: EmulatorId) -> String {
@@ -1005,7 +1005,7 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId) -> Option<String> {
     let app = emulator(id).android.as_ref()?;
     if app.install.is_none() {
         return Some(format!(
-            "Install {name} from its store. Pocketsync opens games in it.",
+            "Install {name} from its store. Pokketsync opens games in it.",
             name = emulator(id).name
         ));
     }
@@ -1025,7 +1025,7 @@ fn setup_note(platform: catalog::Platform, id: EmulatorId) -> Option<String> {
     None
 }
 
-/// Whether the emulator is installed here and at which version, or `None` where Pocketsync can't
+/// Whether the emulator is installed here and at which version, or `None` where Pokketsync can't
 /// install it yet.
 pub fn presence_here(id: EmulatorId, home_dir: &str) -> Option<Presence> {
     match catalog::Platform::current() {
@@ -1046,7 +1046,7 @@ pub fn presence_here(id: EmulatorId, home_dir: &str) -> Option<Presence> {
     }
 }
 
-/// An app installed by hand counts even when Pocketsync has nowhere to install it from.
+/// An app installed by hand counts even when Pokketsync has nowhere to install it from.
 #[cfg(target_os = "android")]
 fn presence_on_android(id: EmulatorId) -> Option<Presence> {
     let app = emulator(id).android.as_ref()?;

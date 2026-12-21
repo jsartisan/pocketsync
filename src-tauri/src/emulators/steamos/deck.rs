@@ -16,12 +16,12 @@ const STEAM_USERDATA: &str = ".local/share/Steam/userdata";
 
 pub type DeckResult = ApiResult<Vec<StepResult>>;
 
-/// Installs ES-DE and RetroArch on the Deck Pocketsync runs on, set up for the device's folder.
+/// Installs ES-DE and RetroArch on the Deck Pokketsync runs on, set up for the device's folder.
 pub fn setup_steam_deck(mount: Option<&str>, systems: &[String], home_dir: &str) -> DeckResult {
     if !cfg!(target_os = "linux") {
         return ApiResult::fail(
             format!("Deck setup needs Linux, not {}", std::env::consts::OS),
-            "Run Pocketsync on the Steam Deck itself to set it up.",
+            "Run Pokketsync on the Steam Deck itself to set it up.",
         );
     }
     let Some(root) = mount else {
@@ -135,7 +135,7 @@ pub fn add_games_to_steam(
     media_root: &str,
 ) -> DeckResult {
     if !cfg!(target_os = "linux") {
-        return ApiResult::fail("Not Linux", "Run Pocketsync on the Steam Deck itself.");
+        return ApiResult::fail("Not Linux", "Run Pokketsync on the Steam Deck itself.");
     }
     let Some(target) = target else {
         return ApiResult::fail("Device not found", "Device not found.");

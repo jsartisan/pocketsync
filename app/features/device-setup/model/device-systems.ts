@@ -10,7 +10,7 @@ export type ReadySystem = SetupSystem & {
 
 /**
  * The library's systems as This Device shows them. `ready`: playable here now. `more`: systems this
- * device can play once Pocketsync sets them up. Systems no emulator plays here are left out.
+ * device can play once Pokketsync sets them up. Systems no emulator plays here are left out.
  */
 export function deviceSystems(systems: SetupSystem[], installedIds: ReadonlySet<string>) {
   const ready: ReadySystem[] = [];

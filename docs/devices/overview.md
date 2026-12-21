@@ -1,12 +1,12 @@
 # Devices Overview
 
-A device in Pocketsync represents an SD card paired with a firmware profile. The profile tells Pocketsync where to put files and which formats are supported for that firmware.
+A device in Pokketsync represents an SD card paired with a firmware profile. The profile tells Pokketsync where to put files and which formats are supported for that firmware.
 
 ## How it works
 
-Different retro handheld firmwares expect ROMs in different folder structures. Onion OS on a MiyooMini+ wants NES games in `/Roms/FC/`. muOS on an RG35XX wants them in `/ROMS/nes/`. Pocketsync handles all of that automatically. You just pick the right profile when setting up a device.
+Different retro handheld firmwares expect ROMs in different folder structures. Onion OS on a MiyooMini+ wants NES games in `/Roms/FC/`. muOS on an RG35XX wants them in `/ROMS/nes/`. Pokketsync handles all of that automatically. You just pick the right profile when setting up a device.
 
-When you sync, Pocketsync:
+When you sync, Pokketsync:
 
 1. Looks at which tags you selected
 2. Finds all games with those tags
@@ -15,7 +15,7 @@ When you sync, Pocketsync:
 
 ## Device profiles
 
-Pocketsync ships with built-in profiles for the most popular firmwares:
+Pokketsync ships with built-in profiles for the most popular firmwares:
 
 - **Onion OS**: for MiyooMini and MiyooMini+
 - **muOS**: for RG35XX and similar Anbernic devices

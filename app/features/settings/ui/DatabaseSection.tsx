@@ -43,7 +43,7 @@ export function DatabaseSection() {
       onSuccess: ({ canceled }) => {
         if (canceled) return;
         toast.warning('Restore Complete', {
-          description: 'Database restored. Restarting Pocketsync...',
+          description: 'Database restored. Restarting Pokketsync...',
         });
       },
     });
@@ -57,7 +57,7 @@ export function DatabaseSection() {
     resetDatabase.mutate(undefined, {
       onSuccess: () => {
         toast.warning('Reset Complete', {
-          description: 'Database deleted. Restarting Pocketsync...',
+          description: 'Database deleted. Restarting Pokketsync...',
         });
         setResetOpen(false);
       },
@@ -79,7 +79,7 @@ export function DatabaseSection() {
           Export
         </Button>
       </SettingRow>
-      <SettingRow title="Restore Backup" description="Restores a backup. Pocketsync restarts.">
+      <SettingRow title="Restore Backup" description="Restores a backup. Pokketsync restarts.">
         <Button
           size="sm"
           variant="secondary"
@@ -93,7 +93,7 @@ export function DatabaseSection() {
       </SettingRow>
       <SettingRow
         title="Reset Database"
-        description="Clears Pocketsync's data. Your game files stay."
+        description="Clears Pokketsync's data. Your game files stay."
       >
         <Button
           size="sm"

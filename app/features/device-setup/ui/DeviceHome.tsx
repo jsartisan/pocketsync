@@ -53,7 +53,7 @@ export function DeviceHome({ ready, more }: DeviceHomeProps) {
       {more.length > 0 ? (
         <PageSection
           title="More in your library"
-          description={`Systems this ${deviceName} can play once Pocketsync sets them up.`}
+          description={`Systems this ${deviceName} can play once Pokketsync sets them up.`}
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {more.map((system) => (

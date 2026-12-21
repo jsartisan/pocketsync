@@ -1,4 +1,4 @@
-//! Emulator apps on Android. Pocketsync downloads an emulator's official APK and hands it to
+//! Emulator apps on Android. Pokketsync downloads an emulator's official APK and hands it to
 //! Android's installer, which asks the user to confirm, or opens its Play Store page.
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
@@ -79,12 +79,12 @@ pub enum Opened {
 
 /// The intent that opens `rom_path` in the app that plays the system, or `None` when the catalog
 /// doesn't say how to start that app.
-/// Where Pocketsync keeps a downloaded RetroArch core on the phone.
+/// Where Pokketsync keeps a downloaded RetroArch core on the phone.
 pub fn core_path(local_root: &str, core: &str) -> String {
     format!("{local_root}/cores/{core}_libretro_android.so")
 }
 
-/// `core_file` fills `{coreFile}`: the core Pocketsync downloaded, for RetroArch to copy in.
+/// `core_file` fills `{coreFile}`: the core Pokketsync downloaded, for RetroArch to copy in.
 pub fn launch_intent(player: Player, rom_path: &str, core_file: &str) -> Option<LaunchIntent> {
     let app = emulator(player.emulator()).android.as_ref()?;
     let launch = app.launch.as_ref()?;
@@ -278,7 +278,7 @@ pub mod plugin {
     }
 
     /// Copies each file (`from` an absolute path) into the app's shared folder. The first time,
-    /// Android asks the user to allow Pocketsync into that folder.
+    /// Android asks the user to allow Pokketsync into that folder.
     pub fn push_to_app(authority: &str, files: Vec<super::AppFile>) -> Result<(), String> {
         call::<Done>("pushToApp", Push { authority, files }).map(|_| ())
     }

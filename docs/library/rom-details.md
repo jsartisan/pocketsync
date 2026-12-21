@@ -18,4 +18,4 @@ You'll also see the file's size, region, filename, and when you imported it.
 
 ## Removing a game
 
-Hit **Delete** to remove the game from Pocketsync. By default this only removes it from your library and leaves the ROM file on disk alone. Tick **Also delete from disk** in the confirmation dialog to delete the file as well.
+Hit **Delete** to remove the game from Pokketsync. By default this only removes it from your library and leaves the ROM file on disk alone. Tick **Also delete from disk** in the confirmation dialog to delete the file as well.

@@ -13,7 +13,7 @@ function describe(result: AddSystemFilesResult) {
   }
   const description = `Not recognised: ${result.unrecognised.join(', ')}`;
   if (added === 0) {
-    toast.error("Pocketsync didn't recognise these files.", { description });
+    toast.error("Pokketsync didn't recognise these files.", { description });
     return;
   }
   toast.warning(added === 1 ? 'Added 1 file.' : `Added ${added} files.`, { description });

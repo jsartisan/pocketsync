@@ -204,4 +204,4 @@ jobs:
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
         with:
           environment: production
-          release: 'pocketsync@${{ env.RELEASE_VERSION }}'
+          release: 'pokketsync@${{ env.RELEASE_VERSION }}'

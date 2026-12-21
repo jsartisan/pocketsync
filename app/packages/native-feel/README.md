@@ -1,6 +1,6 @@
 # native-feel
 
-Makes a Tauri app's webview behave like a native Android app. It is written to be published later as its own package or Tauri plugin, so it imports nothing from Pocketsync.
+Makes a Tauri app's webview behave like a native Android app. It is written to be published later as its own package or Tauri plugin, so it imports nothing from Pokketsync.
 
 It covers four things.
 
@@ -21,7 +21,7 @@ It covers four things.
 Pass the view transition to the router.
 
 ```ts
-import { nativeViewTransition } from '@pocketsync/native-feel/transitions';
+import { nativeViewTransition } from '@pokketsync/native-feel/transitions';
 
 export const router = createRouter({
   routeTree,
@@ -41,13 +41,13 @@ Mark the element that changes between screens with `native-page`. The rest of th
 Import the stylesheet once.
 
 ```css
-@import '@pocketsync/native-feel/native-feel.css';
+@import '@pokketsync/native-feel/native-feel.css';
 ```
 
 Wire the back button once, after the router exists.
 
 ```ts
-import { installNativeBack } from '@pocketsync/native-feel/back';
+import { installNativeBack } from '@pokketsync/native-feel/back';
 
 installNativeBack({ history: router.history });
 ```
@@ -55,7 +55,7 @@ installNativeBack({ history: router.history });
 Claim back for screen state that is not a route or an overlay. The handler returns true when it handled the press.
 
 ```ts
-import { addBackHandler } from '@pocketsync/native-feel/back';
+import { addBackHandler } from '@pokketsync/native-feel/back';
 
 const remove = addBackHandler(() => {
   if (!selecting) return false;
@@ -67,7 +67,7 @@ const remove = addBackHandler(() => {
 Give a haptic tap.
 
 ```ts
-import { haptic } from '@pocketsync/native-feel/haptics';
+import { haptic } from '@pokketsync/native-feel/haptics';
 
 haptic(); // 'selection' (default), 'light', 'medium' or 'heavy'
 ```

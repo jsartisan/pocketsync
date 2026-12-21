@@ -1,14 +1,14 @@
 import { defineConfig } from 'vitepress';
 
 export default defineConfig({
-  title: 'Pocketsync',
+  title: 'Pokketsync',
   description:
-    'Pocketsync is a ROM manager for retro handheld gaming. Import and organize your game library with RetroAchievements metadata, then sync directly to MiyooMini+, RG35XX, and other handhelds.',
+    'Pokketsync is a ROM manager for retro handheld gaming. Import and organize your game library with RetroAchievements metadata, then sync directly to MiyooMini+, RG35XX, and other handhelds.',
 
   themeConfig: {
     nav: [
       { text: 'Get Started', link: '/getting-started/installation' },
-      { text: 'Download', link: 'https://github.com/jsartisan/pocketsync/releases' },
+      { text: 'Download', link: 'https://github.com/jsartisan/pokketsync/releases' },
     ],
 
     sidebar: [
@@ -53,7 +53,7 @@ export default defineConfig({
       },
     ],
 
-    socialLinks: [{ icon: 'github', link: 'https://github.com/jsartisan/pocketsync' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/jsartisan/pokketsync' }],
 
     footer: {
       message:
@@ -61,7 +61,7 @@ export default defineConfig({
     },
 
     editLink: {
-      pattern: 'https://github.com/jsartisan/pocketsync/edit/main/docs/:path',
+      pattern: 'https://github.com/jsartisan/pokketsync/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
     },
   },

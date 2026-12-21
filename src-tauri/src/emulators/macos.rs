@@ -22,7 +22,7 @@ fn is_writable(dir: &Path) -> bool {
     writable
 }
 
-/// The first destination whose folder Pocketsync can write to, creating `~/Applications` if needed.
+/// The first destination whose folder Pokketsync can write to, creating `~/Applications` if needed.
 fn writable_destination(destinations: &[String]) -> Result<String, String> {
     let parent = |destination: &String| {
         Path::new(destination)
@@ -316,7 +316,7 @@ pub fn prepare(step: &PreLaunch) -> Result<(), String> {
     }
 }
 
-/// Starts the emulator in its own process group, so it outlives a Pocketsync restart.
+/// Starts the emulator in its own process group, so it outlives a Pokketsync restart.
 pub fn spawn(command: &LaunchCommand) -> Result<std::process::Child, String> {
     let mut child = Command::new(&command.command);
     child

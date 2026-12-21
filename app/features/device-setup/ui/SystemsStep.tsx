@@ -15,7 +15,7 @@ export type SystemsStepProps = {
   onBack?: () => void;
 };
 
-/** Pick the systems to play. Pocketsync chooses the emulator for each one. */
+/** Pick the systems to play. Pokketsync chooses the emulator for each one. */
 export function SystemsStep({ deviceName, systems, picked, onBack }: SystemsStepProps) {
   const pickedSet = new Set(picked);
   let games = 0;
@@ -37,7 +37,7 @@ export function SystemsStep({ deviceName, systems, picked, onBack }: SystemsStep
     <>
       <StepHeader
         title="What do you want to play?"
-        description={`Pick systems, and Pocketsync installs what plays them on this ${deviceName}.`}
+        description={`Pick systems, and Pokketsync installs what plays them on this ${deviceName}.`}
         onBack={onBack}
         actions={
           <div className="flex gap-2">

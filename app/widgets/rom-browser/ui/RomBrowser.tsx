@@ -4,7 +4,7 @@ import { Modal } from 'ui/components/Modal';
 import { Dialog } from 'ui/components/Dialog';
 import { useIsMobile } from 'ui/hooks/useIsMobile';
 import { Alert, AlertDescription } from 'ui/components/Alert';
-import { haptic } from '@pocketsync/native-feel/haptics';
+import { haptic } from '@pokketsync/native-feel/haptics';
 import { Outlet, useChildMatches, useNavigate } from '@tanstack/react-router';
 
 import type { Rom } from '@/types/rom';

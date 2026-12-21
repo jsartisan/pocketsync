@@ -189,7 +189,7 @@ pub fn folder_device(folder: &Path) -> std::io::Result<StorageDevice> {
 }
 
 /// The phone's own shared storage, where ES-DE and RetroArch on Android keep their folders, for
-/// when Pocketsync runs on the handheld itself.
+/// when Pokketsync runs on the handheld itself.
 pub fn this_phone(shared_storage: &Path) -> std::io::Result<StorageDevice> {
     Ok(StorageDevice {
         kind: "phone".into(),

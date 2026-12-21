@@ -11,7 +11,7 @@ export type DeckSetupCardProps = {
   deviceId: string;
 };
 
-/** Installs ES-DE and RetroArch on the Deck Pocketsync runs on, pointed at the synced folders. */
+/** Installs ES-DE and RetroArch on the Deck Pokketsync runs on, pointed at the synced folders. */
 export function DeckSetupCard({ deviceId }: DeckSetupCardProps) {
   const setup = useSetupSteamDeckMutation();
   const handlePress = () => setup.mutate(deviceId);

@@ -6,7 +6,7 @@ use crate::backup;
 
 pub fn manifest(app_version: &str) -> String {
     format!(
-        "Pocketsync Diagnostics
+        "Pokketsync Diagnostics
 Generated: {}
 
 App Version: {app_version}
@@ -76,7 +76,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let logs = dir.path().join("logs");
         std::fs::create_dir(&logs).unwrap();
-        std::fs::write(logs.join("Pocketsync.log"), "hello").unwrap();
+        std::fs::write(logs.join("Pokketsync.log"), "hello").unwrap();
         std::fs::write(logs.join("notes.txt"), "skip").unwrap();
         let zip_path = dir.path().join("logs.zip");
 
@@ -85,7 +85,7 @@ mod tests {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(&zip_path).unwrap()).unwrap();
         let mut names: Vec<_> = zip.file_names().map(String::from).collect();
         names.sort();
-        assert_eq!(names, ["Pocketsync.log", "manifest.txt"]);
+        assert_eq!(names, ["Pokketsync.log", "manifest.txt"]);
         let mut manifest = String::new();
         zip.by_name("manifest.txt")
             .unwrap()

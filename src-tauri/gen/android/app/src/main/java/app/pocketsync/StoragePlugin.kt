@@ -112,7 +112,7 @@ class StoragePlugin(private val activity: Activity) : Plugin(activity) {
         docId.startsWith(if (root.endsWith(":")) root else "$root/")
       if (inside) return DocumentsContract.buildDocumentUriUsingTree(tree, docId)
     }
-    throw IllegalStateException("Pocketsync has no access to $docId. Pick the folder again.")
+    throw IllegalStateException("Pokketsync has no access to $docId. Pick the folder again.")
   }
 
   private fun run(invoke: Invoke, body: (DocumentArgs) -> JSObject) {
