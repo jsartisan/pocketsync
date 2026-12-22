@@ -7,6 +7,8 @@
 # Needs JDK 11, the Android SDK (ANDROID_HOME) with NDK 22.0.7026061, git, curl and unzip.
 # Signs with RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and
 # RELEASE_KEY_PASSWORD when set, otherwise with the debug key.
+# CI runs this on every change to this folder and publishes the APK from main
+# (.github/workflows/retroarch-android.yml), so there is no need to build it by hand.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

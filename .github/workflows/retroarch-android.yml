@@ -1,0 +1,102 @@
+name: RetroArch for Android
+
+on:
+  pull_request:
+    paths:
+      - 'retroarch/android/**'
+      - '.github/workflows/retroarch-android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'retroarch/android/**'
+      - '.github/workflows/retroarch-android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: retroarch-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      PUBLISH: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      HAS_KEYSTORE: ${{ secrets.RETROARCH_KEYSTORE_BASE64 != '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Before setup-java: sdkmanager needs the runner's default JDK 17
+      - name: Install the Android NDK and SDK parts RetroArch pins
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null < <(yes)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;22.0.7026061" "build-tools;30.0.3" "platforms;android-30"
+
+      # RetroArch 1.22.2 builds with Gradle 6.7.1, which runs on JDK 11 at the newest
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '11'
+
+      - name: Read the RetroArch version
+        id: version
+        run: |
+          version="$(tr -d '[:space:]' < retroarch/android/VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=retroarch-android-$version" >> "$GITHUB_OUTPUT"
+          echo "apk=RetroArch-Pocketsync-$version-aarch64.apk" >> "$GITHUB_OUTPUT"
+
+      # Android only installs an update signed with the same key as the installed app, so a
+      # published APK must never carry a throwaway debug key
+      - name: Require the release keystore before publishing
+        if: env.PUBLISH == 'true' && env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "::error::Add the RETROARCH_KEYSTORE_BASE64, RETROARCH_KEYSTORE_PASSWORD, RETROARCH_KEY_ALIAS and RETROARCH_KEY_PASSWORD secrets to publish the APK."
+          exit 1
+
+      - name: Unpack the release keystore
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RETROARCH_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/retroarch.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/retroarch.jks" >> "$GITHUB_ENV"
+
+      - name: Build RetroArch
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RETROARCH_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RETROARCH_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RETROARCH_KEY_PASSWORD }}
+        run: retroarch/android/build.sh "$RUNNER_TEMP/${{ steps.version.outputs.apk }}"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.version.outputs.apk }}
+          path: ${{ runner.temp }}/${{ steps.version.outputs.apk }}
+          if-no-files-found: error
+          retention-days: 14
+
+      # emulators.json downloads the APK from this release, so it stays published and is never
+      # marked latest, which would hide the app's own release
+      - name: Publish the APK to its release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          APK: ${{ runner.temp }}/${{ steps.version.outputs.apk }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --draft=false --latest=false
+          else
+            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --latest=false \
+              --title "RetroArch $VERSION for Pokketsync (Android)" \
+              --notes "RetroArch $VERSION built with retroarch/android/pocketsync.patch, which lets Pokketsync hand it cores."
+          fi
